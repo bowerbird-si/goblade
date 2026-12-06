@@ -3,9 +3,9 @@
   "mode": "full",
   "totals": {
     "files": 7003,
-    "clean": 3005,
-    "pending": 3998,
-    "pending_markers": 19321,
+    "clean": 2905,
+    "pending": 4098,
+    "pending_markers": 18056,
     "compile_failures": 0,
     "migration_errors": 0,
     "panics": 0,
@@ -48,9 +48,9 @@
     "coolify": {
       "commit": "7fa9d342e62733461726c49abb12b5635c7f477a",
       "files": 555,
-      "clean": 200,
-      "pending": 355,
-      "pending_markers": 1317,
+      "clean": 197,
+      "pending": 358,
+      "pending_markers": 1001,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -65,19 +65,19 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "directive": 501,
-        "expression": 424,
-        "attribute": 215,
-        "php-block": 166,
-        "template-structure": 11
+        "directive": 361,
+        "expression": 295,
+        "attribute": 174,
+        "php-block": 143,
+        "template-structure": 28
       }
     },
     "framework": {
       "commit": "1b57d01aa866b042a75683bd9ef3517008c632fc",
       "files": 130,
-      "clean": 79,
-      "pending": 51,
-      "pending_markers": 102,
+      "clean": 77,
+      "pending": 53,
+      "pending_markers": 107,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -93,18 +93,18 @@
       "mismatches": 0,
       "pending_reasons": {
         "expression": 51,
-        "directive": 27,
+        "directive": 31,
         "php-block": 11,
         "attribute": 11,
-        "template-structure": 2
+        "template-structure": 3
       }
     },
     "filament": {
       "commit": "063794fe3c8480ddac874edcfbd292acbb766613",
       "files": 208,
-      "clean": 47,
-      "pending": 161,
-      "pending_markers": 683,
+      "clean": 46,
+      "pending": 162,
+      "pending_markers": 201,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -119,18 +119,18 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 313,
-        "directive": 177,
-        "php-block": 105,
-        "attribute": 88
+        "expression": 76,
+        "php-block": 76,
+        "directive": 40,
+        "attribute": 9
       }
     },
     "bagisto": {
       "commit": "407d29eb5fa86ff478a3c66357746f597d116f7e",
       "files": 571,
-      "clean": 259,
-      "pending": 312,
-      "pending_markers": 2313,
+      "clean": 241,
+      "pending": 330,
+      "pending_markers": 2342,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -145,19 +145,19 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 1590,
-        "directive": 474,
-        "php-block": 129,
-        "attribute": 117,
-        "template-structure": 3
+        "expression": 1629,
+        "directive": 447,
+        "attribute": 136,
+        "php-block": 121,
+        "template-structure": 9
       }
     },
     "monica": {
       "commit": "3adaa01f622846529aa6d538c39dcbb07f4af73c",
       "files": 460,
-      "clean": 122,
-      "pending": 338,
-      "pending_markers": 2200,
+      "clean": 113,
+      "pending": 347,
+      "pending_markers": 1980,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -172,19 +172,19 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "attribute": 908,
-        "directive": 645,
-        "expression": 454,
-        "php-block": 187,
+        "attribute": 835,
+        "directive": 553,
+        "expression": 401,
+        "php-block": 185,
         "template-structure": 6
       }
     },
     "firefly-iii": {
       "commit": "18542db456d7324d2572e9e8d6f5974f463d1960",
       "files": 361,
-      "clean": 140,
-      "pending": 221,
-      "pending_markers": 1221,
+      "clean": 127,
+      "pending": 234,
+      "pending_markers": 1583,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -199,18 +199,19 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 1111,
+        "expression": 1470,
         "directive": 100,
         "php-block": 9,
+        "attribute": 3,
         "template-structure": 1
       }
     },
     "krayin": {
       "commit": "d8f56150214ac5f89f3f6f5fc10e9254e84ec567",
       "files": 290,
-      "clean": 136,
-      "pending": 154,
-      "pending_markers": 1532,
+      "clean": 127,
+      "pending": 163,
+      "pending_markers": 1553,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -225,18 +226,19 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 1252,
-        "directive": 153,
-        "attribute": 95,
-        "php-block": 32
+        "expression": 1261,
+        "directive": 147,
+        "attribute": 110,
+        "php-block": 31,
+        "template-structure": 4
       }
     },
     "livewire": {
       "commit": "e8ffabecdfa9795f89f1ba8791161bcab6dab6c6",
       "files": 208,
-      "clean": 116,
-      "pending": 92,
-      "pending_markers": 151,
+      "clean": 113,
+      "pending": 95,
+      "pending_markers": 107,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -252,9 +254,8 @@
       "mismatches": 0,
       "pending_reasons": {
         "php-block": 56,
-        "expression": 53,
-        "directive": 40,
-        "template-structure": 2
+        "directive": 30,
+        "expression": 21
       }
     },
     "laravel-debugbar": {
@@ -285,7 +286,7 @@
       "files": 326,
       "clean": 111,
       "pending": 215,
-      "pending_markers": 672,
+      "pending_markers": 663,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -300,9 +301,10 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 347,
-        "directive": 305,
-        "php-block": 20
+        "expression": 340,
+        "directive": 302,
+        "php-block": 19,
+        "template-structure": 2
       }
     },
     "koel": {
@@ -333,9 +335,9 @@
     "snipe-it": {
       "commit": "b9dd911281ebce6d61552dd6491084abb166fe6b",
       "files": 529,
-      "clean": 147,
-      "pending": 382,
-      "pending_markers": 1815,
+      "clean": 138,
+      "pending": 391,
+      "pending_markers": 1826,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -350,11 +352,11 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 675,
-        "directive": 664,
-        "attribute": 402,
-        "php-block": 67,
-        "template-structure": 7
+        "expression": 647,
+        "directive": 641,
+        "attribute": 463,
+        "php-block": 57,
+        "template-structure": 18
       }
     },
     "voyager": {
@@ -362,7 +364,7 @@
       "files": 78,
       "clean": 13,
       "pending": 65,
-      "pending_markers": 336,
+      "pending_markers": 253,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -377,18 +379,18 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 184,
-        "directive": 110,
-        "php-block": 41,
-        "template-structure": 1
+        "expression": 151,
+        "directive": 63,
+        "php-block": 30,
+        "template-structure": 9
       }
     },
     "panel": {
       "commit": "8fd1225e316c52b2b98a8706e3c35b5ecae01925",
       "files": 51,
-      "clean": 20,
-      "pending": 31,
-      "pending_markers": 104,
+      "clean": 11,
+      "pending": 40,
+      "pending_markers": 208,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -403,9 +405,10 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 75,
+        "expression": 178,
         "directive": 26,
-        "php-block": 3
+        "php-block": 3,
+        "template-structure": 1
       }
     },
     "crater": {
@@ -436,9 +439,9 @@
     "pixelfed": {
       "commit": "665d9f9cc4fc63c842f7c89aa938befe212581ee",
       "files": 372,
-      "clean": 127,
-      "pending": 245,
-      "pending_markers": 1005,
+      "clean": 124,
+      "pending": 248,
+      "pending_markers": 1016,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -453,11 +456,11 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 825,
-        "directive": 164,
+        "expression": 822,
+        "directive": 177,
         "php-block": 8,
         "attribute": 6,
-        "template-structure": 2
+        "template-structure": 3
       }
     },
     "spatie-medialibrary": {
@@ -537,7 +540,7 @@
       "files": 110,
       "clean": 49,
       "pending": 61,
-      "pending_markers": 141,
+      "pending_markers": 138,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -553,17 +556,18 @@
       "mismatches": 0,
       "pending_reasons": {
         "expression": 90,
-        "directive": 44,
+        "directive": 40,
         "php-block": 6,
-        "attribute": 1
+        "attribute": 1,
+        "template-structure": 1
       }
     },
     "freescout": {
       "commit": "aef194057f860e882e5699f043612e1bcedfa71e",
       "files": 196,
-      "clean": 57,
-      "pending": 139,
-      "pending_markers": 867,
+      "clean": 54,
+      "pending": 142,
+      "pending_markers": 666,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -578,10 +582,10 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 423,
-        "directive": 376,
-        "php-block": 65,
-        "template-structure": 3
+        "expression": 306,
+        "directive": 295,
+        "php-block": 49,
+        "template-structure": 16
       }
     },
     "opcodes-log-viewer": {
@@ -657,9 +661,9 @@
     "attendize": {
       "commit": "9289acbab1583898fd85aeee66c7b613d8971deb",
       "files": 210,
-      "clean": 101,
-      "pending": 109,
-      "pending_markers": 907,
+      "clean": 100,
+      "pending": 110,
+      "pending_markers": 911,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -674,10 +678,10 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 813,
-        "directive": 74,
+        "expression": 810,
+        "directive": 80,
         "php-block": 13,
-        "template-structure": 7
+        "template-structure": 8
       }
     },
     "horizon": {
@@ -734,7 +738,7 @@
       "files": 181,
       "clean": 88,
       "pending": 93,
-      "pending_markers": 381,
+      "pending_markers": 285,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -749,11 +753,11 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 241,
-        "directive": 89,
-        "attribute": 30,
-        "php-block": 19,
-        "template-structure": 2
+        "expression": 169,
+        "directive": 75,
+        "attribute": 20,
+        "php-block": 15,
+        "template-structure": 6
       }
     },
     "lunar": {
@@ -761,7 +765,7 @@
       "files": 43,
       "clean": 7,
       "pending": 36,
-      "pending_markers": 87,
+      "pending_markers": 82,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -776,18 +780,19 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 38,
-        "directive": 30,
+        "expression": 37,
+        "directive": 24,
         "attribute": 10,
-        "php-block": 9
+        "php-block": 9,
+        "template-structure": 2
       }
     },
     "backpack-crud": {
       "commit": "4ff80c58ac176e5c656913a2be21296244410e92",
       "files": 155,
-      "clean": 22,
-      "pending": 133,
-      "pending_markers": 462,
+      "clean": 21,
+      "pending": 134,
+      "pending_markers": 305,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -802,9 +807,9 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 234,
-        "directive": 129,
-        "php-block": 96,
+        "expression": 126,
+        "php-block": 89,
+        "directive": 87,
         "template-structure": 2,
         "attribute": 1
       }
@@ -835,7 +840,7 @@
       "files": 57,
       "clean": 19,
       "pending": 38,
-      "pending_markers": 61,
+      "pending_markers": 49,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -851,9 +856,9 @@
       "mismatches": 0,
       "pending_reasons": {
         "php-block": 21,
-        "directive": 17,
         "expression": 13,
-        "attribute": 10
+        "directive": 11,
+        "attribute": 4
       }
     },
     "cashier-stripe": {
@@ -886,7 +891,7 @@
       "files": 26,
       "clean": 5,
       "pending": 21,
-      "pending_markers": 84,
+      "pending_markers": 52,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -901,17 +906,17 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 65,
-        "directive": 11,
-        "php-block": 8
+        "expression": 38,
+        "php-block": 8,
+        "directive": 6
       }
     },
     "laravel-io": {
       "commit": "a86165daf35f5c3790a7e8f010e659b4d64d1304",
       "files": 136,
-      "clean": 60,
-      "pending": 76,
-      "pending_markers": 339,
+      "clean": 59,
+      "pending": 77,
+      "pending_markers": 343,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -926,8 +931,8 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 167,
-        "directive": 125,
+        "expression": 170,
+        "directive": 126,
         "attribute": 43,
         "template-structure": 3,
         "php-block": 1
@@ -938,7 +943,7 @@
       "files": 82,
       "clean": 17,
       "pending": 65,
-      "pending_markers": 297,
+      "pending_markers": 277,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -953,11 +958,11 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "directive": 160,
-        "expression": 104,
+        "directive": 145,
+        "expression": 101,
         "php-block": 14,
         "attribute": 10,
-        "template-structure": 9
+        "template-structure": 7
       }
     },
     "wireui": {
@@ -965,7 +970,7 @@
       "files": 44,
       "clean": 11,
       "pending": 33,
-      "pending_markers": 126,
+      "pending_markers": 129,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -981,7 +986,7 @@
       "mismatches": 0,
       "pending_reasons": {
         "attribute": 86,
-        "expression": 25,
+        "expression": 28,
         "directive": 13,
         "template-structure": 2
       }
@@ -991,7 +996,7 @@
       "files": 48,
       "clean": 35,
       "pending": 13,
-      "pending_markers": 41,
+      "pending_markers": 37,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1006,8 +1011,8 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "directive": 20,
-        "attribute": 11,
+        "directive": 17,
+        "attribute": 10,
         "expression": 7,
         "php-block": 3
       }
@@ -1015,9 +1020,9 @@
     "livewire-powergrid": {
       "commit": "5fffbe839b7a2727b1cf22f7047fb1f3dcc35032",
       "files": 92,
-      "clean": 23,
-      "pending": 69,
-      "pending_markers": 372,
+      "clean": 11,
+      "pending": 81,
+      "pending_markers": 297,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1032,11 +1037,11 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 222,
-        "directive": 87,
-        "php-block": 55,
-        "attribute": 6,
-        "template-structure": 2
+        "expression": 161,
+        "directive": 75,
+        "php-block": 52,
+        "attribute": 5,
+        "template-structure": 4
       }
     },
     "blade-ui-kit": {
@@ -1093,7 +1098,7 @@
       "files": 2,
       "clean": 0,
       "pending": 2,
-      "pending_markers": 4,
+      "pending_markers": 3,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1108,7 +1113,7 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "directive": 2,
+        "directive": 1,
         "expression": 1,
         "php-block": 1
       }
@@ -1118,7 +1123,7 @@
       "files": 208,
       "clean": 139,
       "pending": 69,
-      "pending_markers": 195,
+      "pending_markers": 202,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1133,11 +1138,11 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 69,
-        "directive": 62,
+        "expression": 67,
+        "directive": 65,
         "attribute": 50,
         "php-block": 13,
-        "template-structure": 1
+        "template-structure": 7
       }
     },
     "filament-demo": {
@@ -1145,7 +1150,7 @@
       "files": 6,
       "clean": 2,
       "pending": 4,
-      "pending_markers": 14,
+      "pending_markers": 7,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1160,10 +1165,9 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "attribute": 7,
-        "expression": 4,
-        "php-block": 2,
-        "directive": 1
+        "expression": 3,
+        "attribute": 2,
+        "php-block": 2
       }
     },
     "laravel-breadcrumbs": {
@@ -1240,7 +1244,7 @@
       "files": 27,
       "clean": 5,
       "pending": 22,
-      "pending_markers": 34,
+      "pending_markers": 32,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1255,16 +1259,16 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 23,
+        "expression": 21,
         "php-block": 10,
-        "directive": 1
+        "template-structure": 1
       }
     },
     "tallstackui": {
       "commit": "6a96adaab7bd6a5d68acc77c37a438a412b1c890",
       "files": 789,
-      "clean": 676,
-      "pending": 113,
+      "clean": 675,
+      "pending": 114,
       "pending_markers": 826,
       "compile_failures": 0,
       "migration_errors": 0,
@@ -1280,8 +1284,8 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "attribute": 401,
-        "directive": 218,
+        "attribute": 402,
+        "directive": 217,
         "expression": 106,
         "php-block": 101
       }
@@ -1313,9 +1317,9 @@
     "roles-permissions-starter": {
       "commit": "5d662250245e8c1cf7e0543c00ec2712a276a7c4",
       "files": 22,
-      "clean": 6,
-      "pending": 16,
-      "pending_markers": 30,
+      "clean": 4,
+      "pending": 18,
+      "pending_markers": 42,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1330,7 +1334,7 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 24,
+        "expression": 36,
         "directive": 6
       }
     },
@@ -1363,7 +1367,7 @@
       "files": 40,
       "clean": 15,
       "pending": 25,
-      "pending_markers": 45,
+      "pending_markers": 33,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1378,9 +1382,8 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "php-block": 30,
-        "expression": 14,
-        "blade-syntax": 1
+        "php-block": 23,
+        "expression": 10
       }
     },
     "laravel-welcome-notification": {
@@ -1409,7 +1412,7 @@
       "files": 39,
       "clean": 13,
       "pending": 26,
-      "pending_markers": 46,
+      "pending_markers": 44,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1424,9 +1427,9 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 19,
+        "directive": 13,
         "php-block": 13,
-        "directive": 9,
+        "expression": 13,
         "attribute": 5
       }
     },
@@ -1435,7 +1438,7 @@
       "files": 6,
       "clean": 0,
       "pending": 6,
-      "pending_markers": 49,
+      "pending_markers": 9,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1450,10 +1453,10 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "directive": 35,
-        "attribute": 6,
         "php-block": 5,
-        "expression": 3
+        "attribute": 2,
+        "directive": 1,
+        "expression": 1
       }
     },
     "volt": {
@@ -1461,7 +1464,7 @@
       "files": 76,
       "clean": 8,
       "pending": 68,
-      "pending_markers": 83,
+      "pending_markers": 70,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1476,9 +1479,9 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "php-block": 69,
-        "directive": 8,
-        "expression": 6
+        "php-block": 67,
+        "expression": 2,
+        "directive": 1
       }
     },
     "laravel-markdown": {
@@ -1509,7 +1512,7 @@
       "files": 1,
       "clean": 0,
       "pending": 1,
-      "pending_markers": 4,
+      "pending_markers": 1,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1524,8 +1527,7 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 2,
-        "php-block": 2
+        "php-block": 1
       }
     },
     "nightwatch": {
@@ -1556,7 +1558,7 @@
       "files": 3,
       "clean": 0,
       "pending": 3,
-      "pending_markers": 6,
+      "pending_markers": 7,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -1571,7 +1573,7 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "directive": 4,
+        "directive": 5,
         "expression": 2
       }
     },

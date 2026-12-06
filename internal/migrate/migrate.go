@@ -50,8 +50,8 @@ type Result struct {
 
 type migration struct {
 	cfg      Config
-	source   string
 	lines    []int
+	columns  []int
 	table    *lexer.Table
 	model    map[string]bool
 	bindings map[string]string
@@ -61,15 +61,34 @@ type migration struct {
 
 // Template converts a single PHP Blade source and records constructs it cannot lower.
 func Template(name, source string, cfg Config) (Result, error) {
+	return template(name, source, cfg, modelType(name))
+}
+
+func template(name, source string, cfg Config, typeName string) (Result, error) {
 	if len(source) > MaxSourceBytes {
 		return Result{}, fmt.Errorf("%s: template exceeds %d bytes", name, MaxSourceBytes)
 	}
 	if !utf8.ValidString(source) {
 		return Result{}, fmt.Errorf("%s: template is not UTF-8", name)
 	}
-	m := migration{source: source, cfg: cfg, table: &lexer.Table{}, model: map[string]bool{}, bindings: map[string]string{}, locals: map[string]int{},
+	m := migration{cfg: cfg, table: &lexer.Table{}, model: map[string]bool{}, bindings: map[string]string{}, locals: map[string]int{},
 		report: FileReport{Source: name, Target: targetName(name), ByKind: map[string]int{}, Markers: []Marker{}}}
 	m.lines = []int{0}
+	// Most views are ASCII. For mixed UTF-8, cache byte-to-column offsets
+	// once so even many markers on a single line remain cheap.
+	if len(source) != utf8.RuneCountInString(source) {
+		m.columns = make([]int, len(source)+1)
+		col := 1
+		for i, r := range source {
+			m.columns[i] = col
+			if r == '\n' || r == '\r' && (i+1 == len(source) || source[i+1] != '\n') {
+				col = 1
+			} else {
+				col++
+			}
+		}
+		m.columns[len(source)] = col
+	}
 	for i := range len(source) {
 		if source[i] == '\n' || source[i] == '\r' && (i+1 == len(source) || source[i+1] != '\n') {
 			m.lines = append(m.lines, i+1)
@@ -126,7 +145,7 @@ func Template(name, source string, cfg Config) (Result, error) {
 			migrated = m.marker("template-structure", 0, source, "manual rewrite required: "+diagnostics[0].Message)
 		}
 	}
-	model := m.skeleton()
+	model := m.skeleton(typeName)
 	if model != "" {
 		m.report.Model = strings.TrimSuffix(m.report.Target, ".blade.html") + "_blade_model.go"
 	}
@@ -138,7 +157,10 @@ var directiveLike = regexp.MustCompile(`@([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(`)
 func targetName(name string) string { return strings.TrimSuffix(name, ".blade.php") + ".blade.html" }
 func (m *migration) marker(kind string, offset int, raw, detail string) string {
 	at := sort.SearchInts(m.lines, offset+1) - 1
-	col := utf8.RuneCountInString(m.source[m.lines[at]:offset]) + 1
+	col := offset - m.lines[at] + 1
+	if m.columns != nil && m.columns[offset] != 0 {
+		col = m.columns[offset]
+	}
 	m.report.ByKind[kind]++
 	m.report.Pending++
 	m.report.Markers = append(m.report.Markers, Marker{Kind: kind, File: m.report.Source, Line: at + 1, Column: col, Snippet: raw, Detail: detail})
@@ -200,13 +222,9 @@ func (m *migration) fragment(src string, base int, lexed lexer.Result) string {
 		case lexer.Echo:
 			kind = "expression"
 			var a expression
-			a, err = m.echoBody(body)
+			a, err = m.echoBody(body, t.Name == "raw")
 			if err == nil {
-				if t.Name == "raw" && a.kind != "html" && a.kind != "attributes" {
-					err = fmt.Errorf("raw PHP echo requires an explicitly trusted Go HTML value")
-				} else {
-					converted = replaceBody(t, raw, a.code)
-				}
+				converted = replaceBody(t, raw, a.code)
 			}
 		case lexer.Directive:
 			kind = "directive"
@@ -224,8 +242,8 @@ func (m *migration) fragment(src string, base int, lexed lexer.Result) string {
 			continue
 		}
 		if err != nil {
-			if t.Kind == lexer.PHP && strings.HasPrefix(raw, "<?") && php.ControlContinues(body) {
-				out.WriteString(m.marker(kind, start, src[t.Span.Start:], "PHP control flow may span raw tags, rewrite the guarded region in Go-first Blade"))
+			if (t.Kind == lexer.PHP || t.Kind == lexer.Directive && t.Name == "php") && php.ControlContinues(body, strings.HasPrefix(raw, "<?=")) {
+				out.WriteString(m.marker(kind, start, src[t.Span.Start:], "PHP control flow or syntax makes subsequent markup uncertain; rewrite the guarded region in Go-first Blade"))
 				break
 			}
 			if end, ok := ends[i]; ok {
@@ -310,7 +328,7 @@ func replaceBody(t lexer.Token, raw, replacement string) string {
 }
 func isSpace(r rune) bool { return r == ' ' || r >= '\t' && r <= '\r' }
 
-func (m *migration) echoBody(body string) (expression, error) {
+func (m *migration) echoBody(body string, raw bool) (expression, error) {
 	nodes, err := php.Expressions(body)
 	if err != nil {
 		return expression{}, err
@@ -318,7 +336,14 @@ func (m *migration) echoBody(body string) (expression, error) {
 	if len(nodes) != 1 {
 		return expression{}, fmt.Errorf("expected one PHP echo expression")
 	}
-	return m.echoNode(nodes[0])
+	a, err := m.echoNode(nodes[0])
+	if err == nil && raw {
+		if a.kind != "html" && a.kind != "attributes" {
+			return expression{}, fmt.Errorf("raw PHP echo requires an explicitly trusted Go HTML value")
+		}
+		a.code = checkedRaw(a.code)
+	}
+	return a, err
 }
 
 func (m *migration) echoNode(n *php.Node) (expression, error) {
@@ -326,7 +351,13 @@ func (m *migration) echoNode(n *php.Node) (expression, error) {
 	if e != nil {
 		return a, e
 	}
-	if n.Kind == "var" && words("attributes slot")[n.Text] || a.path != "" && strings.HasPrefix(a.path, "slot.") {
+	if n.Kind == "var" && a.kind == "" && m.locals[n.Text] == 0 &&
+		m.cfg.Types[n.Text] == "" && m.cfg.Shared[n.Text] == "" &&
+		(n.Text == "attributes" || n.Text == "slot") {
+		if _, shadowed := m.bindings[n.Text]; shadowed {
+			a.code = echo(a)
+			return a, nil
+		}
 		if n.Text == "attributes" {
 			a.kind = "attributes"
 		} else {
@@ -356,6 +387,45 @@ func (m *migration) echoNode(n *php.Node) (expression, error) {
 	return a, nil
 }
 
+// An unregistered directive is literal text, not an extension we can lower.
+// Allow only argument lists with no executable PHP.
+func literalDirectiveArgs(body string) bool {
+	nodes, err := php.Expressions(body)
+	if err != nil {
+		return false
+	}
+	for _, n := range nodes {
+		if !literalDirectiveArg(n) {
+			return false
+		}
+	}
+	return true
+}
+
+func literalDirectiveArg(n *php.Node) bool {
+	switch n.Kind {
+	case "literal", "number", "string":
+		_, err := static(n, false)
+		return err == nil
+	case "unary":
+		return (n.Text == "+" || n.Text == "-") && n.Args[0].Kind == "number" && literalDirectiveArg(n.Args[0])
+	case "array":
+		if n.Text != "[" {
+			return false
+		}
+		fallthrough
+	case "group":
+		for _, child := range n.Args {
+			if !literalDirectiveArg(child) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
 var conditional = words("if elseif unless while checked selected disabled readonly required bool break continue pushif elsepushif includewhen includeunless")
 
 func (m *migration) directive(t lexer.Token, raw, body string) (string, []*php.Node, error) {
@@ -366,7 +436,7 @@ func (m *migration) directive(t lexer.Token, raw, body string) (string, []*php.N
 	}
 	if _, builtin := (*lexer.Table)(nil).Lookup(name); !builtin {
 		if _, ok := m.cfg.Extensions[name]; !ok && renamed == raw {
-			if strings.ContainsAny(body, "$") || strings.Contains(body, "=>") {
+			if !literalDirectiveArgs(body) {
 				return "", nil, fmt.Errorf("configure the custom PHP directive @%s", name)
 			}
 			return raw, nil, nil
@@ -592,7 +662,7 @@ func (m *migration) rawPHPExpression(n *php.Node) (string, error) {
 		return "", e
 	}
 	if v.kind == "html" || v.kind == "attributes" {
-		return "{!! " + v.code + " !!}", nil
+		return "{!! " + checkedRaw(v.code) + " !!}", nil
 	}
 	literal, e := static(n, false)
 	if e == nil {
@@ -608,6 +678,8 @@ func (m *migration) rawPHPExpression(n *php.Node) (string, error) {
 	}
 	return "", fmt.Errorf("raw PHP echo requires an explicitly trusted Go HTML value")
 }
+
+func checkedRaw(expr string) string { return "php.blade_raw(" + expr + ")" }
 
 var reserved = words("_ nil true false in func return for range if else break continue switch case default")
 
@@ -653,14 +725,30 @@ func exported(s string) string {
 	}
 	return r
 }
-func (m *migration) skeleton() string {
+func modelType(name string) string {
+	name = strings.TrimSuffix(filepath.Base(name), ".blade.php")
+	return exported(name) + "BladeModel"
+}
+
+type fieldTree map[string]fieldTree
+
+func (m *migration) skeleton(typeName string) string {
 	if len(m.model) == 0 {
 		return ""
 	}
+	fields := fieldTree{}
+	for path := range m.model {
+		node := fields
+		for part := range strings.SplitSeq(path, ".") {
+			if node[part] == nil {
+				node[part] = fieldTree{}
+			}
+			node = node[part]
+		}
+	}
 	var out strings.Builder
-	name := strings.TrimSuffix(filepath.Base(m.report.Target), ".blade.html")
-	fmt.Fprintf(&out, "// Starter view model. Review inferred fields before using it.\n\npackage views\n\ntype %sBladeModel struct {\n", exported(name))
-	m.fields(&out, "", 1)
+	fmt.Fprintf(&out, "// Starter view model. Review inferred fields before using it.\n\npackage views\n\ntype %s struct {\n", typeName)
+	m.fields(&out, fields, "", 1)
 	out.WriteString("}\n")
 	src, err := format.Source([]byte(out.String()))
 	if err == nil {
@@ -669,15 +757,7 @@ func (m *migration) skeleton() string {
 	return out.String()
 }
 
-func (m *migration) fields(out *strings.Builder, prefix string, depth int) {
-	children := map[string]bool{}
-	for name := range m.model {
-		if !strings.HasPrefix(name, prefix) {
-			continue
-		}
-		top, _, has := strings.Cut(strings.TrimPrefix(name, prefix), ".")
-		children[top] = children[top] || has
-	}
+func (m *migration) fields(out *strings.Builder, children fieldTree, prefix string, depth int) {
 	var names []string
 	for k := range children {
 		names = append(names, k)
@@ -697,9 +777,9 @@ func (m *migration) fields(out *strings.Builder, prefix string, depth int) {
 			fmt.Fprintf(out, "%s%s %s `blade:%q`\n", indent, field, typ, alias)
 			continue
 		}
-		if children[n] {
+		if len(children[n]) != 0 {
 			fmt.Fprintf(out, "%s%s struct {\n", indent, field)
-			m.fields(out, prefix+n+".", depth+1)
+			m.fields(out, children[n], prefix+n+".", depth+1)
 			fmt.Fprintf(out, "%s} `blade:%q`\n", indent, alias)
 		} else {
 			fmt.Fprintf(out, "%s%s any `blade:%q`\n", indent, field, alias)

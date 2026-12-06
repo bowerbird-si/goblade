@@ -50,6 +50,7 @@ func formatterInventory() map[string]map[string]*helper {
 	add("php", 1, 1, "a", "n", "floatval")
 	add("php", 1, 1, "a", "s", "echo strval")
 	add("php", 1, 1, "a", "?", "blade_echo blade_attributes dynamic")
+	add("php", 1, 1, "H", "h", "blade_raw")
 	add("php", 3, 3, "saa", "?", "arithmetic")
 	add("php", 1, 1, "a+a", "?", "array_keys")
 	add("php", 1, 1, "n", "?", "abs")

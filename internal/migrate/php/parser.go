@@ -346,47 +346,26 @@ func (p *parser) closure(t token) *Node {
 	return p.node(t, "closure", append(params, body)...)
 }
 
-// ControlContinues identifies PHP regions that can conditionally suppress markup
-// after a raw closing tag. Callers must not leave the following markup active
-// when the Go migration cannot lower such a region.
-func ControlContinues(body string) bool {
+// ControlContinues reports whether an unconverted PHP region may suppress
+// subsequent view output. Only the restricted statement grammar provides a
+// safe resumption point. A parse failure may hide a branch or an early exit.
+func ControlContinues(body string, shortEcho bool) bool {
 	ts, err := scan(body)
 	if err != nil {
-		return false
+		return true
 	}
-	var braces, depth, alternative int
-	control := false
-	for i, t := range ts {
-		if t.kind == "name" && depth == 0 {
+	for _, t := range ts {
+		if t.kind == "name" {
 			switch strings.ToLower(t.text) {
-			case "if", "while", "for", "foreach", "switch", "declare":
-				control = true
-			case "endif", "endwhile", "endfor", "endforeach", "endswitch", "enddeclare":
-				if alternative > 0 {
-					alternative--
-				}
-			}
-		}
-		if t.kind != "op" {
-			continue
-		}
-		switch t.text {
-		case "{":
-			braces++
-			control = false
-		case "}":
-			braces--
-		case "(":
-			depth++
-		case ")":
-			depth--
-			if control && depth == 0 {
-				if ts[i+1].text == ":" {
-					alternative++
-				}
-				control = false
+			case "return", "exit", "die", "throw", "__halt_compiler":
+				return true
 			}
 		}
 	}
-	return braces > 0 || alternative > 0
+	if shortEcho {
+		_, err = Expressions(strings.TrimSuffix(strings.TrimSpace(body), ";"))
+	} else {
+		_, err = Statements(body)
+	}
+	return err != nil
 }

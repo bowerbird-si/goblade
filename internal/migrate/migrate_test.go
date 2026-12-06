@@ -2,9 +2,13 @@ package migrate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,10 +22,11 @@ import (
 func TestWholeConstructFallback(t *testing.T) {
 	for _, php := range []string{
 		"{{ new Example()->value() }}",
-		"@php class A { public string $name { get => 'x'; } } @endphp",
-		"@php class A { public private(set) string $name; } @endphp",
+		"@widget(new Example()->label())",
+		"@widget(new Foo())",
+		"@widget(Foo::bar())",
+		"@widget(fn () => 1)",
 		"@if (DB::table('rows')->delete())<b>secret</b>@endif",
-		"<?php if ($x) { echo 'no'; } ?>",
 		"{{ $$variable }}",
 	} {
 		r, e := Template("views/test.blade.php", "<p>keep</p>\n"+php+"\n<p>end</p>", Config{})
@@ -171,6 +176,15 @@ func TestRawGuardDoesNotExposeMarkup(t *testing.T) {
 	for _, raw := range []string{
 		"<?php $a = 'x'; if ($guard): // note ?>guarded<?php endif; ?>",
 		"<?php if ($guard) { ?>guarded<?php } ?>",
+		"<?php if ($guard) { return; } ?>guarded",
+		"<?php if ($guard) exit; ?>guarded",
+		"<?php if ($guard) die(); ?>guarded",
+		"<?php if ($guard) throw new Exception(); ?>guarded",
+		"<?php if ($$guard) return; ?>guarded",
+		"<?php if ($x) { echo 'no'; } ?>unproven",
+		"@php if ($guard) return; @endphp guarded",
+		"@php class A { public string $name { get => 'x'; } } @endphp unproven",
+		"@php class A { public private(set) string $name; } @endphp unproven",
 	} {
 		r, err := Template("page.blade.php", "prefix"+raw, Config{})
 		if err != nil || r.Report.Pending != 1 || r.Report.Markers[0].Snippet != raw {
@@ -212,5 +226,225 @@ func TestRunSingleFile(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(outDir, "welcome.blade.html"))
 	if err != nil || string(got) != `Hello {{ php.blade_echo(name) }}` {
 		t.Fatalf("got %q (%v), want Hello {{ php.blade_echo(name) }}", string(got), err)
+	}
+}
+
+func TestLiteralUnknownDirectiveStaysLiteral(t *testing.T) {
+	const source = `@widget('new Example()->label()', 2, true) @other()`
+	r, err := Template("page.blade.php", source, Config{})
+	if err != nil || r.Report.Pending != 0 || r.Template != source {
+		t.Fatalf("%+v, %v", r, err)
+	}
+}
+
+func TestMigratedRawEchoChecksTrust(t *testing.T) {
+	for _, src := range []string{
+		`{!! $user->attributes !!}`, `{!! $slot->title !!}`, `<?= $user->attributes ?>`,
+		`{!! $user->attributes() !!}`, `@php($slot = $name){!! $slot !!}`,
+		`<x-box title="{!! $slot->title !!}" />`, `<x-box {!! $user->attributes !!} />`,
+	} {
+		r, err := Template("page.blade.php", src, Config{})
+		if err != nil || r.Report.Pending != 1 {
+			t.Fatalf("%s: %+v, %v", src, r, err)
+		}
+	}
+	const escaped = `{{ $user->attributes }}`
+	r, err := Template("page.blade.php", escaped, Config{})
+	if err != nil || r.Report.Pending != 0 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	if got, err := renderMigrated(r.Template, map[string]any{"user": map[string]string{"attributes": "<i>x</i>"}}); err != nil || got != "&lt;i&gt;x&lt;/i&gt;" {
+		t.Fatalf("escaped member: %q, %v", got, err)
+	}
+	for _, tc := range []struct {
+		source, key string
+		cfg         Config
+	}{
+		{`{!! $slot !!}`, "slot", Config{}},
+		{`{!! $attributes !!}`, "attributes", Config{}},
+		{`<?= $markup ?>`, "markup", Config{Types: map[string]string{"markup": "html"}}},
+	} {
+		r, err := Template("page.blade.php", tc.source, tc.cfg)
+		if err != nil || r.Report.Pending != 0 {
+			t.Fatalf("%+v, %v", r, err)
+		}
+		if got, err := renderMigrated(r.Template, map[string]any{tc.key: "<i>x</i>"}); err == nil || got != "" {
+			t.Fatalf("untrusted %s rendered %q, %v", tc.key, got, err)
+		}
+		if got, err := renderMigrated(r.Template, map[string]any{tc.key: goblade.TrustedHTML("<i>x</i>")}); err != nil || got != "<i>x</i>" {
+			t.Fatalf("trusted %s rendered %q, %v", tc.key, got, err)
+		}
+	}
+}
+
+func TestMigratedRawEchoPreservesComponentValues(t *testing.T) {
+	r, err := Template("components/frame.blade.php", `<div {!! $attributes !!}>{!! $slot !!}</div>`, Config{})
+	if err != nil || r.Report.Pending != 0 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	views := map[string]string{
+		"page":             `<x-frame class="example"><i>body</i></x-frame>`,
+		"components.frame": r.Template,
+	}
+	env := goblade.New(goblade.WithLoader(goblade.MemoryLoader(views)))
+	if got, err := env.Render("page", nil); err != nil || got != `<div class="example"><i>body</i></div>` {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	checks, err := check.Check(t.Context(), check.Config{Sources: views})
+	if err != nil || checks.Failed {
+		t.Fatalf("checker rejected trusted components: %v, %v", checks.Diagnostics, err)
+	}
+}
+
+func renderMigrated(src string, data map[string]any) (string, error) {
+	env := goblade.New(goblade.WithLoader(goblade.MemoryLoader(map[string]string{"page": src})))
+	return env.Render("page", data)
+}
+
+func TestStrictPHPArithmeticAndArrayComparison(t *testing.T) {
+	for _, tc := range []struct {
+		expr, want string
+	}{
+		{`('2' + 1) === 3`, "true"},
+		{`(" 002 " + 1) === 3`, "true"},
+		{`('2.0' + 1) === 3.0`, "true"},
+		{`(9223372036854775806 + 1) === 9223372036854775807`, "true"},
+		{`(9223372036854775807 + 1) === 9223372036854775808.0`, "true"},
+		{`(-9223372036854775807 - 2) === -9223372036854775808.0`, "true"},
+		{`(4611686018427387904 * 2) === 9223372036854775808.0`, "true"},
+		{`[1,2] === [1,2]`, "true"},
+		{`[1,2] === [2,1]`, "false"},
+		{`['1',2] === [1,2]`, "false"},
+		{`[0 => 1, 1 => 2] === [1,2]`, "true"},
+		{`['a' => [1], 'b' => 2] === ['a' => [1], 'b' => 2]`, "true"},
+		{`['a' => 1, 'b' => 2] === ['b' => 2, 'a' => 1]`, "false"},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			r, err := Template("page.blade.php", "@if("+tc.expr+") true @else false @endif", Config{})
+			if err != nil || r.Report.Pending != 0 {
+				t.Fatalf("%+v, %v", r, err)
+			}
+			if got, err := renderMigrated(r.Template, nil); err != nil || strings.TrimSpace(got) != tc.want {
+				t.Fatalf("%s: got %q, %v", r.Template, got, err)
+			}
+		})
+	}
+}
+
+func TestStrictPHPComparisonRejectsCycles(t *testing.T) {
+	r, err := Template("page.blade.php", `@if($a === $b) yes @endif`, Config{})
+	if err != nil || r.Report.Pending != 0 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	cycle := map[string]any{}
+	cycle["self"] = cycle
+	if got, err := renderMigrated(r.Template, map[string]any{"a": cycle, "b": cycle}); err == nil || !strings.Contains(err.Error(), "cycle") || got != "" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	shared := []any{1}
+	dag := []any{shared, shared}
+	if got, err := renderMigrated(r.Template, map[string]any{"a": dag, "b": dag}); err != nil || strings.TrimSpace(got) != "yes" {
+		t.Fatalf("acyclic shared child: got %q, %v", got, err)
+	}
+}
+
+func TestMigrationScaleAndUnicodeColumns(t *testing.T) {
+	const count = 12_000
+	const pending = `é{{ new A() }}`
+	var src strings.Builder
+	src.WriteString(strings.Repeat(pending, count))
+	for i := range count {
+		fmt.Fprintf(&src, "{{ $data->branch%d->leaf }}", i)
+	}
+	r, err := Template("page.blade.php", src.String(), Config{})
+	if err != nil || r.Report.Pending != count {
+		t.Fatalf("pending=%d, %v", r.Report.Pending, err)
+	}
+	m := r.Report.Markers[count-1]
+	if want := (count-1)*(len(pending)-1) + 2; m.Line != 1 || m.Column != want {
+		t.Fatalf("last marker %d:%d, want 1:%d", m.Line, m.Column, want)
+	}
+	if got := strings.Count(r.Model, "`blade:\"leaf\"`"); got != count {
+		t.Fatalf("want %d model leaves, got %d", count, got)
+	}
+}
+
+func TestStarterModelTypeCollision(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	writeTest(t, filepath.Join(src, "a-b.blade.php"), `{{ $one }}`)
+	writeTest(t, filepath.Join(src, "a_b.blade.php"), `{{ $two }}`)
+	for range 2 {
+		r, err := Run(t.Context(), Options{Source: src, Out: dst})
+		if err != nil || len(r.Files) != 2 {
+			t.Fatalf("%+v, %v", r, err)
+		}
+		fset := token.NewFileSet()
+		var files []*ast.File
+		for i, file := range r.Files {
+			f, err := parser.ParseFile(fset, filepath.Join(dst, file.Model), nil, parser.AllErrors)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"ABBladeModel", "ABBladeModel2"}[i]
+			if got := f.Decls[0].(*ast.GenDecl).Specs[0].(*ast.TypeSpec).Name.Name; got != want {
+				t.Fatalf("got %s, want %s", got, want)
+			}
+			files = append(files, f)
+		}
+		if _, err := new(types.Config).Check("views", fset, files, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestHeredocPreservesEscapedDoubleQuote(t *testing.T) {
+	const src = "return ['heredoc' => <<<TEXT\n" + `say \"hello\"\nnow` + "\nTEXT, 'quoted' => \"say \\\"hello\\\"\\nnow\"];"
+	input, output := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(input, "en"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeTest(t, filepath.Join(input, "en", "messages.php"), "<?php "+src)
+	if err := Lang(t.Context(), input, output); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(output, "en", "messages.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var messages map[string]string
+	if err := json.Unmarshal(got, &messages); err != nil {
+		t.Fatal(err)
+	}
+	if messages["heredoc"] != "say \\\"hello\\\"\nnow" || messages["quoted"] != "say \"hello\"\nnow" {
+		t.Fatalf("decoded %#v", messages)
+	}
+}
+
+func TestRootSymlinksRejectedBeforeTraversal(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "source"), filepath.Join(root, "output")
+	for _, dir := range []string{src, dst} {
+		if err := os.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(src, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	for _, opts := range []Options{
+		{Source: alias, Out: dst, Diff: "HEAD..HEAD"},
+		{Source: src, Out: alias, Diff: "HEAD..HEAD"},
+		{Source: src, Out: filepath.Join(alias, "new"), Diff: "HEAD..HEAD"},
+	} {
+		if _, err := Run(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "symlink") {
+			t.Fatalf("migrate %+v: %v", opts, err)
+		}
+		if err := Lang(t.Context(), opts.Source, opts.Out); err == nil || !strings.Contains(err.Error(), "symlink") {
+			t.Fatalf("lang %+v: %v", opts, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(src, "new")); !os.IsNotExist(err) {
+		t.Fatalf("destination under symlink was created: %v", err)
 	}
 }

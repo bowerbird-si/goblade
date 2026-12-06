@@ -221,9 +221,6 @@ func (m *migration) expr(n *php.Node) (expression, error) {
 			return a, e
 		}
 		key := n.Args[1].Text
-		if key == "attributes" {
-			return code("php.blade_attributes("+a.code+")", "attributes"), nil
-		}
 		if a.path == "loop" || strings.HasPrefix(a.path, "loop.parent") {
 			k := map[string]string{"index": "int", "iteration": "int", "remaining": "int", "count": "int", "depth": "int", "first": "bool", "last": "bool", "even": "bool", "odd": "bool", "parent": "loop"}[key]
 			if k != "" {
@@ -238,6 +235,9 @@ func (m *migration) expr(n *php.Node) (expression, error) {
 		if a.path != "" {
 			p = a.path + "." + key
 			m.use(p)
+		}
+		if key == "attributes" && n.Text == "->" {
+			return m.typed("php.blade_attributes("+a.code+")", "", p), nil
 		}
 		find := "."
 		if n.Text == "?->" {
@@ -388,12 +388,7 @@ func (m *migration) binary(n *php.Node) (expression, error) {
 		if a.kind == "list" || a.kind == "map" || b.kind == "list" || b.kind == "map" {
 			return expression{}, fmt.Errorf("PHP array arithmetic needs review")
 		}
-		if a.kind == "int" && b.kind == "int" && n.Args[0].Kind == "number" && n.Args[1].Kind == "number" {
-			k = "int"
-		} else {
-			s := "php.arithmetic(" + strconv.Quote(op) + ", " + x + ", " + y + ")"
-			return code(s, ""), nil
-		}
+		return code("php.arithmetic("+strconv.Quote(op)+", "+x+", "+y+")", ""), nil
 	case "|", "&", "^", "<<", ">>":
 		l, le := strconv.ParseInt(x, 10, 64)
 		r, re := strconv.ParseInt(y, 10, 64)
@@ -531,6 +526,9 @@ func (m *migration) call(n *php.Node) (expression, error) {
 		name := strings.ToLower(strings.TrimPrefix(f.Text, "\\"))
 		if mapped := m.cfg.Helpers[name]; mapped != "" {
 			return emit(mapped, "native"), nil
+		}
+		if name == "route" && len(args) >= 2 && (len(args) != 2 || args[1].kind != "map") {
+			return expression{}, fmt.Errorf("PHP route parameters need explicit names or a configured Go helper")
 		}
 		if name == "auth" && len(args) == 0 {
 			return emit("auth", "auth"), nil
@@ -712,8 +710,16 @@ func (m *migration) call(n *php.Node) (expression, error) {
 			}
 			return emit(a.code+"."+member, k), nil
 		}
+		if a.path == "errors" && words("has any first get all count")[method] {
+			k := map[string]string{"has": "bool", "any": "bool", "first": "string", "get": "list", "all": "list", "count": "int"}[method]
+			return emit(a.code+"."+method, k), nil
+		}
 		if method == "attributes" && len(args) == 0 && a.path != "" {
-			return emit(a.code+".Attributes", "attributes"), nil
+			k := ""
+			if a.path == "slot" || a.kind == "html" {
+				k = "attributes"
+			}
+			return emit(a.code+".Attributes", k), nil
 		}
 		if (a.path == "attributes" || a.path == "slot" || a.path == "errors" || strings.HasPrefix(a.path, "errors.") || a.kind == "attributes" || a.kind == "html") && nativeMethods[method] {
 			k := "native"

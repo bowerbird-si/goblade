@@ -59,6 +59,16 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return 2
 	}
 	o.Source = src
+	var report *migrate.ReportDestination
+	if reportPath != "" && reportPath != "-" {
+		var err error
+		report, err = migrate.PrepareReport(reportPath, o)
+		if err != nil {
+			fmt.Fprintf(stderr, "goblade migrate: %v\n", err)
+			return 2
+		}
+		defer report.Close()
+	}
 	r, err := migrate.Run(ctx, o)
 	if err != nil && !errors.Is(err, migrate.ErrConflicts) {
 		fmt.Fprintf(stderr, "goblade migrate: %v\n", err)
@@ -75,7 +85,7 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	case "":
 		_, outputErr = fmt.Fprint(stdout, r.Markdown())
 	default:
-		outputErr = migrate.WriteReport(reportPath, r)
+		outputErr = report.Write(r)
 	}
 	if outputErr != nil {
 		fmt.Fprintf(stderr, "goblade migrate: %v\n", outputErr)

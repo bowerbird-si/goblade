@@ -12,7 +12,7 @@ Use Linux with Git, Python 3.11+, Go 1.27, and `prlimit`. Build both commands fr
 repository root.
 
 ```sh
-mkdir -p build
+mkdir -p .build
 go build -o .build/goblade ./cmd/goblade
 go build -o .build/corpusworker ./tools/corpusworker
 scripts/corpus fetch

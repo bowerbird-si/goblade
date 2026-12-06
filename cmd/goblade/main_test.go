@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -339,4 +340,89 @@ return array(
 	if _, err := os.Stat(filepath.Join(dst, "en/unsafe.json")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected unsafe output: %v", err)
 	}
+}
+
+func TestMigrateReportPreflightPreservesProtectedFiles(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "php"), filepath.Join(root, "out")
+	for _, dir := range []string{src, dst} {
+		if err := os.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := filepath.Join(src, "a.blade.php")
+	target := filepath.Join(dst, "a.blade.html")
+	model := filepath.Join(dst, "a_blade_model.go")
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	protected := map[string]string{input: "{{ $name }}", target: "local edit", model: "custom model"}
+	for path, contents := range protected {
+		write(path, contents)
+	}
+	write(filepath.Join(src, "b.blade.php"), "other view")
+	var stdout, stderr bytes.Buffer
+	invoke := func(want int, diff, report string) {
+		t.Helper()
+		stdout.Reset()
+		stderr.Reset()
+		args := []string{"migrate", src, "--out", dst, "--report", report}
+		if diff != "" {
+			args = append(args, "--diff", diff)
+		}
+		if got := run(t.Context(), args, &stdout, &stderr); got != want {
+			t.Fatalf("%v returned %d, want %d: %s", args, got, want, stderr.String())
+		}
+	}
+	unchanged := func() {
+		t.Helper()
+		for path, want := range protected {
+			if got, err := os.ReadFile(path); err != nil || string(got) != want {
+				t.Fatalf("%s changed to %q (%v), want %q", path, got, err, want)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(dst, "b.blade.html")); !os.IsNotExist(err) {
+			t.Fatalf("migration wrote before report preflight: %v", err)
+		}
+	}
+	for _, name := range []string{input, target, model, filepath.Join(dst, "new.json")} {
+		invoke(2, "", name)
+		if !strings.Contains(stderr.String(), "--report must be outside") {
+			t.Fatal(stderr.String())
+		}
+		unchanged()
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(dst, alias); err == nil {
+		invoke(2, "", filepath.Join(alias, "a.blade.html"))
+		unchanged()
+	}
+
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("Git unavailable for replay check")
+	}
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", src, "-c", "user.name=Migration Fixture", "-c", "user.email=fixture@example.test"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s %v", args, out, err)
+		}
+	}
+	git("init", "-q")
+	git("add", ".")
+	git("commit", "-qm", "base")
+	write(input, "upstream")
+	protected[input] = "upstream"
+	git("add", "a.blade.php")
+	git("commit", "-qm", "change")
+	invoke(2, "HEAD~1..HEAD", target)
+	unchanged()
+	invoke(1, "HEAD~1..HEAD", filepath.Join(root, "conflict.json"))
+	if !strings.Contains(stderr.String(), "1 conflicts; current files were preserved") {
+		t.Fatal(stderr.String())
+	}
+	unchanged()
 }

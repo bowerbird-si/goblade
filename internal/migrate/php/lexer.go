@@ -248,7 +248,12 @@ func DecodeString(raw string, here, interpolate bool) ([]string, error) {
 			b.WriteByte(27)
 		case 'f':
 			b.WriteByte('\f')
-		case '\\', '"', '$':
+		case '"':
+			if here {
+				b.WriteByte('\\')
+			}
+			b.WriteByte(c)
+		case '\\', '$':
 			b.WriteByte(c)
 		case 'x':
 			from := i + 1

@@ -23,6 +23,7 @@ BUILD = ROOT / ".build"
 CHECKOUTS = BUILD / "corpus"
 MANIFEST = ROOT / "corpus/projects.toml"
 BASELINE = ROOT / "corpus/baseline.json"
+MAX_SOURCE_BYTES = 4 << 20  # Matches migrate.MaxSourceBytes.
 OUTPUT_LIMIT = 8 * 1024 * 1024
 PHP_MEMORY_LIMIT = 768 * 1024 * 1024
 WALL_SECONDS = 10
@@ -307,8 +308,13 @@ def view_context(file, originals):
 
 def migrate(cli, source, target, scratch):
     # Stage only this view. The migration CLI cannot inspect upstream app PHP.
-    local = scratch / source.name
-    shutil.copyfile(source, local)
+    with source.open("rb") as stream:
+        data = stream.read(MAX_SOURCE_BYTES + 1)
+    if len(data) > MAX_SOURCE_BYTES:
+        return Process("error", 0, b"", f"source exceeds {MAX_SOURCE_BYTES} bytes"), None
+    local = scratch / "input" / source.name
+    local.parent.mkdir()
+    local.write_bytes(data)
     report = scratch / "report.json"
     output = scratch / "generated"
     result = bounded([cli, "migrate", local, "--out", output, "--report", report], scratch)
@@ -378,7 +384,9 @@ def compare(project, cli, worker, oracle, runs):
 
     def error(file, stage, result, default, *, parity=False):
         reason = PROCESS_FAILURES.get(result.status, default)
-        counts[default if parity else reason] += 1
+        counts[reason] += 1
+        if parity and reason != default:
+            counts[default] += 1
         add(file, stage, reason, diagnostic=result.err.strip(), exit_code=result.code)
 
     with tempfile.TemporaryDirectory(prefix=f"{name}-", dir=runs) as tmp:

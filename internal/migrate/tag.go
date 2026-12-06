@@ -40,14 +40,10 @@ func (m *migration) tag(t lexer.Token, raw string, offset int) string {
 		}
 		if x, ok := rdr.Read(0, i); ok && x.Kind == lexer.Echo {
 			i = x.Span.End
-			a, e := m.echoBody(x.Body.Slice(body))
+			a, e := m.echoBody(x.Body.Slice(body), x.Name == "raw")
 			if e != nil {
 				markers.WriteString(m.marker("attribute", offset+bodyAt+start, body[start:i], e.Error()))
 			} else {
-				// Attribute bag interpolation must retain the bag object.
-				if strings.TrimSpace(x.Body.Slice(body)) == "$attributes" {
-					a.code = "attributes"
-				}
 				out.WriteString(replaceBody(x, x.Span.Slice(body), a.code))
 			}
 			continue
@@ -184,7 +180,7 @@ func (m *migration) attributeText(s string, offset int, markers *strings.Builder
 		if t.Kind == lexer.Escaped {
 			out.WriteString(raw)
 		} else {
-			a, e := m.echoBody(t.Body.Slice(s))
+			a, e := m.echoBody(t.Body.Slice(s), t.Name == "raw")
 			if e != nil {
 				markers.WriteString(m.marker("attribute", offset+i, raw, e.Error()))
 			} else {

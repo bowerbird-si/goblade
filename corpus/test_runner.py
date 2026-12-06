@@ -164,6 +164,66 @@ class RatchetTest(unittest.TestCase):
 
 
 class ProcessAndCalibrationTest(unittest.TestCase):
+    def test_staging_rejects_oversize_before_starting_migration(self):
+        migrate = RUNNER["migrate"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, scratch = root / "input.blade.php", root / "stage"
+            scratch.mkdir()
+            limit = RUNNER["MAX_SOURCE_BYTES"]
+            self.assertEqual(limit, 4 * 1024 * 1024)
+            with source.open("wb") as stream:
+                stream.truncate(limit + 1)
+            with patch.dict(migrate.__globals__, {"bounded": self.fail}):
+                result, record = migrate("cli", source, root / "out.blade.html", scratch)
+            self.assertIsNone(record)
+            self.assertIn(f"exceeds {limit} bytes", result.err)
+            self.assertEqual(list(scratch.iterdir()), [])
+
+            def inspect_stage(args, cwd):
+                self.assertEqual(args[2].stat().st_size, limit)
+                return P("error", 2, b"", "probe completed")
+
+            with source.open("r+b") as stream:
+                stream.truncate(limit)
+            with patch.dict(migrate.__globals__, {"bounded": inspect_stage}):
+                result, _ = migrate("cli", source, root / "out.blade.html", scratch)
+            self.assertEqual(result.err, "probe completed")
+
+    def test_parity_process_failures_regress_even_if_render_failure_count_is_unchanged(self):
+        compare = RUNNER["compare"]
+        project = dict(name="test", commit="a" * 40)
+
+        def migrate(cli, source, target, scratch):
+            target.write_bytes(b"test")
+            return P("ok", 0, b"", ""), dict(pending=0, by_kind={})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / project["name"]
+            checkout.mkdir()
+            (checkout / "view.blade.php").touch()
+            with patch.dict(compare.__globals__, {
+                "CHECKOUTS": root,
+                "inventory": lambda *_: [Path("view.blade.php")],
+                "migrate": migrate,
+                "oracle_render": lambda *_: ("ok", b"test", ""),
+            }):
+                def compare_with(status):
+                    def bounded(args, cwd, **kwargs):
+                        if args[1] == "render":
+                            return P(status, 3, b"", "probe")
+                        return P("ok", 0, b'{"render_status":"ok"}', "")
+                    with patch.dict(compare.__globals__, {"bounded": bounded}):
+                        return compare(project, "cli", "worker", "oracle", root)[0]
+                before = compare_with("error")
+                for status, counter in RUNNER["PROCESS_FAILURES"].items():
+                    with self.subTest(status=status):
+                        after = compare_with(status)
+                        self.assertEqual(before["render_failures"], after["render_failures"])
+                        self.assertEqual(RUNNER["regressions"]({"test": before}, {"test": after}),
+                                         [f"test: {counter} 0 -> 1"])
+
     def test_go_limits_and_exact_output(self):
         bounded = RUNNER["bounded"]
         with tempfile.TemporaryDirectory() as tmp, patch.dict(

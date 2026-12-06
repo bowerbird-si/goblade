@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -88,47 +89,132 @@ func atomicWrite(root *os.Root, name string, data []byte) error {
 	return dest.Rename(temp, name)
 }
 
-// WriteReport writes the JSON report to an explicitly selected destination.
-func WriteReport(name string, r Report) error {
+// ReportDestination pins the directory of a preflighted report.
+type ReportDestination struct {
+	root *os.Root
+	name string
+}
+
+// Close releases the pinned report directory.
+func (d *ReportDestination) Close() error { return d.root.Close() }
+
+// Write writes the JSON report without following a destination symlink.
+func (d *ReportDestination) Write(r Report) error {
 	b, err := r.JSON()
 	if err != nil {
 		return err
 	}
-	return writePath(name, b)
+	return atomicWrite(d.root, d.name, b)
 }
-func writePath(name string, data []byte) error {
-	root, err := os.OpenRoot(filepath.Dir(name))
+
+// PrepareReport rejects report paths under protected roots before migration writes.
+func PrepareReport(name string, opts Options) (*ReportDestination, error) {
+	sourceDir, _, err := sourceParts(opts)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer root.Close()
-	return atomicWrite(root, filepath.Base(name), data)
+	source, err := directoryPath(sourceDir, false)
+	if err != nil {
+		return nil, err
+	}
+	output, err := directoryPath(opts.Out, true)
+	if err != nil {
+		return nil, err
+	}
+
+	path, err := filepath.Abs(name)
+	if err != nil {
+		return nil, err
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	base := filepath.Base(path)
+	resolved := filepath.Join(parent, base)
+	for _, protected := range []string{source, output} {
+		for _, candidate := range []string{path, resolved} {
+			if rel, e := filepath.Rel(protected, candidate); e == nil && filepath.IsLocal(rel) {
+				return nil, fmt.Errorf("--report must be outside source and output directories: %s", name)
+			}
+		}
+	}
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		return nil, err
+	}
+	info, err := root.Lstat(base)
+	if err == nil {
+		if !info.Mode().IsRegular() {
+			root.Close()
+			return nil, fmt.Errorf("--report is not a regular file: %s", name)
+		}
+		if opts.Config != "" {
+			if config, e := os.Stat(opts.Config); e == nil && os.SameFile(info, config) {
+				root.Close()
+				return nil, fmt.Errorf("--report aliases migration config: %s", name)
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		root.Close()
+		return nil, err
+	}
+	return &ReportDestination{root: root, name: base}, nil
+}
+
+// directoryPath validates each ancestor before a selected root is used or created.
+func directoryPath(path string, allowMissing bool) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	var paths []string
+	for p := abs; ; p = filepath.Dir(p) {
+		paths = append(paths, p)
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	for i := len(paths) - 1; i >= 0; i-- {
+		info, err := os.Lstat(paths[i])
+		if allowMissing && errors.Is(err, fs.ErrNotExist) {
+			return abs, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("%s is not a directory (symlink roots are not allowed)", paths[i])
+		}
+	}
+	return abs, nil
 }
 
 func openRoots(source, output string) (*os.Root, *os.Root, string, error) {
-	src, err := os.OpenRoot(source)
+	actualSrc, err := directoryPath(source, false)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	actualSrc, err := canonicalDir(source)
+	actualOut, err := directoryPath(output, true)
 	if err != nil {
-		src.Close()
-		return nil, nil, "", err
-	}
-	if err = os.MkdirAll(output, 0755); err != nil {
-		src.Close()
-		return nil, nil, "", err
-	}
-	actualOut, err := canonicalDir(output)
-	if err != nil {
-		src.Close()
 		return nil, nil, "", err
 	}
 	if actualSrc == actualOut {
-		src.Close()
 		return nil, nil, "", fmt.Errorf("source and output must be different directories")
 	}
-	dst, err := os.OpenRoot(output)
+	src, err := os.OpenRoot(actualSrc)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if err = os.MkdirAll(actualOut, 0755); err != nil {
+		src.Close()
+		return nil, nil, "", err
+	}
+	if _, err = directoryPath(actualOut, false); err != nil {
+		src.Close()
+		return nil, nil, "", err
+	}
+	dst, err := os.OpenRoot(actualOut)
 	if err != nil {
 		src.Close()
 		return nil, nil, "", err
@@ -141,12 +227,25 @@ func openRoots(source, output string) (*os.Root, *os.Root, string, error) {
 	}
 	return src, dst, skip, nil
 }
-func canonicalDir(path string) (string, error) {
-	path, err := filepath.EvalSymlinks(path)
+
+func openDir(root *os.Root, path string) (*os.File, error) {
+	info, err := root.Lstat(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return filepath.Abs(path)
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", path)
+	}
+	f, err := root.OpenFile(path, os.O_RDONLY|directoryOnly|nonblock, 0)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := f.Stat()
+	if err != nil || !opened.IsDir() || !os.SameFile(info, opened) {
+		f.Close()
+		return nil, fmt.Errorf("%s changed while opening", path)
+	}
+	return f, nil
 }
 
 func walk(ctx context.Context, root *os.Root, skip string, visit func(string) error) error {
@@ -159,7 +258,7 @@ func walk(ctx context.Context, root *os.Root, skip string, visit func(string) er
 		if depth >= 96 {
 			return fmt.Errorf("%s: directory traversal depth limit exceeded", path)
 		}
-		f, err := root.Open(path)
+		f, err := openDir(root, path)
 		if err != nil {
 			return err
 		}
@@ -219,23 +318,29 @@ type Options struct {
 	Source, Out, Config, Preset, Diff string
 }
 
+func sourceParts(opts Options) (dir, file string, err error) {
+	if opts.Diff != "" {
+		return opts.Source, "", nil
+	}
+	info, err := os.Lstat(opts.Source)
+	if err != nil {
+		return "", "", err
+	}
+	if info.IsDir() {
+		return opts.Source, "", nil
+	}
+	if !info.Mode().IsRegular() || !strings.HasSuffix(opts.Source, ".blade.php") {
+		return "", "", fmt.Errorf("%s: expected a .blade.php file or directory", opts.Source)
+	}
+	return filepath.Dir(opts.Source), filepath.Base(opts.Source), nil
+}
+
 // Run converts a view file or tree, or replays a Git range onto previously migrated files.
 func Run(ctx context.Context, opts Options) (Report, error) {
 	report := newReport()
-	sourceDir := opts.Source
-	singleFile := ""
-	if opts.Diff == "" {
-		if info, err := os.Lstat(opts.Source); err == nil {
-			if info.Mode().IsRegular() {
-				if !strings.HasSuffix(opts.Source, ".blade.php") {
-					return report, fmt.Errorf("%s: expected a .blade.php file or directory", opts.Source)
-				}
-				sourceDir = filepath.Dir(opts.Source)
-				singleFile = filepath.Base(opts.Source)
-			} else if !info.IsDir() {
-				return report, fmt.Errorf("%s: not a regular file or directory", opts.Source)
-			}
-		}
+	sourceDir, singleFile, err := sourceParts(opts)
+	if err != nil {
+		return report, err
 	}
 	src, dst, skip, err := openRoots(sourceDir, opts.Out)
 	if err != nil {
@@ -251,6 +356,9 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		return report, err
 	}
 	total := 0
+	// All starter models within an output directory are in the same Go
+	// package. walk visits sources in sorted order, so suffixes are stable.
+	modelNames := map[string]int{}
 	visit := func(name string) error {
 		if !strings.HasSuffix(name, ".blade.php") {
 			return nil
@@ -263,7 +371,13 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		if total > maxTotalBytes {
 			return fmt.Errorf("template input total exceeds %d bytes", maxTotalBytes)
 		}
-		res, e := Template(name, string(data), cfg)
+		baseType := modelType(name)
+		key := filepath.Join(filepath.Dir(name), baseType)
+		typeName := baseType
+		if count := modelNames[key]; count != 0 {
+			typeName += strconv.Itoa(count + 1)
+		}
+		res, e := template(name, string(data), cfg, typeName)
 		if e != nil {
 			return e
 		}
@@ -271,6 +385,7 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 			return e
 		}
 		if res.Model != "" {
+			modelNames[key]++
 			// Never silently replace a model the application may have filled in.
 			f, e := dst.OpenFile(res.Report.Model, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 			if e == nil {

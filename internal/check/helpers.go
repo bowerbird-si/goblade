@@ -473,6 +473,14 @@ func helperArgument(v term, p byte, format bool) Outcome {
 		yes = stringlike(v) && (format || v.c != nil || same(v, text)) || format && (bytesType(v.t) || special(v) == "html" || special(v) == "slot")
 	case 't':
 		yes = displayable(v)
+	case 'H':
+		switch special(v) {
+		case "html", "slot", "attributes":
+			return OutcomeValid
+		}
+		if ptr, ok := under(v.t).(*types.Pointer); ok {
+			yes = named(ptr.Elem(), corePath, "AttributeBag")
+		}
 	case 'n':
 		yes = number(v) || stringlike(v)
 		if s, ok := v.str(); ok && format {

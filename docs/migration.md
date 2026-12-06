@@ -92,6 +92,8 @@ construct, file, line, column, kind and reason. A marker can replace a
 whole block or remove a bound attribute. Do not treat the output of a view
 with pending markers as equivalent to the original.
 
+Keep a `--report` file outside both the source and output directories. For
+single-file migration, the input file's parent is the source directory.
 Use `--report -` for JSON on stdout. Without `--report`, the command prints
 the Markdown summary. The JSON includes aggregate counts and a `files`
 array with each source, target, pending count and marker list. A normal
@@ -99,8 +101,10 @@ conversion exits zero if it can write its outputs, including when the report
 contains pending markers. Read the report for the work still to do.
 
 Move model queries, mutations, arbitrary PHP methods and framework service
-lookups into Go. Supply trusted markup as `goblade.HTML` explicitly before
-migrating a raw echo. A Laravel adapter is still needed for features such
+lookups into Go. Declare raw application markup with an `html` type hint
+and supply `goblade.HTML` at runtime. Bare component `slot` and `attributes`
+are recognized without a hint. Arbitrary properties with those names are
+not trusted. A Laravel adapter is still needed for features such
 as route lookup, authorization, session data and CSRF.
 
 The migrator uses a bounded PHP lexer and expression parser written in Go.

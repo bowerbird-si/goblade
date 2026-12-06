@@ -81,24 +81,24 @@ checks ordered output bytes, with work enabled, for all 290 collection probes.
 ## Corpus calibration
 
 Measured across the pinned 63-project / 7,003-view real-world Blade corpus
-(`scripts/corpus test --go-only --observe`, 7,003 compiled views, 3,483
+(`scripts/corpus test --go-only --observe`, 7,003 compiled views, 3,786
 standalone renders without application data):
 
 | Metric | Samples | p50 | p95 | p99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Original `.blade.php` bytes | 7,003 | 1,048 | 14,755 | 36,022 | 276,957 |
-| Migrated `.blade.html` bytes | 7,003 | 824 | 12,099 | 32,886 | 256,064 |
-| Compile work units | 7,003 | 824 | 12,099 | 32,886 | 256,064 |
-| Render work units | 3,483 | 1,833 | 30,318 | 77,768 | 1,108,852 |
-| Rendered output bytes | 3,489 | 228 | 3,285 | 11,070 | 91,747 |
+| Migrated `.blade.html` bytes | 7,003 | 693 | 10,974 | 29,085 | 256,064 |
+| Compile work units | 7,003 | 693 | 10,974 | 29,085 | 256,064 |
+| Render work units | 3,786 | 1,453 | 25,415 | 78,518 | 1,070,630 |
+| Rendered output bytes | 3,792 | 131 | 2,950 | 10,995 | 69,554 |
 
 `MaxWork` remains opt-in (`0` disables work metering by default, leaving
 output, iteration, expansion, and depth limits active). Based on this
 distribution:
 
-- **`250_000` work units** covers more than 99% of standalone real-world views
-  with >3x headroom above p99 (`77,768`), suited to strict component or
-  fragment renders.
-- **`2_000_000` work units** covers 100% of measured corpus renders (max
-  `1,108,852`) with ~1.8x headroom for large full-page templates while still
-  bounding pathological intermediates before allocation.
+- **`250_000` work units** covered 3,780 of the 3,786 measured standalone
+  renders (99.84%). These are renders without application data from the
+  7,003-view corpus. The ceiling is more than 3× the measured p99 (`78,518`).
+- **`2_000_000` work units** covered all 3,786 measured renders. It is
+  about 1.9× the measured maximum (`1,070,630`) and still bounds
+  pathological intermediates before allocation.
