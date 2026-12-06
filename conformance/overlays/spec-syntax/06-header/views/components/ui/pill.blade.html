@@ -1,0 +1,3 @@
+@props({tone: 'neutral', icon: nil})
+{{-- tone: neutral | ok | warn | bad | info | pro | acc --}}
+<span {{ attributes.Class(['ui-pill', 'tone-' + tone]) }}>@if (!empty(icon))<x-ico :name="icon" :size="13" />@endif{{ slot }}</span>

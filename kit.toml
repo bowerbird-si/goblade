@@ -2,8 +2,8 @@
 # `kit upgrade` updates [kit]; the rest is yours. Reference: the kit's README.
 
 [kit]
-version = "0.2.8"
-commit = "20bae50ff528a04c8f11b943d0d52dbf24b9e2d8"
+version = "0.2.9"
+commit = "c36392064f25537268beac760669ed354033bac0"
 
 [package]
 name = "goblade"
@@ -12,7 +12,7 @@ language = "go"
 kind = "original"
 description = "Blade templates for Laravel for Go: Blade's markup and directives, Laravel's helpers, Go-first expressions. Community package, not affiliated with Laravel."
 status = "pre-release"          # pre-release until the first release, then alpha | beta | stable
-laravel = false
+laravel = true
 maintenance = "active"          # active | maintenance | unmaintained
 security_sensitive = true
 trust_line = false              # the maintainers' decision; shows the trust line in the README

@@ -26,7 +26,7 @@ func (a *alert) ShouldRender() bool { return a.Message != "" }
 func (*alert) View() string         { return "components.alert" }
 func (a *alert) IsError() bool      { return a.Type == "error" }
 
-func renderFixture(views map[string]string, data map[string]any, setup fixtureSetup) (string, error) {
+func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Option {
 	namespaced := make(map[string]string)
 	for name, source := range views {
 		if local, ok := strings.CutPrefix(name, "packages."); ok {
@@ -94,7 +94,11 @@ func renderFixture(views map[string]string, data map[string]any, setup fixtureSe
 	if setup.DoubleEncode != nil && !*setup.DoubleEncode {
 		options = append(options, goblade.WithoutDoubleEncoding())
 	}
-	e := goblade.New(options...)
+	return options
+}
+
+func renderFixture(views map[string]string, data map[string]any, setup fixtureSetup) (string, error) {
+	e := goblade.New(fixtureOptions(views, setup)...)
 	opts := []goblade.RenderOption{goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException")}
 	if setup.Sections {
 		sections, err := e.RenderSectionList("template", data, opts...)

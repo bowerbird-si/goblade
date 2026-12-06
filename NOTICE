@@ -1,0 +1,368 @@
+Goblade
+Copyright (c) 2026 Bowerbird SI. MIT License (see LICENSE).
+
+Blade syntax and behavior follow Laravel Blade (Illuminate View).
+https://github.com/laravel/framework/tree/v13.39.0/src/Illuminate/View
+Laravel 13.39.0 (PHP 8.4) is the upstream behavior reference for the fixture
+suite. The oracle is fetched from the Oxblade v0.3.3 checkout pinned in
+conformance/pin.toml. Goblade does not bundle the oracle.
+https://github.com/bowerbird-si/oxblade/tree/9a1c18519b398754409f199de63856d7021b5cef/conformance
+
+Go dependency licence inventory
+-------------------------------
+The entries cover the module versions declared in Goblade's go.mod plus
+go-cmp, which is declared in laravel-go-format's go.mod. Optional modules
+elsewhere in the dependency graph are not vendored here. Dependency
+licences do not relicense Goblade. For redistributions of compiled
+applications, also retain the notices of all included dependencies and the
+Go toolchain. Each module archive supplies the full licence and any
+subdirectory-specific notices. The formatting dependency ships upstream
+data and notices recorded in its NOTICE, reproduced below.
+
+Module and version | Licence | Source file
+github.com/bowerbird-si/laravel-go-format v0.1.0 | MIT | LICENSE, NOTICE
+github.com/cenkalti/backoff/v5 v5.0.3 | MIT | LICENSE
+github.com/cespare/xxhash/v2 v2.3.0 | MIT | LICENSE.txt
+github.com/dlclark/regexp2 v1.11.5 | MIT | LICENSE
+github.com/gabriel-vasile/mimetype v1.4.16 | MIT | LICENSE
+github.com/gertd/go-pluralize v0.2.1 | MIT | LICENSE
+github.com/go-logr/logr v1.4.4 | Apache-2.0 | LICENSE
+github.com/go-logr/stdr v1.2.2 | Apache-2.0 | LICENSE
+github.com/google/go-cmp v0.7.0 | BSD-3-Clause | LICENSE
+github.com/google/uuid v1.6.0 | BSD-3-Clause | LICENSE
+github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 | BSD-3-Clause | LICENSE
+github.com/joho/godotenv v1.5.1 | MIT | LICENCE
+github.com/redis/go-redis/v9 v9.23.0 | BSD-2-Clause | LICENSE
+github.com/rs/cors v1.11.1 | MIT | LICENSE
+github.com/yuin/goldmark v1.7.17 | MIT | LICENSE
+go.laravel.com v0.2.0 | MIT | LICENSE.md
+go.opentelemetry.io/auto/sdk v1.2.1 | Apache-2.0 | LICENSE
+go.opentelemetry.io/otel v1.47.0 | Apache-2.0 | LICENSE
+go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 | Apache-2.0 | LICENSE
+go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0 | Apache-2.0 | LICENSE
+go.opentelemetry.io/otel/log v1.47.0 | Apache-2.0 | LICENSE
+go.opentelemetry.io/otel/metric v1.47.0 | Apache-2.0 | LICENSE
+go.opentelemetry.io/otel/sdk v1.47.0 | Apache-2.0 | LICENSE
+go.opentelemetry.io/otel/trace v1.47.0 | Apache-2.0 | LICENSE
+go.opentelemetry.io/proto/otlp v1.11.0 | Apache-2.0 | LICENSE
+go.uber.org/atomic v1.12.0 | MIT | LICENSE.txt
+golang.org/x/crypto v0.59.0 | BSD-3-Clause | LICENSE, PATENTS
+golang.org/x/net v0.62.0 | BSD-3-Clause | LICENSE, PATENTS
+golang.org/x/sys v0.50.0 | BSD-3-Clause | LICENSE, PATENTS
+golang.org/x/term v0.48.0 | BSD-3-Clause | LICENSE, PATENTS
+golang.org/x/text v0.44.0 | BSD-3-Clause | LICENSE, PATENTS
+google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc | Apache-2.0 | LICENSE
+google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc | Apache-2.0 | LICENSE
+google.golang.org/grpc v1.83.2 | Apache-2.0 | LICENSE, NOTICE.txt
+google.golang.org/protobuf v1.36.12 | BSD-3-Clause | LICENSE, PATENTS
+Go standard library | BSD-3-Clause | LICENSE, PATENTS (Go distribution)
+
+
+-------------------------------------------------------------------------------
+Laravel (PHP) | upstream MIT licence
+
+The MIT License (MIT)
+
+Copyright (c) Taylor Otwell
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+-------------------------------------------------------------------------------
+github.com/bowerbird-si/laravel-go-format v0.1.0 | upstream LICENSE
+
+MIT License
+
+Copyright (c) 2026 Bowerbird SI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+-------------------------------------------------------------------------------
+github.com/bowerbird-si/laravel-go-format v0.1.0 | upstream NOTICE
+
+laravel-go-format
+Copyright (c) 2026 Bowerbird SI. MIT License (see LICENSE).
+
+This software reproduces the output of, and includes code ported from or data generated from,
+the following projects. Their licence notices follow.
+
+--------------------------------------------------------------------------------
+Laravel (laravel/framework, illuminate/support, illuminate/collections): Str, Number, Pluralizer,
+Arr and Collection joining (principally str/, number/, and arr/)
+https://github.com/laravel/framework
+Copyright (c) Taylor Otwell
+MIT License
+
+--------------------------------------------------------------------------------
+Carbon (nesbot/carbon) 3.15.1: date formats, calendar rules, and language strings
+https://github.com/briannesbitt/Carbon
+Copyright (C) Brian Nesbitt
+English strings (src/Carbon/Lang/en.php) by Milos Sakovic, Paul and Pete Scopes (pdscopes).
+The per-language authors from Carbon's src/Carbon/Lang files are credited in the generated
+carbon/locale_data.go and carbon/locale_data_all.go headers.
+MIT License
+
+--------------------------------------------------------------------------------
+Doctrine Inflector (doctrine/inflector): English pluralization rules (str/plural_tables.go)
+https://github.com/doctrine/inflector
+Copyright (c) 2006-2015 Doctrine Project
+MIT License
+
+--------------------------------------------------------------------------------
+Portable ASCII (voku/portable-ascii): transliteration tables used by Str::ascii and Str::slug (str/ascii_tables.go)
+https://github.com/voku/portable-ascii
+Copyright (C) 2019 Lars Moelleken
+MIT License
+
+--------------------------------------------------------------------------------
+Direct Go dependencies under the MIT License:
+- github.com/dlclark/regexp2 v1.11.5 (regex compatibility in str/). Copyright (c) Doug Clark.
+  https://github.com/dlclark/regexp2
+- github.com/yuin/goldmark v1.7.17 (Markdown in str/). Copyright (c) 2019 Yusuke Inuzuka.
+  https://github.com/yuin/goldmark
+- go.laravel.com v0.2.0 (optional laravel/ view adapter). Copyright (c) Laravel Holdings Inc.
+  https://github.com/laravel/go-framework
+
+The MIT License text that applies to the MIT-licensed projects above:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+Unicode Character Database 15.0 and 16.0: case, categories, and Script_Extensions (str/).
+ICU/CLDR 72.1 and 76.1: currency, locale patterns, locale spellout, ordinal,
+plural and parsing data (number/data/).
+Copyright (c) 1991-2026 Unicode, Inc.
+Unicode License v3: https://www.unicode.org/license.txt
+ICU licence and third-party notices: https://unicode-org.github.io/icu/userguide/icu/license.html
+
+PHP 8.4.27 public API measurements: mbstring display widths and HTML translation tables.
+https://www.php.net/license/3_01.txt
+The Python standard library's HTML5 entity names (PSF License) nominate aliases tested by PHP.
+
+--------------------------------------------------------------------------------
+github.com/google/uuid v1.6.0 (UUID generation in str/). BSD-3-Clause.
+https://github.com/google/uuid
+
+Copyright (c) 2009,2014 Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------
+golang.org/x/text v0.44.0 (Unicode text processing). BSD-3-Clause.
+https://go.googlesource.com/text
+
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------
+League CommonMark 2.10.7, Ramsey UUID 4.9.4 and Symfony UID 8.1.9 are PHP oracle
+dependencies under the MIT licence.
+
+CommonMark 0.31.2 examples (CommonMark spec authors) and cmark-gfm extension examples
+from 0.29.0.gfm.13 (Yuki Izumi and cmark-gfm contributors) are adapted to the JSON fixture
+format under Creative Commons Attribution-ShareAlike 4.0 International.
+https://spec.commonmark.org/0.31.2/
+https://github.com/github/cmark-gfm/blob/0.29.0.gfm.13/test/extensions.txt
+https://creativecommons.org/licenses/by-sa/4.0/
+
+"Laravel" is a trademark of Laravel Holdings Inc. This is a community package; it is not
+affiliated with or endorsed by Laravel or by the Carbon project.
+
+
+-------------------------------------------------------------------------------
+go.laravel.com v0.2.0 | upstream LICENSE.md
+
+The MIT License (MIT)
+
+Copyright (c) Laravel Holdings Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+
+-------------------------------------------------------------------------------
+google.golang.org/grpc | upstream NOTICE.txt
+
+Copyright 2014 gRPC authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+
+-------------------------------------------------------------------------------
+Go standard library | upstream LICENSE
+
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+-------------------------------------------------------------------------------
+Go standard library | upstream PATENTS
+
+Additional IP Rights Grant (Patents)
+
+"This implementation" means the copyrightable works distributed by
+Google as part of the Go project.
+
+Google hereby grants to You a perpetual, worldwide, non-exclusive,
+no-charge, royalty-free, irrevocable (except as stated in this section)
+patent license to make, have made, use, offer to sell, sell, import,
+transfer and otherwise run, modify and propagate the contents of this
+implementation of Go, where such license applies only to those patent
+claims, both currently owned or controlled by Google and acquired in
+the future, licensable by Google that are necessarily infringed by this
+implementation of Go.  This grant does not include claims that would be
+infringed only as a consequence of further modification of this
+implementation.  If you or your agent or exclusive licensee institute or
+order or agree to the institution of patent litigation against any
+entity (including a cross-claim or counterclaim in a lawsuit) alleging
+that this implementation of Go or any code incorporated within this
+implementation of Go constitutes direct or contributory patent
+infringement, or inducement of patent infringement, then any patent
+rights granted to you under this License for this implementation of Go
+shall terminate as of the date such litigation is filed.

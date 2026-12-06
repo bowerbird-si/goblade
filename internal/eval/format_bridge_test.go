@@ -220,7 +220,7 @@ func TestFormatBridgeTrustAndErrors(t *testing.T) {
 }
 
 func TestFormatBridgeCoreDoesNotImportLaravel(t *testing.T) {
-	cmd := exec.Command("go", "list", "-deps", "./...")
+	cmd := exec.Command("go", "list", "-deps", ".", "./internal/...")
 	cmd.Dir = "../.."
 	out, err := cmd.CombinedOutput()
 	if err != nil {

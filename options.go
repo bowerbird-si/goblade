@@ -2,6 +2,7 @@ package goblade
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/bowerbird-si/goblade/internal/lexer"
@@ -24,7 +25,7 @@ type config struct {
 	clock                 func() time.Time
 	withoutDoubleEncoding bool
 	loader                Loader
-	precompiler           func(Source) (string, error)
+	precompilers          []func(Source) (string, error)
 	limits                limits
 	strictMissingKeys     bool
 	cacheEntries          int
@@ -58,6 +59,7 @@ type renderConfig struct {
 	selectFragment    bool
 	ctx               context.Context
 	strictMissingKeys bool
+	shared            map[string]any
 	repanic           bool // expose unexpected internal panics in tests
 }
 
@@ -77,7 +79,17 @@ func WithLoader(loader Loader) Option { return func(c *config) { c.loader = load
 // skip it. Both input and result are subject to MaxSourceBytes, and spans
 // refer to the transformed source. A nil callback disables preprocessing.
 func WithPrecompiler(fn func(Source) (string, error)) Option {
-	return func(c *config) { c.precompiler = fn }
+	return WithPrecompilerPasses(fn)
+}
+
+// WithPrecompilerPasses replaces the source rewriting pipeline, for example
+// WithPrecompilerPasses(expandAliases, lowerDirectives). Each pass receives
+// the previous pass's text, which is checked against MaxSourceBytes and
+// charged to MaxWork before the next pass runs. Nil passes are skipped.
+// Passes have the same requirements as WithPrecompiler.
+func WithPrecompilerPasses(passes ...func(Source) (string, error)) Option {
+	owned := slices.Clone(passes)
+	return func(c *config) { c.precompilers = owned }
 }
 
 // MaxSourceBytes sets the source limit, as in MaxSourceBytes(1 << 20). Nonpositive values keep the current limit.
@@ -184,6 +196,19 @@ func WithShare(name string, v any) Option {
 			c.shared = make(map[string]any)
 		}
 		c.shared[name] = v
+	}
+}
+
+// WithRenderShare provides a read-only binding for one render, for example
+// Render("home", data, WithRenderShare("locale", "en")). Components, @each and
+// isolated includes inherit it without inheriting caller data. It overrides
+// an engine share of the same name, but local view bindings take precedence.
+func WithRenderShare(name string, value any) RenderOption {
+	return func(c *renderConfig) {
+		if c.shared == nil {
+			c.shared = make(map[string]any)
+		}
+		c.shared[name] = value
 	}
 }
 

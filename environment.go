@@ -261,7 +261,10 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 		return found, nil
 	}
 
-	if rewrite := e.cfg.precompiler; rewrite != nil {
+	for _, rewrite := range e.cfg.precompilers {
+		if rewrite == nil {
+			continue
+		}
 		text, err := rewrite(src)
 		if canceled := b.CheckCancellation(); canceled != nil {
 			return nil, canceled

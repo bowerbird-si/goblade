@@ -22,7 +22,7 @@ type fixture struct {
 }
 
 type outcome struct {
-	executed, html, expectedError, m3, m5, diverged int
+	executed, html, expectedError, adapter, m5, diverged int
 }
 
 func TestConformance(t *testing.T) {
@@ -41,16 +41,14 @@ func TestConformance(t *testing.T) {
 
 	var n outcome
 	t.Cleanup(func() {
-		t.Logf("conformance: discovered=%d selected=%d executed=%d byte-identical=%d expected-errors=%d deferred-M3=%d deferred-M5=%d diverged=%d failed=%d",
-			len(cases), n.executed+n.m3+n.m5+n.diverged, n.executed, n.html, n.expectedError,
-			n.m3, n.m5, n.diverged, n.executed-n.html-n.expectedError)
+		t.Logf("conformance: discovered=%d selected=%d executed=%d byte-identical=%d expected-errors=%d adapter=%d deferred-M3=0 deferred-M5=%d diverged=%d failed=%d",
+			len(cases), n.executed+n.m5+n.diverged, n.executed, n.html, n.expectedError,
+			n.adapter, n.m5, n.diverged, n.executed-n.html-n.expectedError)
 	})
 	for id, c := range sortedCases(cases) {
 		t.Run(id, func(t *testing.T) {
 			if x, ok := exceptions[id]; ok {
 				switch x.milestone {
-				case "M3":
-					n.m3++
 				case "M5":
 					n.m5++
 				default:
@@ -59,6 +57,9 @@ func TestConformance(t *testing.T) {
 				t.Skipf("%s %s: %s", x.status, x.milestone, x.reason)
 			}
 			n.executed++
+			if laravelCase(id) {
+				n.adapter++
+			}
 			if checkFixture(t, c, overlays[id]) {
 				n.expectedError++
 			} else {
@@ -173,7 +174,13 @@ func checkFixture(t *testing.T, c fixture, overlays map[string]string) (expected
 	setup := readSetup(t, c.dir)
 	want := readFile(t, filepath.Join(c.dir, "expected.html"))
 	data := readData(t, c, setup)
-	got, err := renderFixture(views, data, setup)
+	var got string
+	var err error
+	if laravelCase(c.id) {
+		got, err = renderLaravelFixture(t, c, views, data, setup)
+	} else {
+		got, err = renderFixture(views, data, setup)
+	}
 	if setup.ExpectedError != "" {
 		if len(want) != 0 {
 			t.Fatal("expected_error requires empty expected.html")
@@ -274,6 +281,14 @@ type fixtureSetup struct {
 	DoubleEncode *bool `json:"double_encode"`
 	Sections     bool
 	Register     string
+	Session      map[string]any
+	OldInput     map[string]any `json:"old_input"`
+	Context      map[string]any
+	User         *oracleUser
+	Abilities    map[string]bool
+	Environment  string
+	URL          string
+	Vite         string
 }
 
 func readSetup(t *testing.T, dir string) (out fixtureSetup) {

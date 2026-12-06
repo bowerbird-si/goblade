@@ -1,0 +1,11 @@
+@props(["crumbs"])
+@code
+items := collect([])
+for i, crumb := range crumbs {
+    row := {'@type': 'ListItem', position: i + 1, name: crumb[0]}
+    if !empty(crumb[1]) { row = {'@type': 'ListItem', position: i + 1, name: crumb[0], item: crumb[1]} }
+    items.push(row)
+}
+schema := {'@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items}
+@endcode
+<script type="application/ld+json">@json(schema, 64)</script>

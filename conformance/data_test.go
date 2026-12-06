@@ -139,8 +139,8 @@ func (d fixtureDecoder) tagged(fields []collections.Entry) (any, error) {
 			}
 		case "$date":
 			return fixtureDate(byKey["$date"])
-		case "$errors", "$paginator":
-			return nil, fmt.Errorf("Laravel adapter data %q needs a classified case", fields[0].Key)
+		case "$errors":
+			return oracleErrors(byKey["$errors"])
 		}
 	}
 	switch byKey["t"] {

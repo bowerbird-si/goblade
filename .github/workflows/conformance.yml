@@ -1,0 +1,46 @@
+name: Laravel Blade conformance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: goblade
+    steps:
+      - name: Check out Goblade
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: goblade
+          persist-credentials: false
+      - name: Check out the pinned Laravel 13.39.0 oracle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bowerbird-si/oxblade
+          ref: 9a1c18519b398754409f199de63856d7021b5cef # v0.3.3, see conformance/pin.toml
+          sparse-checkout: conformance/
+          path: oxblade
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: goblade/go.sum
+      - name: Run race tests with the required oracle
+        env:
+          GOTOOLCHAIN: local
+          GOBLADE_REQUIRE_CONFORMANCE: '1'
+        # go test runs each package from its own source directory.
+        run: GOBLADE_CONFORMANCE_DIR="$PWD/../oxblade/conformance" go test -race ./...

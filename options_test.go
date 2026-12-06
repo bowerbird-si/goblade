@@ -53,3 +53,23 @@ func TestOptionsApplyAndValidate(t *testing.T) {
 		t.Fatalf("unexpected renderConfig: %+v", rcfg)
 	}
 }
+
+func TestRenderShareScopeAndLifetime(t *testing.T) {
+	t.Parallel()
+	e := New(WithShare("shared", "engine"), WithLoader(MemoryLoader(map[string]string{
+		"page":  `{{ shared }}:{{ private }}:@includeIsolated('child')`,
+		"child": `{{ shared }}:{{ private ?? 'isolated' }}`,
+	})))
+	for _, tc := range []struct {
+		opts []RenderOption
+		want string
+	}{
+		{[]RenderOption{WithRenderShare("shared", "request")}, "root:private:request:isolated"},
+		{nil, "root:private:engine:isolated"},
+	} {
+		got, err := e.Render("page", map[string]any{"shared": "root", "private": "private"}, tc.opts...)
+		if err != nil || got != tc.want {
+			t.Fatalf("Render() = %q, %v, want %q", got, err, tc.want)
+		}
+	}
+}

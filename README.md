@@ -50,11 +50,11 @@ See the [guide](docs/index.md).
 <!-- kit:compatibility -->
 | Module | Framework | Go |
 | --- | --- | --- |
-| `github.com/bowerbird-si/goblade` | none | 1.27 |
+| `github.com/bowerbird-si/goblade` | `go.laravel.com` v0.2.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-136 tests · 5 fuzz targets (counted by `kit readme`)
+159 tests · 11 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 The [conformance suite](conformance/README.md) compares Go-first Blade renders

@@ -105,11 +105,6 @@ func (s *Scope) Overlay(data map[string]any) *Scope {
 	return &Scope{state: s.state, parent: s, data: data}
 }
 
-// Isolated makes a view scope sharing only evaluation settings and budgets.
-func (s *Scope) Isolated(data map[string]any) *Scope {
-	return &Scope{state: s.state, data: data}
-}
-
 // NextIteration copies header-declared cells before a classic for post step.
 func (s *Scope) NextIteration() (*Scope, error) {
 	if len(s.locals) == 0 {

@@ -33,7 +33,7 @@ func readManifest(t *testing.T, path string) map[string]exception {
 		if status != "deferred" && status != "diverged" {
 			t.Fatalf("%s: invalid status for %s", path, id)
 		}
-		if _, set := row["milestone"]; status == "deferred" && milestone != "M3" && milestone != "M5" || status == "diverged" && set {
+		if _, set := row["milestone"]; status == "deferred" && milestone != "M5" || status == "diverged" && set {
 			t.Fatalf("%s: invalid milestone for %s", path, id)
 		}
 		if _, exists := entries[id]; exists {

@@ -10,8 +10,8 @@ import (
 )
 
 type preparedRender struct {
-	budget *budget.Budget
-	scope  *eval.Scope
+	budget         *budget.Budget
+	scope, globals *eval.Scope
 }
 
 // prepareRender creates the runtime shared by every rendering entry point.
@@ -31,6 +31,9 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	if err != nil {
 		return preparedRender{}, failure("", nil, span.Span{}, err)
 	}
+	if err := b.ChargeWork(len(rc.shared)); err != nil {
+		return preparedRender{}, failure("", nil, span.Span{}, err)
+	}
 	clock := c.clock
 	if clock == nil {
 		clock = time.Now
@@ -38,8 +41,11 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	s := eval.NewScope(c.shared, eval.Options{
 		Context: ctx, Budget: b, StrictMissingKeys: rc.strictMissingKeys,
 		Namespaces: eval.NamespacesAt(clock()), Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
-	}).Overlay(bindings)
-	return preparedRender{budget: b, scope: s}, nil
+	})
+	if len(rc.shared) != 0 {
+		s = s.Overlay(rc.shared)
+	}
+	return preparedRender{budget: b, scope: s.Overlay(bindings), globals: s}, nil
 }
 
 // recoverRender is deferred directly at each public rendering boundary.

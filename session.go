@@ -36,7 +36,7 @@ type viewRun struct {
 }
 
 func newSession(e *Engine, ctx context.Context, p preparedRender, repanic bool) *session {
-	return &session{engine: e, repanic: repanic, ctx: ctx, b: p.budget, root: p.scope, globals: p.scope.Isolated(e.cfg.shared), state: &RenderState{},
+	return &session{engine: e, repanic: repanic, ctx: ctx, b: p.budget, root: p.scope, globals: p.globals, state: &RenderState{},
 		sections: make(map[string]render.Capture), fragments: make(map[string]render.Capture),
 		stacks: make(map[string]*stack), once: make(map[onceKey]bool)}
 }
