@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
 ### Added
 
 - Optional ahead-of-time Go code generation via `goblade build` (`cmd/goblade`,

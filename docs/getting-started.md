@@ -3,7 +3,7 @@
 Install Goblade in Go 1.27 or later, configure a view loader, reuse one Engine across requests and inspect structured render errors.
 
 ```sh
-go get github.com/bowerbird-si/goblade@v0.4.0
+go get github.com/bowerbird-si/goblade@v0.5.0
 ```
 
 ## Quick example
