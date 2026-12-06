@@ -37,6 +37,7 @@ func (c config) loadView(key string) (Source, error) {
 type renderConfig struct {
 	fragment          string
 	strictMissingKeys bool
+	repanic           bool // expose unexpected internal panics in tests
 }
 
 // Option configures an engine. Apply options in order, with the last setting winning.

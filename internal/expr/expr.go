@@ -249,7 +249,7 @@ func (p *parser) prefix(bareBlock bool) *ast.Expr {
 	t := p.peek()
 	e := &ast.Expr{Span: t.span}
 	switch t.kind {
-	case "ident", "literal":
+	case "ident", "literal", "range":
 		p.take()
 		e.Kind = ast.Ident
 		if t.kind == "literal" {
@@ -308,7 +308,12 @@ func (p *parser) postfix(x *ast.Expr) *ast.Expr {
 	e := &ast.Expr{X: x, Op: t.kind}
 	switch t.kind {
 	case ".", "?.":
-		e.Kind, e.Value = ast.Select, p.expect("ident").text
+		e.Kind = ast.Select
+		if p.is("range") {
+			e.Value = p.take().text
+		} else {
+			e.Value = p.expect("ident").text
+		}
 	case "(":
 		e.Kind, e.Args = ast.Call, p.list(")", false)
 		p.expect(")")

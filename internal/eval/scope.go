@@ -1,0 +1,94 @@
+// Package eval executes Goblade syntax using only render-local state.
+package eval
+
+import (
+	"context"
+
+	"github.com/bowerbird-si/goblade/internal/budget"
+	"github.com/bowerbird-si/goblade/internal/value"
+)
+
+// HelperFunc is a named adapter. It receives the current context and the same
+// budget used by the rest of the render.
+type HelperFunc func(context.Context, *budget.Budget, []value.Value) (value.Value, error)
+
+// Namespace contains helpers such as str.lower. Registrations are immutable
+// during evaluation and may be shared by independent renders.
+type Namespace map[string]HelperFunc
+
+// Options supplies the state to share throughout one synchronous render.
+type Options struct {
+	Context           context.Context
+	Budget            *budget.Budget
+	StrictMissingKeys bool
+	Namespaces        map[string]Namespace
+	// Repanic exposes unexpected evaluator panics in tests.
+	Repanic bool
+}
+
+// Scope is one lexical frame. Children share the context, budget and
+// registrations. Like the budget, a scope belongs to a single render.
+type Scope struct {
+	state  *state
+	parent *Scope
+	locals map[string]*binding
+	data   map[string]any
+}
+
+type state struct {
+	Options
+	syntaxDepth int
+	at          spanStack
+}
+
+type binding struct{ v value.Value }
+
+// NewScope starts a render. View data is borrowed read-only. Independent renders
+// may share it if the application does not mutate it concurrently.
+func NewScope(data map[string]any, o Options) *Scope {
+	if o.Context == nil {
+		o.Context = context.Background()
+	}
+	if o.Budget == nil {
+		o.Budget = budget.New(budget.Limits{})
+	}
+	o.Budget.SetContext(o.Context)
+	return &Scope{state: &state{Options: o}, data: data}
+}
+
+// Child creates a lexical frame for a nested template block.
+func (s *Scope) Child() *Scope { return &Scope{state: s.state, parent: s} }
+
+// Bind creates or replaces a binding in the current lexical frame. It is
+// intended for renderer-provided bindings such as foreach variables.
+func (s *Scope) Bind(name string, v value.Value) {
+	if name == "_" {
+		return
+	}
+	if s.locals == nil {
+		s.locals = make(map[string]*binding)
+	}
+	if b := s.locals[name]; b != nil {
+		b.v = v
+	} else {
+		s.locals[name] = &binding{v}
+	}
+}
+
+// Lookup resolves a view or lexical binding without exposing a writable cell.
+func (s *Scope) Lookup(name string) (value.Value, bool) {
+	v, _, ok := s.lookup(name)
+	return v, ok
+}
+
+func (s *Scope) lookup(name string) (value.Value, *binding, bool) {
+	for p := s; p != nil; p = p.parent {
+		if b := p.locals[name]; b != nil {
+			return b.v, b, true
+		}
+		if x, ok := p.data[name]; ok {
+			return value.Wrap(x), nil, true
+		}
+	}
+	return value.Value{}, nil, false
+}

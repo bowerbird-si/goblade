@@ -45,7 +45,7 @@ See the [guide](docs/index.md).
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-59 tests · 4 fuzz targets (counted by `kit readme`)
+105 tests · 5 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 ## Contributing

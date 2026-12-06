@@ -4,21 +4,23 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/bowerbird-si/goblade/internal/runtimeerr"
 )
 
 var (
 	// ErrSyntax matches invalid template syntax.
 	ErrSyntax = errors.New("goblade: syntax error")
 	// ErrType matches a statically invalid expression or binding.
-	ErrType = errors.New("goblade: type error")
+	ErrType = runtimeerr.ErrType
 	// ErrRender matches a runtime evaluation failure.
-	ErrRender = errors.New("goblade: render error")
+	ErrRender = runtimeerr.ErrRender
 	// ErrLimit matches an exhausted resource budget.
-	ErrLimit = errors.New("goblade: limit exceeded")
+	ErrLimit = runtimeerr.ErrLimit
 	// ErrMissingView matches a view that no loader can find.
 	ErrMissingView = errors.New("goblade: missing view")
 	// ErrMissingKey matches an absent data lookup under strict evaluation.
-	ErrMissingKey = errors.New("goblade: missing key")
+	ErrMissingKey = runtimeerr.ErrMissingKey
 	// ErrDebugAbort matches a deliberate debug stop.
 	ErrDebugAbort = errors.New("goblade: debug abort")
 )

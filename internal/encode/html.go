@@ -29,6 +29,9 @@ func EscapeAttribute(s string) string {
 	return out.String()
 }
 
+// EscapeAttributeTo streams an attribute escape without an intermediate string.
+func EscapeAttributeTo(w io.Writer, s string) (int, error) { return escapeTo(w, s, false, false) }
+
 func escapeTo(w io.Writer, s string, doubleEncode, apostrophe bool) (int, error) {
 	total := 0
 	write := func(part string) error {

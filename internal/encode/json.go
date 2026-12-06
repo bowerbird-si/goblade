@@ -83,7 +83,7 @@ type Object []Entry
 // for omitted Blade options, or flags of zero for explicit PHP defaults. A
 // depth of zero permits scalars only. A negative byte budget is unlimited.
 func EncodeJSON(v JSONValue, flags JSONFlags, maxDepth, maxOutputBytes int) (string, error) {
-	return encode(v, flags, maxDepth, maxOutputBytes, false)
+	return encode(v, flags, maxDepth, maxOutputBytes, false, nil)
 }
 
 // EncodeJS produces Laravel Js::from bytes. Caller flags augment Laravel's
@@ -92,12 +92,22 @@ func EncodeJSON(v JSONValue, flags JSONFlags, maxDepth, maxOutputBytes int) (str
 // the default escaping of U+2028 and U+2029.
 func EncodeJS(v JSONValue, flags JSONFlags, maxDepth, maxOutputBytes int) (string, error) {
 	return encode(v, flags|BladeDefault|UnescapedUnicode|ThrowOnError|InvalidUTF8Substitute,
-		maxDepth, maxOutputBytes, true)
+		maxDepth, maxOutputBytes, true, nil)
 }
 
 type emitter func(string) error
 
-func encode(v JSONValue, flags JSONFlags, depth, limit int, js bool) (string, error) {
+// EncodeMetered checks each measured byte and reserves the final size before allocating.
+func EncodeMetered(v JSONValue, flags JSONFlags, depth int, js bool, measure, reserve func(int) error) (string, error) {
+	if js {
+		flags |= BladeDefault | UnescapedUnicode | ThrowOnError | InvalidUTF8Substitute
+	}
+	return encode(v, flags, depth, UnlimitedOutput, js, &meter{measure, reserve})
+}
+
+type meter struct{ measure, reserve func(int) error }
+
+func encode(v JSONValue, flags JSONFlags, depth, limit int, js bool, accounting *meter) (string, error) {
 	// Measure the final representation before allocating the output. For JS
 	// containers this also charges the outer quoting, without a JSON buffer.
 	size := 0
@@ -106,9 +116,17 @@ func encode(v JSONValue, flags JSONFlags, depth, limit int, js bool) (string, er
 			return ErrOutputLimit
 		}
 		size += len(s)
+		if accounting != nil {
+			return accounting.measure(len(s))
+		}
 		return nil
 	}); err != nil {
 		return "", err
+	}
+	if accounting != nil {
+		if err := accounting.reserve(size); err != nil {
+			return "", err
+		}
 	}
 	var out strings.Builder
 	out.Grow(size)
