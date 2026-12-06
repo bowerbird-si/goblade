@@ -9,6 +9,7 @@ require (
 	github.com/bowerbird-si/laravel-go-format v0.1.0
 	github.com/yuin/goldmark v1.7.17
 	go.laravel.com v0.2.0
+	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.63.0
 	golang.org/x/tools v0.53.0
 )
@@ -37,7 +38,6 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect

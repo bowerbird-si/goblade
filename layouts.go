@@ -71,6 +71,9 @@ func (v *viewRun) section(op *ir.Op, f render.Frame) error {
 	if _, exists := v.sections[name]; !exists {
 		v.sectionOrder = append(v.sectionOrder, name)
 	}
+	if v.sections == nil {
+		v.sections = make(map[string]render.Capture)
+	}
 	v.sections[name] = body
 	if op.Close == "show" {
 		return f.Output.WriteText(body.Text)
@@ -196,6 +199,9 @@ func (v *viewRun) stackDirective(op *ir.Op, f render.Frame) error {
 	s = v.stacks[name]
 	if s == nil {
 		s = &stack{}
+		if v.stacks == nil {
+			v.stacks = make(map[string]*stack)
+		}
 		v.stacks[name] = s
 	}
 	groups := &s.push
@@ -241,6 +247,9 @@ func (v *viewRun) claim(op *ir.Op, f render.Frame, index int) (bool, error) {
 	}
 	if err := v.b.ChargeExpansion(1); err != nil {
 		return false, err
+	}
+	if v.once == nil {
+		v.once = make(map[onceKey]bool)
 	}
 	v.once[key] = true
 	return true, nil

@@ -15,6 +15,7 @@ import (
 
 type session struct {
 	repanic                     bool
+	stats                       *CompiledStats
 	engine                      *Engine
 	ctx                         context.Context
 	b                           *budget.Budget
@@ -36,9 +37,7 @@ type viewRun struct {
 }
 
 func newSession(e *Engine, ctx context.Context, p preparedRender, repanic bool) *session {
-	return &session{engine: e, repanic: repanic, ctx: ctx, b: p.budget, root: p.scope, globals: p.globals, state: &RenderState{},
-		sections: make(map[string]render.Capture), fragments: make(map[string]render.Capture),
-		stacks: make(map[string]*stack), once: make(map[onceKey]bool)}
+	return &session{engine: e, repanic: repanic, ctx: ctx, b: p.budget, root: p.scope, globals: p.globals, state: &RenderState{}}
 }
 
 func (s *session) enter() (func(), error) {
@@ -67,11 +66,7 @@ func (s *session) load(key string, scope *eval.Scope, data map[string]any, c *co
 	if err = s.b.ChargeWork(len(key)); err != nil {
 		return render.Capture{}, err
 	}
-	src, err := s.engine.cfg.loadView(key)
-	if err != nil {
-		return render.Capture{}, err
-	}
-	p, err := s.engine.compile(key, src, s.b)
+	p, err := s.engine.resolveView(key, s.b)
 	if err != nil {
 		return render.Capture{}, err
 	}
@@ -101,6 +96,13 @@ func (s *session) inline(source string, scope *eval.Scope, c *componentFrame) (r
 func (s *session) runView(p *compiledView, scope *eval.Scope, data map[string]any, c *componentFrame, selected *ir.Op) (out render.Capture, err error) {
 	s.depth++
 	defer func() { s.depth-- }()
+	if s.stats != nil {
+		if p.entry != nil {
+			s.stats.CompiledViews++
+		} else {
+			s.stats.InterpreterFallbacks++
+		}
+	}
 	v := viewRun{session: s, p: p, component: c}
 	scope, err = v.hooks(scope, data)
 	if err != nil {
@@ -110,7 +112,11 @@ func (s *session) runView(p *compiledView, scope *eval.Scope, data map[string]an
 		if selected != nil {
 			return v.locate(selected.Open, v.renderRegion(selected, f, true))
 		}
-		if err := v.machine().Run(p.program.Ops, f); err != nil {
+		if p.entry != nil {
+			if err := v.runGenerated(compiledBlock{p.program.Ops, p.entry}, f); err != nil {
+				return err
+			}
+		} else if err := v.machine().Run(p.program.Ops, f); err != nil {
 			return err
 		}
 		return v.runLayouts(f, p.program.Footer)
@@ -149,9 +155,13 @@ func (v *viewRun) runLayouts(f render.Frame, footer ir.Footer) error {
 }
 
 func (v *viewRun) machine() render.Machine {
-	return render.Machine{Budget: v.b, Repanic: v.repanic, Dispatch: v.dispatch, Test: v.test, Locate: v.locate, Complete: func(out *render.Output) bool {
+	m := render.Machine{Budget: v.b, Repanic: v.repanic, Dispatch: v.dispatch, Test: v.test, Locate: v.locate, Complete: func(out *render.Output) bool {
 		return v.region != nil && v.region.output == out && v.region.complete
 	}}
+	if v.p.entry != nil {
+		m.Generated = v.generated
+	}
+	return m
 }
 
 func (v *viewRun) locate(at span.Span, err error) error {

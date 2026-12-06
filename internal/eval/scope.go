@@ -3,6 +3,7 @@ package eval
 
 import (
 	"context"
+	"time"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/value"
@@ -24,6 +25,8 @@ type Options struct {
 	StrictMissingKeys     bool
 	WithoutDoubleEncoding bool
 	Namespaces            map[string]Namespace
+	Clock                 time.Time
+	BuiltinNamespaces     bool
 	Translate             TranslationLookup
 	// Repanic exposes unexpected evaluator panics in tests.
 	Repanic bool
@@ -32,17 +35,24 @@ type Options struct {
 // Scope is one lexical frame. Children share the context, budget and
 // registrations. Like the budget, a scope belongs to a single render.
 type Scope struct {
-	state  *state
-	parent *Scope
-	locals map[string]*binding
-	data   map[string]any
+	state                *state
+	parent               *Scope
+	locals               map[string]*binding
+	data                 map[string]any
+	loopIndex, loopCount int
+	loopParent           LoopRef
+
+	loop        any
+	loopFactory LoopFactory
+	loopBinding *binding
 }
 
 type state struct {
 	Options
-	syntaxDepth int
-	langReplace []translate.Replacement
-	at          spanStack
+	syntaxDepth     int
+	clockNamespaces map[string]Namespace
+	langReplace     []translate.Replacement
+	at              spanStack
 }
 
 type binding struct {
@@ -72,6 +82,13 @@ func (s *Scope) Bind(name string, v value.Value) {
 	if name == "_" {
 		return
 	}
+	if name == "loop" && s.loopCount != 0 {
+		if s.loopBinding == nil {
+			s.loopBinding = &binding{}
+		}
+		s.loopBinding.v, s.loopBinding.unset = v, false
+		return
+	}
 	if s.locals == nil {
 		s.locals = make(map[string]*binding)
 	}
@@ -95,6 +112,13 @@ func (s *Scope) lookup(name string) (value.Value, *binding, bool) {
 				return value.Value{}, nil, false
 			}
 			return b.v, b, true
+		}
+		if name == "loop" && p.loopCount != 0 {
+			b, v := p.loopValue()
+			if b.unset {
+				return value.Value{}, nil, false
+			}
+			return v, b, true
 		}
 		if x, ok := p.data[name]; ok {
 			return value.Wrap(x), nil, true
@@ -132,6 +156,13 @@ func (s *Scope) Unbind(name string) {
 	if name == "_" {
 		return
 	}
+	if name == "loop" && s.loopCount != 0 {
+		if s.loopBinding == nil {
+			s.loopBinding = &binding{}
+		}
+		s.loopBinding.unset = true
+		return
+	}
 	if s.locals == nil {
 		s.locals = make(map[string]*binding)
 	}
@@ -140,7 +171,7 @@ func (s *Scope) Unbind(name string) {
 
 // AliasNamespace binds an existing helper namespace without importing code.
 func (s *Scope) AliasNamespace(name, alias string) error {
-	if ns, ok := s.state.Namespaces[name]; ok {
+	if ns, ok := s.state.namespace(name); ok {
 		s.Bind(alias, value.Wrap(namespaceRef{name, ns}))
 		return nil
 	}
@@ -149,4 +180,25 @@ func (s *Scope) AliasNamespace(name, alias string) error {
 		return nil
 	}
 	return typeError("unknown helper namespace %q", name)
+}
+
+// CompiledLookup borrows a plain host binding without classification. It does
+// not classify top-level map bindings or expose a settable reflected value.
+func (s *Scope) CompiledLookup(name string) (any, bool) {
+	for p := s; p != nil; p = p.parent {
+		if b := p.locals[name]; b != nil {
+			if b.unset {
+				return nil, false
+			}
+			return b.v.Unwrap(), true
+		}
+		if name == "loop" && p.loopCount != 0 {
+			x, _, ok := p.lookup("loop")
+			return x.Unwrap(), ok
+		}
+		if x, ok := p.data[name]; ok {
+			return x, true
+		}
+	}
+	return nil, false
 }

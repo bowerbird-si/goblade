@@ -353,3 +353,55 @@ func (c *compiler) footer(ops []Op) Footer {
 	}
 	return f
 }
+
+// Blocks visits the execution lists in the order used by the AOT registry.
+// Empty blocks have no executable entry.
+func (p *Program) Blocks(yield func([]Op) bool) {
+	var walk func([]Op) bool
+	walk = func(ops []Op) bool {
+		if len(ops) == 0 {
+			return true
+		}
+		if !yield(ops) {
+			return false
+		}
+		for i := range ops {
+			op := &ops[i]
+			if !walk(op.Body) {
+				return false
+			}
+			for _, branch := range op.Branches {
+				if !walk(branch.Body) {
+					return false
+				}
+			}
+			for _, attr := range op.Attributes {
+				if !walk(attr.Parts) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	walk(p.Ops)
+}
+
+// ComponentViews returns anonymous component candidates in resolution order.
+func ComponentViews(name string) []string {
+	ns, local, ok := strings.Cut(name, "::")
+	if !ok {
+		local, ns = ns, ""
+	} else {
+		ns += "::"
+	}
+	key := ns + "components." + local
+	_, tail, ok := strings.Cut(local, ".")
+	if !ok {
+		tail = local
+	}
+	leaf := tail[strings.LastIndex(tail, ".")+1:]
+	if ns == "" {
+		return []string{key, key + ".index", key + "." + leaf}
+	}
+	return []string{key, ns + local, key + ".index", ns + local + ".index", key + "." + leaf, ns + local + "." + leaf}
+}

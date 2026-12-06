@@ -113,6 +113,7 @@ func (s *source) index() {
 }
 
 type analyzer struct {
+	codegen         *Discovery
 	cfg             Config
 	result          Result
 	sources         map[string]*source

@@ -29,9 +29,12 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	if err := b.CheckContext(ctx); err != nil {
 		return preparedRender{}, err
 	}
-	bindings, err := snapshotData(b, data)
-	if err != nil {
-		return preparedRender{}, failure("", nil, span.Span{}, err)
+	var bindings map[string]any
+	if len(data) != 0 {
+		bindings, err = snapshotData(b, data)
+		if err != nil {
+			return preparedRender{}, failure("", nil, span.Span{}, err)
+		}
 	}
 	if err := b.ChargeWork(len(rc.shared)); err != nil {
 		return preparedRender{}, failure("", nil, span.Span{}, err)
@@ -66,7 +69,7 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	}
 	s := eval.NewScope(c.shared, eval.Options{
 		Context: ctx, Budget: b, StrictMissingKeys: rc.strictMissingKeys,
-		Translate: lookup, Namespaces: eval.NamespacesAt(clock()), Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
+		Translate: lookup, Clock: clock(), BuiltinNamespaces: true, Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
 	})
 	if len(rc.shared) != 0 {
 		s = s.Overlay(rc.shared)
@@ -74,7 +77,11 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	if rc.localeShare != "" {
 		s = s.Overlay(map[string]any{rc.localeShare: locale})
 	}
-	return preparedRender{budget: b, scope: s.Overlay(bindings), globals: s}, nil
+	scope := s
+	if len(bindings) != 0 {
+		scope = s.Overlay(bindings)
+	}
+	return preparedRender{budget: b, scope: scope, globals: s}, nil
 }
 
 // recoverRender is deferred directly at each public rendering boundary.

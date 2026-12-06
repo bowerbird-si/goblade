@@ -37,12 +37,19 @@ func dataScope(t types.Type) *scope {
 
 func (a *analyzer) discover(ctx context.Context) error {
 	mode := packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports
-	pkgs, err := packages.Load(&packages.Config{Mode: mode, Dir: a.cfg.Dir, Context: ctx}, a.cfg.Packages...)
+	return a.discoverPackages(&packages.Config{Mode: mode, Dir: a.cfg.Dir, Context: ctx})
+}
+
+func (a *analyzer) discoverPackages(config *packages.Config) error {
+	pkgs, err := packages.Load(config, a.cfg.Packages...)
 	if err != nil {
 		return fmt.Errorf("load Go packages: %w", err)
 	}
 	if len(pkgs) == 0 {
 		return fmt.Errorf("no Go packages match %v", a.cfg.Packages)
+	}
+	if a.codegen != nil {
+		a.codegen.Packages = pkgs
 	}
 	a.cfg.Directives = maps.Clone(a.cfg.Directives)
 	a.cfg.Components = maps.Clone(a.cfg.Components)
@@ -263,6 +270,35 @@ func (a *analyzer) discoverRegistration(info *types.Info, fn string, args []goas
 	name, ok := constString(args[0])
 	if !ok {
 		return
+	}
+	if a.codegen != nil {
+		d := a.codegen
+		switch fn {
+		case "WithShare", "WithComponent", "WithCondition", "WithDirective", "WithDirectiveFunc", "WithBlockDirective", "WithLazyBlockDirective", "WithRegion", "WithRegionHandler", "WithTagNamespace":
+			d.Registrations = append(d.Registrations, fn+":"+name)
+			for _, arg := range args[1:] {
+				d.Signatures = append(d.Signatures, info.TypeOf(arg))
+				if x, ok := constString(arg); ok {
+					d.Registrations = append(d.Registrations, fn+":"+name+":"+x)
+				}
+			}
+		}
+		switch fn {
+		case "WithCondition":
+			d.Conditions[name] = true
+		case "WithRegion", "WithRegionHandler":
+			if len(args) > 1 && name != "region" {
+				if end, ok := constString(args[1]); ok {
+					d.Regions[name] = end
+				}
+			}
+		case "WithTagNamespace":
+			if len(args) > 1 {
+				if prefix, ok := constString(args[1]); ok {
+					d.Namespaces[name] = prefix
+				}
+			}
+		}
 	}
 	switch fn {
 	case "WithDirective", "WithDirectiveFunc", "WithBlockDirective", "WithLazyBlockDirective":

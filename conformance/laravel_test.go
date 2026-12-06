@@ -63,13 +63,18 @@ func oracleErrors(v any) (fixtureErrors, error) {
 
 func renderLaravelFixture(t *testing.T, c fixture, views map[string]string, data map[string]any, setup fixtureSetup) (string, error) {
 	t.Helper()
+	return renderLaravelFixtureWith(t, c, views, data, setup, nil, nil)
+}
+
+func renderLaravelFixtureWith(t *testing.T, c fixture, views map[string]string, data map[string]any, setup fixtureSetup, extra []goblade.Option, stats *goblade.CompiledStats) (string, error) {
+	t.Helper()
 	root := t.TempDir()
 	public := filepath.Join(root, "public")
 	if err := os.MkdirAll(public, 0700); err != nil {
 		t.Fatal(err)
 	}
 	opts := []blade.Option{
-		blade.WithExtensions(fixtureOptions(views, setup)...),
+		blade.WithExtensions(append(fixtureOptions(views, setup), extra...)...),
 		blade.WithInjection("rates", map[string]any{"convert": func(amount int, from, to string) (int, error) {
 			if from != "EUR" || to != "USD" {
 				return 0, fmt.Errorf("unregistered fixture exchange pair")
@@ -133,7 +138,7 @@ func renderLaravelFixture(t *testing.T, c fixture, views map[string]string, data
 				bindPaginators(r, data, env)
 				errs, _ := data["errors"].(fixtureErrors)
 				delete(data, "errors")
-				out := blade.View(r, "template", data, goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException"))
+				out := blade.View(r, "template", data, goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException"), goblade.WithCompiledStats(stats))
 				for i := range errs {
 					out.WithErrors(&errs[i])
 				}

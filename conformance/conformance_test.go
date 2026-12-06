@@ -157,21 +157,7 @@ func findOverlays(t *testing.T, cases map[string]fixture, exceptions map[string]
 
 func checkFixture(t *testing.T, c fixture, overlays map[string]string) (expectedError bool) {
 	t.Helper()
-	views := make(map[string]string)
-	for rel, key := range c.sources {
-		name := overlays[rel]
-		if name == "" {
-			name = filepath.Join(c.dir, rel)
-		}
-		src := readFile(t, name)
-		if !utf8.Valid(src) {
-			t.Fatalf("%s is not UTF-8", name)
-		}
-		if _, duplicate := views[key]; duplicate {
-			t.Fatalf("multiple fixture views resolve to %q", key)
-		}
-		views[key] = string(src)
-	}
+	views := fixtureViews(t, c, overlays)
 	setup := readSetup(t, c.dir)
 	want := readFile(t, filepath.Join(c.dir, "expected.html"))
 	data := readData(t, c, setup)
@@ -202,6 +188,26 @@ func checkFixture(t *testing.T, c fixture, overlays map[string]string) (expected
 			want[max(0, i-20):min(len(want), i+70)], len(want), got[max(0, i-20):min(len(got), i+70)], len(got))
 	}
 	return false
+}
+
+func fixtureViews(t *testing.T, c fixture, overlays map[string]string) map[string]string {
+	t.Helper()
+	views := make(map[string]string)
+	for rel, key := range c.sources {
+		name := overlays[rel]
+		if name == "" {
+			name = filepath.Join(c.dir, rel)
+		}
+		src := readFile(t, name)
+		if !utf8.Valid(src) {
+			t.Fatalf("%s is not UTF-8", name)
+		}
+		if _, duplicate := views[key]; duplicate {
+			t.Fatalf("multiple fixture views resolve to %q", key)
+		}
+		views[key] = string(src)
+	}
+	return views
 }
 
 func commonPrefix(a, b string) int {

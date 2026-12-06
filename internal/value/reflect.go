@@ -386,3 +386,20 @@ func CallWith(ctx context.Context, v Value, argc int, b *budget.Budget, arg func
 	}
 	return fromReflect(out[0]), nil
 }
+
+// ChargeDirectField preserves descriptor and traversal accounting for a
+// generated access to a known direct, unambiguous struct field.
+func ChargeDirectField(t reflect.Type, pointer bool, b *budget.Budget) error {
+	s := traversal{b: b}
+	depth := 1
+	if pointer {
+		if err := s.step(depth); err != nil {
+			return err
+		}
+		depth++
+	}
+	if _, err := describe(t, b); err != nil {
+		return err
+	}
+	return s.step(depth)
+}

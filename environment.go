@@ -22,9 +22,10 @@ import (
 // Engine compiles and renders views. Construct one with New(WithLoader(views))
 // and reuse it across requests. Registered callbacks and translators must be concurrency-safe.
 type Engine struct {
-	cfg   config
-	table lexer.Table
-	cache programCache
+	cfg       config
+	table     lexer.Table
+	cache     programCache
+	artifacts map[string]*artifact
 }
 
 // Environment is another name for Engine, for adapters storing an environment.
@@ -40,6 +41,7 @@ func New(opts ...Option) *Engine {
 		}
 	}
 	e.configure()
+	e.configureCompiled()
 	return e
 }
 
@@ -138,6 +140,9 @@ func (e *Engine) execute(in renderInput, data map[string]any, opts []RenderOptio
 			option(&rc)
 		}
 	}
+	if rc.compiledStats != nil {
+		*rc.compiledStats = CompiledStats{}
+	}
 	if in.fragment != nil {
 		rc.fragment, rc.selectFragment = *in.fragment, true
 	}
@@ -152,6 +157,7 @@ func (e *Engine) execute(in renderInput, data map[string]any, opts []RenderOptio
 		return out, e.cfg.err
 	}
 	s := newSession(e, rc.ctx, p, rc.repanic)
+	s.stats = rc.compiledStats
 	var text render.Capture
 	switch {
 	case in.region != nil:
@@ -233,6 +239,9 @@ type compiledView struct {
 	key         compileKey
 	source      span.SourceMap
 	program     *ir.Program
+	programErr  error
+	blocks      map[*ir.Op]compiledBlock
+	entry       func(*CompiledRuntime) error
 }
 
 type programCache struct {
@@ -284,24 +293,51 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 		}
 		src.Text = text
 	}
+	var mapped *artifact
+	if a := e.artifacts[view]; a != nil && a.compatible && e.cfg.hasPrecompilers && a.metadata.VerifyTransforms && a.view.key.hash == key.hash && a.metadata.Text == src.Text {
+		if a.metadata.ParseDepth <= l.maxParseDepth {
+			if a.view.programErr != nil {
+				return nil, a.view.programErr
+			}
+			entry := *a.view
+			// Cache under the loader revision, not the build fingerprint.
+			// Verification and its work charges now have the same cache
+			// lifetime as a normal interpreted precompiler result.
+			entry.key = key
+			return e.cacheCompiled(&entry), nil
+		}
+		mapped = a
+	}
+	return e.compileParsed(view, src, key, b, mapped)
+}
+
+func (e *Engine) compileParsed(view string, src Source, key compileKey, b *budget.Budget, mapped *artifact) (*compiledView, error) {
+	l := e.cfg.limits
 	entry := &compiledView{key: key, sourceBytes: len(src.Text)}
-	file := entry.source.Add(src.Name, src.Text)
+	var file span.FileID
+	if mapped != nil {
+		entry.source = mapped.view.source
+		file = 1
+	} else {
+		file = entry.source.Add(src.Name, src.Text)
+	}
 	tree, ds := parser.Parse(file, src.Text, &e.table, l.maxSourceBytes, l.maxParseDepth)
 	if len(ds) == 0 {
 		entry.program, ds = ir.Compile(tree, ir.Settings{Source: src.Text, Custom: e.classifyDirective, Condition: e.hasCondition})
 	}
 	if len(ds) != 0 {
-		d := ds[0]
-		kind := ErrSyntax
-		if d.Limit {
-			kind = ErrLimit
-		}
-		at := entry.source.Resolve(d.Span)
-		return nil, &Error{Kind: kind, View: view, File: at.File, Line: at.Line, Col: at.Col, Snippet: at.Snippet, Message: d.Message, Help: d.Help}
+		return nil, syntaxFailure(entry, ds[0])
 	}
+	return e.cacheCompiled(entry), nil
+}
+
+func (e *Engine) cacheCompiled(entry *compiledView) *compiledView {
+	c := &e.cache
+	key := entry.key
+	view := key.view
 	// Bound both entries and per-entry retained source. Oversized views still
 	// execute but do not displace the ordinary templates in the cache.
-	if e.cfg.cacheEntries > 0 && len(src.Text) <= 256<<10 {
+	if e.cfg.cacheEntries > 0 && entry.sourceBytes <= 256<<10 {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if c.items == nil {
@@ -309,7 +345,7 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 		}
 		if previous := c.items[view]; previous != nil {
 			if previous.key == key {
-				return previous, nil
+				return previous
 			}
 			c.sourceBytes -= previous.sourceBytes
 			delete(c.items, view)
@@ -332,7 +368,7 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 		c.items[view] = entry
 		c.sourceBytes += entry.sourceBytes
 	}
-	return entry, nil
+	return entry
 }
 
 func failure(key string, p *compiledView, at span.Span, err error) error {

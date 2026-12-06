@@ -427,7 +427,9 @@ func WithComposer(pattern string, hook ViewHook) Option {
 }
 
 func (v *viewRun) hooks(s *eval.Scope, data map[string]any) (*eval.Scope, error) {
-	s = s.Overlay(data)
+	if len(data) != 0 {
+		s = s.Overlay(data)
+	}
 	for _, hooks := range [][]viewHook{v.engine.cfg.creators, v.engine.cfg.composers} {
 		for _, hook := range hooks {
 			if err := v.b.ChargeWork(len(hook.pattern) + len(v.p.key.view)); err != nil {

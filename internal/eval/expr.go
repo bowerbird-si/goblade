@@ -152,7 +152,7 @@ func (s *Scope) ident(name string, probe bool) (datum, error) {
 	if v, place, ok := s.lookup(name); ok {
 		return datum{v: v, place: place}, nil
 	}
-	if n, ok := s.state.Namespaces[name]; ok {
+	if n, ok := s.state.namespace(name); ok {
 		return data(namespaceRef{name, n}), nil
 	}
 	switch name {

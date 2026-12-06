@@ -33,48 +33,52 @@ func cross(err error) (stop bool, rest error) {
 	return !t.next, nil
 }
 
-type Loop struct {
-	Index, Iteration, Remaining, Count, Depth int
-	First, Last, Even, Odd                    bool
-	Parent                                    *Loop
-}
-
 type Frame struct {
 	Scope  *eval.Scope
 	Output *Output
-	Loop   *Loop
+	Loop   eval.LoopRef
 }
 
 type Machine struct {
-	Repanic  bool
-	Budget   *budget.Budget
-	Dispatch func(*ir.Op, Frame) error
-	Test     func(*ir.Op, Frame) (bool, error)
-	Locate   func(span.Span, error) error
-	Complete func(*Output) bool
+	Repanic   bool
+	Budget    *budget.Budget
+	Dispatch  func(*ir.Op, Frame) error
+	Test      func(*ir.Op, Frame) (bool, error)
+	Locate    func(span.Span, error) error
+	Complete  func(*Output) bool
+	Generated func([]ir.Op, Frame) (bool, error)
 }
 
 func (m Machine) Run(ops []ir.Op, f Frame) error {
+	if m.Generated != nil && len(ops) != 0 {
+		if handled, err := m.Generated(ops, f); handled {
+			return err
+		}
+	}
 	for i := range ops {
 		if m.Complete(f.Output) {
 			return nil
 		}
-		op := &ops[i]
-		err := m.Budget.CheckCancellation()
-		if err == nil {
-			err = m.Budget.ChargeWork(1)
-		}
-		if err == nil {
-			err = m.guardedStep(op, f)
-		}
-		if err != nil {
-			if IsTransfer(err) {
-				return err
-			}
-			return m.Locate(op.Open, err)
+		if err := m.RunOp(&ops[i], f); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// RunOp executes one pre-parsed operation without re-entering the block dispatcher.
+func (m Machine) RunOp(op *ir.Op, f Frame) error {
+	err := m.Budget.CheckCancellation()
+	if err == nil {
+		err = m.Budget.ChargeWork(1)
+	}
+	if err == nil {
+		err = m.guardedStep(op, f)
+	}
+	if err != nil && !IsTransfer(err) {
+		return m.Locate(op.Open, err)
+	}
+	return err
 }
 
 func (m Machine) guardedStep(op *ir.Op, f Frame) (err error) {
@@ -262,12 +266,8 @@ func (m Machine) loop(op *ir.Op, f Frame) error {
 }
 
 func (m Machine) iterate(op *ir.Op, f Frame) error {
-	s, parent := f.Scope, f.Loop
-	if x, ok := s.Lookup("loop"); ok {
-		if p, ok := x.Unwrap().(*Loop); ok {
-			parent = p
-		}
-	}
+	s := f.Scope
+	parent := s.EnclosingLoop(f.Loop, isLoop)
 	bindings, args := op.Bindings, op.Args
 	var init *ast.Stmt
 	if op.Name == "for" {
@@ -308,18 +308,34 @@ func (m Machine) iterate(op *ir.Op, f Frame) error {
 		}
 		return nil
 	}
+	return m.iterateEntries(op, f, iterable, parent, bindings, init, nil, nil)
+}
+
+// Foreach dispatches the same iteration semantics with preselected generated
+// entry points for the iteration and empty bodies.
+func (m Machine) Foreach(op *ir.Op, f Frame, body, empty func(Frame) error) error {
+	parent := f.Scope.EnclosingLoop(f.Loop, isLoop)
+	iterable, err := f.Scope.EvalWithRecover(op.Args[0])
+	if err != nil {
+		return err
+	}
+	return m.iterateEntries(op, f, iterable, parent, op.Bindings, nil, body, empty)
+}
+
+func (m Machine) iterateEntries(op *ir.Op, f Frame, iterable value.Value, parent eval.LoopRef, bindings []string, init *ast.Stmt, body, empty func(Frame) error) error {
+	s := f.Scope
 	entries, err := value.Iter(iterable, m.Budget)
 	if err != nil {
 		return err
 	}
 	if len(entries) == 0 && len(op.Branches) != 0 {
 		f.Scope = s.Child()
+		if empty != nil {
+			return empty(f)
+		}
 		return m.Run(op.Branches[0].Body, f)
 	}
-	depth := 1
-	if parent != nil {
-		depth = parent.Depth + 1
-	}
+
 	for i, entry := range entries {
 		if err := m.Budget.CheckCancellation(); err != nil {
 			return err
@@ -329,9 +345,7 @@ func (m Machine) iterate(op *ir.Op, f Frame) error {
 		}
 		f.Scope = s.Child()
 		if op.Name != "for" {
-			f.Loop = &Loop{Index: i, Iteration: i + 1, Remaining: len(entries) - i - 1, Count: len(entries), Depth: depth,
-				First: i == 0, Last: i == len(entries)-1, Even: i%2 == 1, Odd: i%2 == 0, Parent: parent}
-			f.Scope.Bind("loop", value.Wrap(f.Loop))
+			f.Loop = f.Scope.EnterLoop(i, len(entries), parent, makeLoop)
 			if len(bindings) == 2 {
 				f.Scope.Bind(bindings[0], entry.Key)
 			}
@@ -341,7 +355,13 @@ func (m Machine) iterate(op *ir.Op, f Frame) error {
 				return err
 			}
 		}
-		stop, err := cross(m.Run(op.Body, f))
+		var result error
+		if body != nil {
+			result = body(f)
+		} else {
+			result = m.Run(op.Body, f)
+		}
+		stop, err := cross(result)
 		if err != nil {
 			return err
 		}

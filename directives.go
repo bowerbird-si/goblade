@@ -72,6 +72,9 @@ func (v *viewRun) dispatch(op *ir.Op, f render.Frame) error {
 		if _, exists := v.fragments[name]; !exists {
 			v.fragmentOrder = append(v.fragmentOrder, name)
 		}
+		if v.fragments == nil {
+			v.fragments = make(map[string]render.Capture)
+		}
 		v.fragments[name] = c
 		return f.Output.Append(c, true)
 	case "props", "aware":
@@ -277,7 +280,7 @@ func (v *viewRun) exists(name string) (bool, error) {
 	if err := v.b.ChargeExpansion(1); err != nil {
 		return false, err
 	}
-	return v.engine.cfg.loader != nil && v.engine.cfg.loader.Exists(name), nil
+	return v.engine.viewExists(name), nil
 }
 
 func (v *viewRun) viewName(s *eval.Scope, arg *ast.Expr, first bool) (string, error) {
@@ -309,6 +312,10 @@ func (v *viewRun) viewName(s *eval.Scope, arg *ast.Expr, first bool) (string, er
 }
 
 func (v *viewRun) include(op *ir.Op, f render.Frame) error {
+	return v.includeNamed(op, f, nil)
+}
+
+func (v *viewRun) includeNamed(op *ir.Op, f render.Frame, literal func(*ast.Expr) (string, error)) error {
 	args := op.Args
 	switch op.Name {
 	case "includeunless", "includewhen":
@@ -321,7 +328,13 @@ func (v *viewRun) include(op *ir.Op, f render.Frame) error {
 		}
 		args = args[1:]
 	}
-	key, err := v.viewName(f.Scope, args[0], op.Name == "includefirst")
+	var key string
+	var err error
+	if literal == nil {
+		key, err = v.viewName(f.Scope, args[0], op.Name == "includefirst")
+	} else {
+		key, err = literal(args[0])
+	}
 	if err != nil {
 		return err
 	}

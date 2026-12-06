@@ -26,22 +26,55 @@ func EscapeText(v Value, b *budget.Budget) (string, error) {
 }
 
 func escape(v Value, b *budget.Budget, raw, output, double bool) (string, error) {
-	reserve := b.CheckOutput
-	if output {
-		reserve = b.ChargeOutput
-	}
 	t, err := Display(v, b)
 	if err != nil {
 		return "", err
 	}
-	if raw || t.Trusted {
-		if err = reserve(len(t.String)); err != nil {
+	return EchoText(t.String, b, raw || t.Trusted, output, double)
+}
+
+// EchoText encodes already formatted text using the same budget as Echo.
+func EchoText(text string, b *budget.Budget, raw, output, double bool) (string, error) {
+	reserve := b.CheckOutput
+	if output {
+		reserve = b.ChargeOutput
+	}
+	var err error
+	if raw {
+		if err = reserve(len(text)); err != nil {
 			return "", err
 		}
-		return t.String, nil
+		return text, nil
+	}
+	// One contiguous ASCII run is an unchanged escape. Keep the same
+	// preflight and work charges as escapeSize without a writer or copy.
+	clean := true
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c > 127, c == '&', c == '<', c == '>', c == '"', c == 39:
+			clean = false
+		}
+		if !clean {
+			break
+		}
+	}
+	if clean {
+		if err = b.CheckOutput(len(text)); err != nil {
+			return "", err
+		}
+		if err = b.ChargeWork(len(text)); err != nil {
+			return "", err
+		}
+		if err = b.ChargeWork(len(text)); err != nil {
+			return "", err
+		}
+		if err = reserve(len(text)); err != nil {
+			return "", err
+		}
+		return text, nil
 	}
 	w := escapeSize{b: b}
-	if _, err = encode.EscapeTo(&w, t.String, double); err != nil {
+	if _, err = encode.EscapeTo(&w, text, double); err != nil {
 		return "", err
 	}
 	if err = b.ChargeWork(w.size); err != nil {
@@ -52,7 +85,7 @@ func escape(v Value, b *budget.Budget, raw, output, double bool) (string, error)
 	}
 	var out strings.Builder
 	out.Grow(w.size)
-	if _, err = encode.EscapeTo(&out, t.String, double); err != nil {
+	if _, err = encode.EscapeTo(&out, text, double); err != nil {
 		return "", err
 	}
 	return out.String(), nil

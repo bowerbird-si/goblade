@@ -262,6 +262,10 @@ func camel(name string) string {
 }
 
 func (v *viewRun) renderComponent(op *ir.Op, f render.Frame) error {
+	return v.renderComponentCandidates(op, f, nil)
+}
+
+func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidates []string) error {
 	leave, err := v.enter()
 	if err != nil {
 		return err
@@ -312,6 +316,13 @@ func (v *viewRun) renderComponent(op *ir.Op, f render.Frame) error {
 	}
 	factory := v.engine.cfg.components[name]
 	prefix, short := v.prefix(name)
+	if candidates != nil && v.stats != nil {
+		if factory == nil && prefix == nil {
+			v.stats.FastOps++
+		} else {
+			v.stats.FallbackOps++
+		}
+	}
 	ctx := &ComponentContext{DirectiveContext: v.callback(op, f, nil), Name: name}
 	defer ctx.gate.close()
 	ctx.Props, err = snapshotData(v.b, props)
@@ -430,7 +441,7 @@ func (v *viewRun) renderComponent(op *ir.Op, f render.Frame) error {
 		}
 		props["component"] = class
 	default:
-		view, err = v.anonymous(name)
+		view, err = v.anonymous(name, candidates)
 		if err != nil {
 			return err
 		}
@@ -516,30 +527,9 @@ func (v *viewRun) collectSlots(op *ir.Op, f render.Frame, component *componentFr
 	return Slot{html: TrustedHTML(render.TrimSlot(c.Text))}, slots.named, nil
 }
 
-func (v *viewRun) anonymous(name string) (string, error) {
-	ns, local, ok := strings.Cut(name, "::")
-	key := "components." + name
-	if ok {
-		key = ns + "::components." + local
-	}
-	candidates := []string{key}
-	if ok {
-		candidates = append(candidates, ns+"::"+local)
-	}
-	candidates = append(candidates, key+".index")
-	if ok {
-		candidates = append(candidates, ns+"::"+local+".index")
-	}
-	own := local
-	if !ok {
-		own = name
-	}
-	if _, tail, found := strings.Cut(own, "."); found {
-		own = tail[strings.LastIndex(tail, ".")+1:]
-	}
-	candidates = append(candidates, key+"."+own)
-	if ok {
-		candidates = append(candidates, ns+"::"+local+"."+own)
+func (v *viewRun) anonymous(name string, candidates []string) (string, error) {
+	if candidates == nil {
+		candidates = ir.ComponentViews(name)
 	}
 	for _, k := range candidates {
 		ok, err := v.exists(k)
@@ -550,7 +540,7 @@ func (v *viewRun) anonymous(name string) (string, error) {
 			return k, nil
 		}
 	}
-	return "", missingView(key)
+	return "", missingView(candidates[0])
 }
 
 func (v *viewRun) bindComponentProps(class Component, data map[string]any, excluded map[string]bool) error {

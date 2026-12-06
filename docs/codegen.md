@@ -1,0 +1,64 @@
+# Ahead-of-time view generation
+
+Generate Go code from Blade views before building your application. Generated and interpreted views can run together in the same engine.
+
+## Build and register a catalog
+
+Put `Hello {{ name }}` in `resources/blade/welcome.blade.html`, then run this from your application module.
+
+```shellscript
+goblade build
+goblade build --check
+```
+
+The first command writes a Go package to `viewsgen/`. The second verifies it without changing files. Add the generated package to your existing engine setup.
+
+```go
+engine := goblade.New(viewsgen.Option())
+html, err := engine.Render("welcome", map[string]any{"name": "Ada"})
+```
+
+Import `viewsgen` from your application module. The result is `Hello Ada`. Add your existing `goblade.WithLoader(...)` if the catalog covers only part of your view tree. To register selected views or combine catalogs, pass the results of `viewsgen.Templates()` to `goblade.WithCompiled`. The last entry for a logical name wins.
+
+Rendering does not require the source files for compatible generated views. They take precedence over the loader. While editing templates, use an engine without the catalog for live reload, or regenerate after each change. A dynamic include or component uses the same lookup as a static one. A target absent from the catalog is loaded and interpreted normally. Both modes share render limits, scopes, sections, fragments, stacks, and callbacks.
+
+## Flags
+
+| Flag | Default and use |
+| --- | --- |
+| `--views` | `resources/blade`. Read `*.blade.html` recursively. For instance, `articles/show.blade.html` becomes `articles.show` and `vendor/ui/card.blade.html` becomes `ui::card`. |
+| `--out` | `viewsgen`. Write a dedicated Go package. |
+| `--pkg` | Output directory basename. Set it if the directory name is not a Go identifier or if an existing package uses a different name. |
+| `--types`, `--go-pkg` | Disabled. Pass Go package patterns such as `./...` to discover model types from calls like `Render("account", map[string]any{"user": user})` and discover literal extension registrations. |
+| `--tags` | No extra Go build tags. Pass a comma-separated list when discovering types under build tags. |
+| `--goos`, `--goarch` | The current platform. Set both to match your target when cross-compiling. |
+| `--config` | No build-time source changes or registration overrides. Set to a TOML file for transforms, explicit model types, or grammar. |
+| `--max-source-bytes`, `--max-parse-depth` | 4 MiB and 256, matching `goblade check`. |
+| `--check` | Off. Exit nonzero if generation or pruning would change the output. |
+| `--prune` | On. Remove only obsolete, regular files listed in the ownership manifest and marked with the generated header. |
+
+With model discovery enabled, generated selectors can use direct Go fields, maps, and slices. Unsupported types, mismatched runtime shapes, ambiguous fields, and types that would introduce an import cycle use the cached expression evaluator instead. A type in the output package never needs a self-import.
+
+## Transforms and custom grammar
+
+For example, write this in `blade-build.toml`, then run `goblade build --config blade-build.toml`.
+
+```toml
+[[Replace]]
+Find = "[[title]]"
+With = "{{ title }}"
+```
+
+Replacements run in order. Runtime errors refer to the original view file, line, column and snippet, including after a replacement inserts or deletes lines. Errors in newly inserted bytes point to the original replacement site. Nested view errors retain their call stack.
+
+Use `Conditions = ["weekend"]` for custom condition families. Use `[Directives]` or `[Regions]` to map opener names to their closing markers. An inline directive has an empty closing marker. Use `[Namespaces]` for custom tag prefixes, `[Components]` for static component-to-view dependency declarations, and tables like `[Models.account]` to map a binding to `"example.com/app/model.User"` or `"*example.com/app/model.User"`. These declarations describe the build, not runtime callback registration. Register the actual handlers on the engine as usual.
+
+If runtime grammar differs from build-time grammar, the engine interprets that view instead. A non-nil runtime precompiler also forces interpretation by default. To use compiled output with a deterministic runtime precompiler, set `verify_transforms = true`. The engine still runs the runtime passes and chooses generated code only when both the original and final source match the embedded build. Set `Laravel = true` to apply the built-in Laravel adapter lowering at build time. Combine it with `verify_transforms = true` for an engine using the Laravel adapter's default runtime passes.
+
+## Regeneration and CI
+
+A build formats each `*_blade_gen.go` file and writes `goblade_blade_manifest.json` with file hashes and view fingerprints. Fingerprints include compiler schema, source bytes, transitive static dependencies, model and helper signatures, registrations, transform config, and target build settings. Cycles are finite in the fingerprint and still subject to the runtime depth limit.
+
+Run `goblade build --check` before compiling committed output in CI. If a changed model makes old generated Go fail to compile, rerun `goblade build` with the original options. Model discovery temporarily overlays generated files with package stubs so stale selectors do not block regeneration. Handwritten files are not changed. Keep generated files in a directory controlled by your build, and run only one writer at a time.
+
+For a smoke test, pass `goblade.WithCompiledStats(&stats)` to a render. `CompiledViews` counts generated view entries, `FastOps` counts generated operations that took a specialized path, `FallbackOps` counts generated operations using the shared evaluator or generic operation handler, and `InterpreterFallbacks` counts fully interpreted views, including inline component templates.

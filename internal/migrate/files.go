@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/bowerbird-si/goblade/internal/rootfs"
 )
 
 const maxFiles = 32768
@@ -129,7 +131,7 @@ func PrepareReport(name string, opts Options) (*ReportDestination, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, parent, err := openAnchoredRoot(filepath.Dir(path), false)
+	root, parent, err := rootfs.Open(filepath.Dir(path), false)
 	if err != nil {
 		return nil, err
 	}
@@ -190,65 +192,8 @@ func directoryPath(path string, allowMissing bool) (string, error) {
 	return abs, nil
 }
 
-// openAnchoredRoot opens path step-by-step from the filesystem root using
-// handle-anchored Lstat/Mkdir/OpenRoot/Stat checks so no ancestor or leaf
-// symlink or concurrent rename can redirect root acquisition or directory creation.
-func openAnchoredRoot(path string, create bool) (*os.Root, string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, "", err
-	}
-	vol := filepath.VolumeName(abs)
-	rootPath := vol + string(filepath.Separator)
-	rel := strings.TrimPrefix(abs, rootPath)
-	cur, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return nil, "", err
-	}
-	if rel == "" {
-		return cur, abs, nil
-	}
-	built := rootPath
-	for _, seg := range strings.Split(rel, string(filepath.Separator)) {
-		if seg == "" || seg == "." {
-			continue
-		}
-		built = filepath.Join(built, seg)
-		info, err := cur.Lstat(seg)
-		if create && errors.Is(err, fs.ErrNotExist) {
-			if mkErr := cur.Mkdir(seg, 0755); mkErr != nil && !errors.Is(mkErr, fs.ErrExist) {
-				cur.Close()
-				return nil, "", mkErr
-			}
-			info, err = cur.Lstat(seg)
-		}
-		if err != nil {
-			cur.Close()
-			return nil, "", err
-		}
-		if !info.IsDir() {
-			cur.Close()
-			return nil, "", fmt.Errorf("%s is not a directory (symlink roots are not allowed)", built)
-		}
-		next, err := cur.OpenRoot(seg)
-		if err != nil {
-			cur.Close()
-			return nil, "", err
-		}
-		opened, err := next.Stat(".")
-		if err != nil || !opened.IsDir() || !os.SameFile(info, opened) {
-			next.Close()
-			cur.Close()
-			return nil, "", fmt.Errorf("%s changed while opening", built)
-		}
-		cur.Close()
-		cur = next
-	}
-	return cur, abs, nil
-}
-
 func openRoots(source, output string) (*os.Root, *os.Root, string, error) {
-	src, actualSrc, err := openAnchoredRoot(source, false)
+	src, actualSrc, err := rootfs.Open(source, false)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -261,7 +206,7 @@ func openRoots(source, output string) (*os.Root, *os.Root, string, error) {
 		src.Close()
 		return nil, nil, "", fmt.Errorf("source and output must be different directories")
 	}
-	dst, actualOut, err := openAnchoredRoot(output, true)
+	dst, actualOut, err := rootfs.Open(output, true)
 	if err != nil {
 		src.Close()
 		return nil, nil, "", err

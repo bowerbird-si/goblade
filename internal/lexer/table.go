@@ -1,6 +1,11 @@
 package lexer
 
-import "strings"
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
 
 // DirectiveSpec describes recognition and the static structure of a directive.
 type DirectiveSpec struct {
@@ -140,4 +145,31 @@ func builtinTable() map[string]DirectiveSpec {
 		m[name] = s
 	}
 	return m
+}
+
+// GrammarKey fingerprints only custom rules potentially recognized in source.
+// The conservative substring test can include inert spellings (e.g. comments),
+// but never excludes a rule capable of changing the token stream.
+func (t *Table) GrammarKey(source string) string {
+	if t == nil || len(t.custom)+len(t.namespaces) == 0 {
+		return ""
+	}
+	lower := strings.ToLower(source)
+	rules := make(map[string]DirectiveSpec)
+	for name, spec := range t.custom {
+		if strings.Contains(lower, "@"+name) {
+			rules[name] = spec
+		}
+	}
+	namespaces := make(map[string]string)
+	for name, prefix := range t.namespaces {
+		if strings.Contains(lower, "<"+strings.ToLower(name)+":") || strings.Contains(lower, "</"+strings.ToLower(name)+":") {
+			namespaces[name] = prefix
+		}
+	}
+	if len(rules)+len(namespaces) == 0 {
+		return ""
+	}
+	data, _ := json.Marshal([]any{rules, namespaces})
+	return fmt.Sprintf("%x", sha256.Sum256(data))
 }

@@ -107,9 +107,13 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 }
 
 func renderFixture(views map[string]string, data map[string]any, setup fixtureSetup) (string, error) {
-	e := goblade.New(fixtureOptions(views, setup)...)
+	return renderFixtureWith(views, data, setup, nil, nil)
+}
+
+func renderFixtureWith(views map[string]string, data map[string]any, setup fixtureSetup, extra []goblade.Option, stats *goblade.CompiledStats) (string, error) {
+	e := goblade.New(append(fixtureOptions(views, setup), extra...)...)
 	bindPaginators(context.Background(), data, e)
-	opts := []goblade.RenderOption{goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException")}
+	opts := []goblade.RenderOption{goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException"), goblade.WithCompiledStats(stats)}
 	if setup.Sections {
 		sections, err := e.RenderSectionList("template", data, opts...)
 		if err != nil {

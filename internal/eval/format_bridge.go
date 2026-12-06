@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"strconv"
@@ -28,9 +29,49 @@ func DefaultNamespaces() map[string]Namespace {
 func NamespacesAt(instant time.Time) map[string]Namespace {
 	now := carbon.FromTime(instant.UTC())
 	return map[string]Namespace{
-		"php": phpHelpers(now), "str": strHelpers(), "number": numberHelpers(),
-		"carbon": carbonHelpers(now), "js": jsHelpers(),
+		"php": phpHelpers(now), "str": maps.Clone(strNamespace), "number": maps.Clone(numberNamespace),
+		"carbon": carbonHelpers(now), "js": maps.Clone(jsNamespace),
 	}
+}
+
+// These registries close over no render state and are never exposed for mutation.
+var (
+	strNamespace    = strHelpers()
+	numberNamespace = numberHelpers()
+	jsNamespace     = jsHelpers()
+)
+
+func (r *state) namespace(name string) (Namespace, bool) {
+	if ns, ok := r.Namespaces[name]; ok {
+		return ns, true
+	}
+	if !r.BuiltinNamespaces {
+		return nil, false
+	}
+	switch name {
+	case "str":
+		return strNamespace, true
+	case "number":
+		return numberNamespace, true
+	case "js":
+		return jsNamespace, true
+	case "php", "carbon":
+		if r.clockNamespaces == nil {
+			r.clockNamespaces = make(map[string]Namespace, 2)
+		}
+		ns := r.clockNamespaces[name]
+		if ns == nil {
+			now := carbon.FromTime(r.Clock.UTC())
+			if name == "php" {
+				ns = phpHelpers(now)
+			} else {
+				ns = carbonHelpers(now)
+			}
+			r.clockNamespaces[name] = ns
+		}
+		return ns, true
+	}
+	return nil, false
 }
 
 var (

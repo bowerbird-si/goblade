@@ -10,7 +10,7 @@ import (
 
 var (
 	// ErrSyntax matches invalid template syntax.
-	ErrSyntax = errors.New("goblade: syntax error")
+	ErrSyntax = runtimeerr.ErrSyntax
 	// ErrType matches a statically invalid expression or binding.
 	ErrType = runtimeerr.ErrType
 	// ErrRender matches a runtime evaluation failure.

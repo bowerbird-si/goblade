@@ -27,6 +27,8 @@ type config struct {
 	loader                Loader
 	translator            Translator
 	locale                string
+	templates             map[string]CompiledTemplate
+	hasPrecompilers       bool
 	precompilers          []func(Source) (string, error)
 	limits                limits
 	strictMissingKeys     bool
@@ -64,6 +66,7 @@ type renderConfig struct {
 	ctx               context.Context
 	strictMissingKeys bool
 	shared            map[string]any
+	compiledStats     *CompiledStats
 	repanic           bool // expose unexpected internal panics in tests
 }
 
@@ -112,7 +115,10 @@ func WithPrecompiler(fn func(Source) (string, error)) Option {
 // Passes have the same requirements as WithPrecompiler.
 func WithPrecompilerPasses(passes ...func(Source) (string, error)) Option {
 	owned := slices.Clone(passes)
-	return func(c *config) { c.precompilers = owned }
+	return func(c *config) {
+		c.precompilers = owned
+		c.hasPrecompilers = slices.ContainsFunc(owned, func(f func(Source) (string, error)) bool { return f != nil })
+	}
 }
 
 // MaxSourceBytes sets the source limit, as in MaxSourceBytes(1 << 20). Nonpositive values keep the current limit.

@@ -24,6 +24,7 @@ The core module (`github.com/bowerbird-si/goblade`) runs with zero framework dep
 - [Pagination views](pagination.md) — length-aware, simple and cursor links with translated stock views.
 - [Markdown mail](mail.md) — independent HTML and text bodies with component and theme overrides.
 - [Static checking](checker.md) — run `goblade check` to type-check templates against Go view models, catch unsafe HTML output and enforce CI policies.
+- [Ahead-of-time generation](codegen.md) — build a Go view catalog, register it on an engine and check generated files in CI.
 
 ## Recipes and reference
 

@@ -219,7 +219,7 @@ func missing(env *blade.Engine) { env.Render("missing", nil) }
 		}
 	})
 	t.Run("usage and help", func(t *testing.T) {
-		for _, args := range [][]string{nil, {"build"}, {"check", "--nope"}, {"check", "trailing"}, {"check", "--policy=off"}, {"check", "--format=xml"}, {"check", "--max-source-bytes=-1"}, {"check", "--max-parse-depth=-1"}, {"check", "--views=missing"}} {
+		for _, args := range [][]string{nil, {"unknown"}, {"check", "--nope"}, {"check", "trailing"}, {"check", "--policy=off"}, {"check", "--format=xml"}, {"check", "--max-source-bytes=-1"}, {"check", "--max-parse-depth=-1"}, {"check", "--views=missing"}} {
 			if code, _, err := invoke(args...); code != 2 || err == "" {
 				t.Errorf("%v: code %d stderr %q", args, code, err)
 			}

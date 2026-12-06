@@ -76,8 +76,10 @@ func (e *Engine) TrustedView(key string) (out TrustedViewKey, err error) {
 	if e == nil || !e.cfg.regionViews[key] {
 		return out, untrustedRegion()
 	}
-	if _, err = e.cfg.loadView(key); err != nil {
-		return out, err
+	if e.artifacts[key] == nil {
+		if _, err = e.cfg.loadView(key); err != nil {
+			return out, err
+		}
 	}
 	return TrustedViewKey{engine: e, key: key}, nil
 }
@@ -91,11 +93,7 @@ func (e *Engine) SelectRegion(key TrustedViewKey, name string) (out RegionSelect
 	if e.cfg.err != nil {
 		return out, e.cfg.err
 	}
-	src, err := e.cfg.loadView(key.key)
-	if err != nil {
-		return out, err
-	}
-	p, err := e.compile(key.key, src, budget.New(budget.Limits{}))
+	p, err := e.resolveView(key.key, budget.New(budget.Limits{}))
 	if err != nil {
 		return out, err
 	}
