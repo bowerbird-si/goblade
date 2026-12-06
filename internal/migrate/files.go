@@ -5,6 +5,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	goast "go/ast"
+	goparser "go/parser"
+	gotoken "go/token"
 	"io"
 	"io/fs"
 	"os"
@@ -126,7 +129,7 @@ func PrepareReport(name string, opts Options) (*ReportDestination, error) {
 	if err != nil {
 		return nil, err
 	}
-	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	root, parent, err := openAnchoredRoot(filepath.Dir(path), false)
 	if err != nil {
 		return nil, err
 	}
@@ -135,13 +138,10 @@ func PrepareReport(name string, opts Options) (*ReportDestination, error) {
 	for _, protected := range []string{source, output} {
 		for _, candidate := range []string{path, resolved} {
 			if rel, e := filepath.Rel(protected, candidate); e == nil && filepath.IsLocal(rel) {
+				root.Close()
 				return nil, fmt.Errorf("--report must be outside source and output directories: %s", name)
 			}
 		}
-	}
-	root, err := os.OpenRoot(parent)
-	if err != nil {
-		return nil, err
 	}
 	info, err := root.Lstat(base)
 	if err == nil {
@@ -190,34 +190,88 @@ func directoryPath(path string, allowMissing bool) (string, error) {
 	return abs, nil
 }
 
+// openAnchoredRoot opens path step-by-step from the filesystem root using
+// handle-anchored Lstat/Mkdir/OpenRoot/Stat checks so no ancestor or leaf
+// symlink or concurrent rename can redirect root acquisition or directory creation.
+func openAnchoredRoot(path string, create bool) (*os.Root, string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, "", err
+	}
+	vol := filepath.VolumeName(abs)
+	rootPath := vol + string(filepath.Separator)
+	rel := strings.TrimPrefix(abs, rootPath)
+	cur, err := os.OpenRoot(rootPath)
+	if err != nil {
+		return nil, "", err
+	}
+	if rel == "" {
+		return cur, abs, nil
+	}
+	built := rootPath
+	for _, seg := range strings.Split(rel, string(filepath.Separator)) {
+		if seg == "" || seg == "." {
+			continue
+		}
+		built = filepath.Join(built, seg)
+		info, err := cur.Lstat(seg)
+		if create && errors.Is(err, fs.ErrNotExist) {
+			if mkErr := cur.Mkdir(seg, 0755); mkErr != nil && !errors.Is(mkErr, fs.ErrExist) {
+				cur.Close()
+				return nil, "", mkErr
+			}
+			info, err = cur.Lstat(seg)
+		}
+		if err != nil {
+			cur.Close()
+			return nil, "", err
+		}
+		if !info.IsDir() {
+			cur.Close()
+			return nil, "", fmt.Errorf("%s is not a directory (symlink roots are not allowed)", built)
+		}
+		next, err := cur.OpenRoot(seg)
+		if err != nil {
+			cur.Close()
+			return nil, "", err
+		}
+		opened, err := next.Stat(".")
+		if err != nil || !opened.IsDir() || !os.SameFile(info, opened) {
+			next.Close()
+			cur.Close()
+			return nil, "", fmt.Errorf("%s changed while opening", built)
+		}
+		cur.Close()
+		cur = next
+	}
+	return cur, abs, nil
+}
+
 func openRoots(source, output string) (*os.Root, *os.Root, string, error) {
-	actualSrc, err := directoryPath(source, false)
+	src, actualSrc, err := openAnchoredRoot(source, false)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	actualOut, err := directoryPath(output, true)
+	actualOut, err := filepath.Abs(output)
 	if err != nil {
+		src.Close()
 		return nil, nil, "", err
 	}
 	if actualSrc == actualOut {
+		src.Close()
 		return nil, nil, "", fmt.Errorf("source and output must be different directories")
 	}
-	src, err := os.OpenRoot(actualSrc)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	if err = os.MkdirAll(actualOut, 0755); err != nil {
-		src.Close()
-		return nil, nil, "", err
-	}
-	if _, err = directoryPath(actualOut, false); err != nil {
-		src.Close()
-		return nil, nil, "", err
-	}
-	dst, err := os.OpenRoot(actualOut)
+	dst, actualOut, err := openAnchoredRoot(output, true)
 	if err != nil {
 		src.Close()
 		return nil, nil, "", err
+	}
+	srcInfo, err1 := src.Stat(".")
+	dstInfo, err2 := dst.Stat(".")
+	if err1 == nil && err2 == nil && os.SameFile(srcInfo, dstInfo) {
+		dst.Close()
+		src.Close()
+		return nil, nil, "", fmt.Errorf("source and output must be different directories")
 	}
 	// A generated directory under the input tree is not an input, including
 	// when the user runs lang a second time against its unchanged source.
@@ -357,8 +411,55 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 	}
 	total := 0
 	// All starter models within an output directory are in the same Go
-	// package. walk visits sources in sorted order, so suffixes are stable.
-	modelNames := map[string]int{}
+	// package. Reserve any types already declared in existing model files
+	// before allocating new names so incremental runs never emit duplicate types.
+	usedTypes := map[string]map[string]bool{}
+	loadExistingModels := func(dir string) map[string]bool {
+		if m, ok := usedTypes[dir]; ok {
+			return m
+		}
+		m := map[string]bool{}
+		usedTypes[dir] = m
+		f, e := openDir(dst, dir)
+		if e != nil {
+			return m
+		}
+		entries, e := f.ReadDir(maxFiles)
+		f.Close()
+		if e != nil && !errors.Is(e, io.EOF) {
+			return m
+		}
+		fset := gotoken.NewFileSet()
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_blade_model.go") {
+				continue
+			}
+			rel := entry.Name()
+			if dir != "." {
+				rel = dir + "/" + rel
+			}
+			srcBytes, e := read(dst, rel, MaxSourceBytes)
+			if e != nil {
+				continue
+			}
+			parsed, e := goparser.ParseFile(fset, rel, srcBytes, 0)
+			if e != nil {
+				continue
+			}
+			for _, decl := range parsed.Decls {
+				gen, ok := decl.(*goast.GenDecl)
+				if !ok || gen.Tok != gotoken.TYPE {
+					continue
+				}
+				for _, spec := range gen.Specs {
+					if ts, ok := spec.(*goast.TypeSpec); ok {
+						m[ts.Name.Name] = true
+					}
+				}
+			}
+		}
+		return m
+	}
 	visit := func(name string) error {
 		if !strings.HasSuffix(name, ".blade.php") {
 			return nil
@@ -371,11 +472,12 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		if total > maxTotalBytes {
 			return fmt.Errorf("template input total exceeds %d bytes", maxTotalBytes)
 		}
+		dir := filepath.ToSlash(filepath.Dir(name))
+		used := loadExistingModels(dir)
 		baseType := modelType(name)
-		key := filepath.Join(filepath.Dir(name), baseType)
 		typeName := baseType
-		if count := modelNames[key]; count != 0 {
-			typeName += strconv.Itoa(count + 1)
+		for n := 2; used[typeName]; n++ {
+			typeName = baseType + strconv.Itoa(n)
 		}
 		res, e := template(name, string(data), cfg, typeName)
 		if e != nil {
@@ -385,10 +487,10 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 			return e
 		}
 		if res.Model != "" {
-			modelNames[key]++
 			// Never silently replace a model the application may have filled in.
 			f, e := dst.OpenFile(res.Report.Model, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 			if e == nil {
+				used[typeName] = true
 				_, e = f.WriteString(res.Model)
 				e = errors.Join(e, f.Close())
 			}

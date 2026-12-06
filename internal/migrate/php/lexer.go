@@ -49,6 +49,10 @@ func Identifier(s string) bool {
 }
 
 func scan(source string) ([]token, error) {
+	return scanTokens(source, false)
+}
+
+func scanTokens(source string, allowDynamicDollar bool) ([]token, error) {
 	var out []token
 	for i := 0; i < len(source); {
 		if len(out) >= maxTokens {
@@ -98,6 +102,10 @@ func scan(source string) ([]token, error) {
 		case b == '$':
 			i++
 			if i >= len(source) || !letter(source[i]) {
+				if allowDynamicDollar {
+					out = append(out, token{"op", "$", start})
+					continue
+				}
 				return nil, problem(start, "dynamic PHP variable")
 			}
 			for i < len(source) && word(source[i]) {

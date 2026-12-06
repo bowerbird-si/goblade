@@ -57,6 +57,7 @@ type migration struct {
 	bindings map[string]string
 	locals   map[string]int
 	report   FileReport
+	aborted  bool
 }
 
 // Template converts a single PHP Blade source and records constructs it cannot lower.
@@ -241,8 +242,16 @@ func (m *migration) fragment(src string, base int, lexed lexer.Result) string {
 			out.WriteString(raw)
 			continue
 		}
+		if m.aborted {
+			out.WriteString(converted)
+			if t.Span.End < len(src) {
+				out.WriteString(m.marker("expression", base+t.Span.End, src[t.Span.End:], "PHP control flow or syntax makes subsequent markup uncertain; rewrite the guarded region in Go-first Blade"))
+			}
+			break
+		}
 		if err != nil {
-			if (t.Kind == lexer.PHP || t.Kind == lexer.Directive && t.Name == "php") && php.ControlContinues(body, strings.HasPrefix(raw, "<?=")) {
+			if ((t.Kind == lexer.PHP || t.Kind == lexer.Directive && t.Name == "php") && php.ControlContinues(body, strings.HasPrefix(raw, "<?="))) ||
+				(t.Kind == lexer.Echo && php.ExpressionMayExit(body)) {
 				out.WriteString(m.marker(kind, start, src[t.Span.Start:], "PHP control flow or syntax makes subsequent markup uncertain; rewrite the guarded region in Go-first Blade"))
 				break
 			}
@@ -414,7 +423,7 @@ func literalDirectiveArg(n *php.Node) bool {
 			return false
 		}
 		fallthrough
-	case "group":
+	case "group", "pair":
 		for _, child := range n.Args {
 			if !literalDirectiveArg(child) {
 				return false

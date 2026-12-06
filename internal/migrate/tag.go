@@ -168,26 +168,54 @@ func (m *migration) tag(t lexer.Token, raw string, offset int) string {
 
 func (m *migration) attributeText(s string, offset int, markers *strings.Builder) string {
 	var out strings.Builder
-	rdr := lexer.NewEchoReader([]byte(s), lexer.LosslessMode)
-	for i := 0; i < len(s); {
-		t, ok := rdr.Read(0, i)
-		if !ok {
-			out.WriteByte(s[i])
-			i++
-			continue
-		}
+	lexed := lexer.Lex(0, s, m.table, lexer.LosslessMode, MaxSourceBytes)
+	for _, t := range lexed.Tokens {
 		raw := t.Span.Slice(s)
-		if t.Kind == lexer.Escaped {
+		switch t.Kind {
+		case lexer.Text, lexer.Comment, lexer.Verbatim, lexer.Escaped:
 			out.WriteString(raw)
-		} else {
-			a, e := m.echoBody(t.Body.Slice(s), t.Name == "raw")
+		case lexer.Echo:
+			body := t.Body.Slice(s)
+			a, e := m.echoBody(body, t.Name == "raw")
 			if e != nil {
-				markers.WriteString(m.marker("attribute", offset+i, raw, e.Error()))
+				if php.ExpressionMayExit(body) {
+					m.aborted = true
+				}
+				markers.WriteString(m.marker("attribute", offset+t.Span.Start, raw, e.Error()))
 			} else {
 				out.WriteString(replaceBody(t, raw, a.code))
 			}
+		case lexer.Directive:
+			var body string
+			if t.Body != nil {
+				body = t.Body.Slice(s)
+			}
+			converted, _, e := m.directive(t, raw, body)
+			if e != nil {
+				if t.Name == "php" && php.ControlContinues(body, false) {
+					m.aborted = true
+				}
+				markers.WriteString(m.marker("attribute", offset+t.Span.Start, raw, e.Error()))
+			} else {
+				out.WriteString(converted)
+			}
+		case lexer.PHP:
+			var body string
+			if t.Body != nil {
+				body = t.Body.Slice(s)
+			}
+			converted, e := m.phpBlock(raw, body, t.StripNewline)
+			if e != nil {
+				if php.ControlContinues(body, strings.HasPrefix(raw, "<?=")) {
+					m.aborted = true
+				}
+				markers.WriteString(m.marker("attribute", offset+t.Span.Start, raw, e.Error()))
+			} else {
+				out.WriteString(converted)
+			}
+		default:
+			out.WriteString(raw)
 		}
-		i = t.Span.End
 	}
 	return out.String()
 }

@@ -448,3 +448,74 @@ func TestRootSymlinksRejectedBeforeTraversal(t *testing.T) {
 		t.Fatalf("destination under symlink was created: %v", err)
 	}
 }
+
+func TestEchoEarlyExitAndQualifiedExitSuppressSuffix(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+	}{
+		{"echo exit", `{{ exit(1) }}<p>secret</p>`},
+		{"echo qualified exit", `{{ \exit(1) }}<p>secret</p>`},
+		{"short echo qualified die", `<?= \die("no") ?><p>secret</p>`},
+		{"attr echo qualified exit", `<x-card title="{{ \exit(1) }}" /><p>secret</p>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := Template("page.blade.php", tc.src, Config{})
+			if err != nil || r.Report.Pending == 0 {
+				t.Fatalf("%+v, %v", r, err)
+			}
+			if strings.Contains(r.Template, "secret") {
+				t.Fatalf("following markup survived early exit: %q", r.Template)
+			}
+		})
+	}
+}
+
+func TestUnknownDirectiveInAttributeAndArrayLiteral(t *testing.T) {
+	r, err := Template("page.blade.php", `<x-card title="@widget(new Example()->label())" />`, Config{})
+	if err != nil || r.Report.Pending == 0 {
+		t.Fatalf("expected pending marker for PHP in attribute directive: %+v, %v", r, err)
+	}
+	if strings.Contains(r.Template, "new Example()") {
+		t.Fatalf("PHP expression survived verbatim in attribute: %q", r.Template)
+	}
+	for _, src := range []string{
+		`@widget(['a' => 1])`,
+		`<x-card title="@widget(['a' => 1])" />`,
+	} {
+		r, err := Template("page.blade.php", src, Config{})
+		if err != nil || r.Report.Pending != 0 || r.Template != src {
+			t.Fatalf("%q: got %q pending=%d err=%v", src, r.Template, r.Report.Pending, err)
+		}
+	}
+}
+
+func TestIncrementalStarterModelTypeCollision(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	writeTest(t, filepath.Join(src, "a_b.blade.php"), `{{ $two }}`)
+	if _, err := Run(t.Context(), Options{Source: src, Out: dst}); err != nil {
+		t.Fatal(err)
+	}
+	writeTest(t, filepath.Join(src, "a-b.blade.php"), `{{ $one }}`)
+	r, err := Run(t.Context(), Options{Source: src, Out: dst})
+	if err != nil || len(r.Files) != 2 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	seen := map[string]bool{}
+	for _, file := range r.Files {
+		f, err := parser.ParseFile(fset, filepath.Join(dst, file.Model), nil, parser.AllErrors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := f.Decls[0].(*ast.GenDecl).Specs[0].(*ast.TypeSpec).Name.Name
+		if seen[name] {
+			t.Fatalf("duplicate model type %q", name)
+		}
+		seen[name] = true
+		files = append(files, f)
+	}
+	if _, err := new(types.Config).Check("views", fset, files, nil); err != nil {
+		t.Fatal(err)
+	}
+}

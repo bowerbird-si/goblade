@@ -3,9 +3,9 @@
   "mode": "full",
   "totals": {
     "files": 7003,
-    "clean": 2905,
-    "pending": 4098,
-    "pending_markers": 18056,
+    "clean": 2917,
+    "pending": 4086,
+    "pending_markers": 18032,
     "compile_failures": 0,
     "migration_errors": 0,
     "panics": 0,
@@ -48,9 +48,9 @@
     "coolify": {
       "commit": "7fa9d342e62733461726c49abb12b5635c7f477a",
       "files": 555,
-      "clean": 197,
-      "pending": 358,
-      "pending_markers": 1001,
+      "clean": 196,
+      "pending": 359,
+      "pending_markers": 1004,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -67,7 +67,7 @@
       "pending_reasons": {
         "directive": 361,
         "expression": 295,
-        "attribute": 174,
+        "attribute": 177,
         "php-block": 143,
         "template-structure": 28
       }
@@ -184,7 +184,7 @@
       "files": 361,
       "clean": 127,
       "pending": 234,
-      "pending_markers": 1583,
+      "pending_markers": 1582,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -199,11 +199,11 @@
       "matched": 0,
       "mismatches": 0,
       "pending_reasons": {
-        "expression": 1470,
+        "expression": 1468,
         "directive": 100,
         "php-block": 9,
         "attribute": 3,
-        "template-structure": 1
+        "template-structure": 2
       }
     },
     "krayin": {
@@ -211,7 +211,7 @@
       "files": 290,
       "clean": 127,
       "pending": 163,
-      "pending_markers": 1553,
+      "pending_markers": 1556,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -228,17 +228,17 @@
       "pending_reasons": {
         "expression": 1261,
         "directive": 147,
-        "attribute": 110,
+        "attribute": 112,
         "php-block": 31,
-        "template-structure": 4
+        "template-structure": 5
       }
     },
     "livewire": {
       "commit": "e8ffabecdfa9795f89f1ba8791161bcab6dab6c6",
       "files": 208,
-      "clean": 113,
-      "pending": 95,
-      "pending_markers": 107,
+      "clean": 115,
+      "pending": 93,
+      "pending_markers": 103,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -254,7 +254,7 @@
       "mismatches": 0,
       "pending_reasons": {
         "php-block": 56,
-        "directive": 30,
+        "directive": 26,
         "expression": 21
       }
     },
@@ -286,7 +286,7 @@
       "files": 326,
       "clean": 111,
       "pending": 215,
-      "pending_markers": 663,
+      "pending_markers": 660,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -302,7 +302,7 @@
       "mismatches": 0,
       "pending_reasons": {
         "expression": 340,
-        "directive": 302,
+        "directive": 299,
         "php-block": 19,
         "template-structure": 2
       }
@@ -736,9 +736,9 @@
     "twill": {
       "commit": "d763dee5b60109ee38f83806e478e9c4a2ac36d5",
       "files": 181,
-      "clean": 88,
-      "pending": 93,
-      "pending_markers": 285,
+      "clean": 98,
+      "pending": 83,
+      "pending_markers": 266,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -754,7 +754,7 @@
       "mismatches": 0,
       "pending_reasons": {
         "expression": 169,
-        "directive": 75,
+        "directive": 56,
         "attribute": 20,
         "php-block": 15,
         "template-structure": 6
@@ -763,9 +763,9 @@
     "lunar": {
       "commit": "a5d58a77727b7558fbf9163fbcfe25605319fa96",
       "files": 43,
-      "clean": 7,
-      "pending": 36,
-      "pending_markers": 82,
+      "clean": 8,
+      "pending": 35,
+      "pending_markers": 81,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -781,7 +781,7 @@
       "mismatches": 0,
       "pending_reasons": {
         "expression": 37,
-        "directive": 24,
+        "directive": 23,
         "attribute": 10,
         "php-block": 9,
         "template-structure": 2
@@ -792,7 +792,7 @@
       "files": 155,
       "clean": 21,
       "pending": 134,
-      "pending_markers": 305,
+      "pending_markers": 303,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -809,7 +809,7 @@
       "pending_reasons": {
         "expression": 126,
         "php-block": 89,
-        "directive": 87,
+        "directive": 85,
         "template-structure": 2,
         "attribute": 1
       }

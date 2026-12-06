@@ -346,22 +346,33 @@ func (p *parser) closure(t token) *Node {
 	return p.node(t, "closure", append(params, body)...)
 }
 
-// ControlContinues reports whether an unconverted PHP region may suppress
-// subsequent view output. Only the restricted statement grammar provides a
-// safe resumption point. A parse failure may hide a branch or an early exit.
-func ControlContinues(body string, shortEcho bool) bool {
-	ts, err := scan(body)
+// ExpressionMayExit reports whether an unconverted PHP expression inside an
+// echo may abort rendering of subsequent markup (exit, die, throw, return, or a
+// scan error that could hide one).
+func ExpressionMayExit(body string) bool {
+	ts, err := scanTokens(body, true)
 	if err != nil {
 		return true
 	}
 	for _, t := range ts {
 		if t.kind == "name" {
-			switch strings.ToLower(t.text) {
+			switch strings.ToLower(strings.TrimPrefix(t.text, `\`)) {
 			case "return", "exit", "die", "throw", "__halt_compiler":
 				return true
 			}
 		}
 	}
+	return false
+}
+
+// ControlContinues reports whether an unconverted PHP region may suppress
+// subsequent view output. Only the restricted statement grammar provides a
+// safe resumption point. A parse failure may hide a branch or an early exit.
+func ControlContinues(body string, shortEcho bool) bool {
+	if ExpressionMayExit(body) {
+		return true
+	}
+	var err error
 	if shortEcho {
 		_, err = Expressions(strings.TrimSuffix(strings.TrimSpace(body), ";"))
 	} else {
