@@ -1,0 +1,112 @@
+package pagination_test
+
+import (
+	"fmt"
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/bowerbird-si/goblade"
+	"github.com/bowerbird-si/goblade/pagination"
+	lp "go.laravel.com/pagination"
+)
+
+func TestLaravelAdapters(t *testing.T) {
+	env := goblade.New(pagination.Register())
+	base := &url.URL{Path: "/cities", RawQuery: "q=green+tea", Fragment: "matches"}
+	page := lp.Page{Number: 2, Size: 2, URL: base, Name: "results"}
+	numbered := lp.New([]int{3, 4}, 9, page).WithQueryString()
+	length := pagination.FromPaginator(numbered)
+	simple := lp.NewSimple([]int{3, 4, 5}, page).WithQueryString()
+	small := pagination.FromSimplePaginator(simple)
+	cursor := lp.NewCursor([]int{3, 4}, lp.Page{Size: 2, URL: base},
+		lp.Cursor{Values: map[string]any{"id": 3}, Before: true},
+		lp.Cursor{Values: map[string]any{"id": 4}}).WithQueryString()
+	opaque := pagination.FromCursorPaginator(cursor)
+
+	for _, tt := range []struct {
+		name, prev, next string
+		view             interface {
+			Links(*goblade.Environment, ...pagination.RenderOption) (goblade.HTML, error)
+		}
+	}{
+		{"length", numbered.PreviousPageURL(), numbered.NextPageURL(), length},
+		{"simple", simple.PreviousPageURL(), simple.NextPageURL(), small},
+		{"cursor", cursor.PreviousPageURL(), cursor.NextPageURL(), opaque},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			html, err := tt.view.Links(env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, link := range []string{tt.prev, tt.next} {
+				if link == "" || !strings.Contains(html.String(), `href="`+strings.ReplaceAll(link, "&", "&amp;")+`"`) {
+					t.Fatalf("missing link %q in %s", link, html)
+				}
+			}
+			numbered := strings.Contains(html.String(), `aria-current="page"`)
+			if numbered != (tt.name == "length") {
+				t.Fatalf("numbered navigation exposed on %s: %v", tt.name, numbered)
+			}
+		})
+	}
+	if length.Total() != 9 || length.LastPage() != 5 || *length.FirstItem() != 3 || *length.LastItem() != 4 || small.Count() != 2 {
+		t.Fatal("adapter lost result data")
+	}
+	for _, view := range []any{small, opaque} {
+		for _, method := range []string{"Total", "LastPage", "Elements", "OnEachSide"} {
+			if _, ok := reflect.TypeOf(view).MethodByName(method); ok {
+				t.Errorf("%T unexpectedly exposes %s", view, method)
+			}
+		}
+	}
+	for _, method := range []string{"CurrentPage", "FirstItem", "LastItem", "URL", "GetURLRange"} {
+		if _, ok := reflect.TypeOf(opaque).MethodByName(method); ok {
+			t.Errorf("cursor unexpectedly exposes %s", method)
+		}
+	}
+}
+
+func TestVendorOverrides(t *testing.T) {
+	files := fstest.MapFS{
+		"vendor/pagination/tailwind.blade.html":        {Data: []byte(`<nav>{{ paginator.Total() }} {{ label }}</nav>`)},
+		"vendor/pagination/simple-tailwind.blade.html": {Data: []byte(`<nav>{{ elements }}</nav>`)},
+	}
+	env := goblade.New(pagination.Register(goblade.FSLoader(files)))
+	data := pagination.Data(map[string]any{"label": "<all>", "paginator": "ignored", "elements": "kept"})
+	length, err := pagination.NewLengthAware([]int{1}, 5, 1, 1).Links(env, data)
+	if err != nil || length.String() != `<nav>5 &lt;all&gt;</nav>` {
+		t.Fatalf("length: %s (%v)", length, err)
+	}
+	simple, err := pagination.NewSimple([]int{1, 2}, 1, 1).Links(env, data)
+	if err != nil || simple.String() != `<nav>kept</nav>` {
+		t.Fatalf("simple: %s (%v)", simple, err)
+	}
+}
+
+func ExampleFromPaginator() {
+	env := goblade.New(pagination.Register())
+	p := lp.New([]string{"Rome", "Bern"}, 9, lp.Page{Size: 2})
+	links, err := pagination.FromPaginator(p, pagination.WithSide(1)).
+		Links(env, pagination.Template("bootstrap-5"))
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(strings.Contains(links.String(), `aria-current="page"`))
+	// Output: true
+}
+
+func TestStandaloneURLs(t *testing.T) {
+	page := pagination.NewLengthAware([]int{1}, 5, 1, 1,
+		pagination.WithPath("/search?lang=en#list"), pagination.WithPageName("city_page[]"),
+		pagination.WithQuery(pagination.Query{Key: "tags[]", Value: "ski, tea"}, pagination.Query{Key: "q", Value: "café & 雪"}))
+	if got, want := page.URL(2), "/search?lang=en&tags%5B%5D=ski%2C%20tea&q=caf%C3%A9%20%26%20%E9%9B%AA&city_page%5B%5D=2#list"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	copy := page.OnEachSide(0)
+	if copy == page {
+		t.Fatal("OnEachSide mutated the original page")
+	}
+}

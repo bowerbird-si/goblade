@@ -1,0 +1,9 @@
+{!! mail_strip(header ?? '') !!}
+
+{!! mail_strip(slot) !!}
+@isset(subcopy)
+
+{!! mail_strip(subcopy) !!}
+@endisset
+
+{!! mail_strip(footer ?? '') !!}

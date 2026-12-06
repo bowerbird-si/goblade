@@ -1,0 +1,46 @@
+@if (paginator.HasPages())
+    <nav>
+        <ul class="pagination">
+            {{-- Previous Page Link --}}
+            @if (paginator.OnFirstPage())
+                <li class="disabled" aria-disabled="true" aria-label="{{ pagination_label('pagination.previous') }}">
+                    <span aria-hidden="true">&lsaquo;</span>
+                </li>
+            @else
+                <li>
+                    <a href="{{ paginator.PreviousPageURL() }}" rel="prev" aria-label="{{ pagination_label('pagination.previous') }}">&lsaquo;</a>
+                </li>
+            @endif
+
+            {{-- Pagination Elements --}}
+            @foreach (element in elements)
+                {{-- "Three Dots" Separator --}}
+                @if (element.IsGap())
+                    <li class="disabled" aria-disabled="true"><span>...</span></li>
+                @endif
+
+                {{-- Array Of Links --}}
+                @if (!element.IsGap())
+                    @foreach (page, url in element.Pages())
+                        @if (page == paginator.CurrentPage())
+                            <li class="active" aria-current="page"><span>{{ page }}</span></li>
+                        @else
+                            <li><a href="{{ url }}">{{ page }}</a></li>
+                        @endif
+                    @endforeach
+                @endif
+            @endforeach
+
+            {{-- Next Page Link --}}
+            @if (paginator.HasMorePages())
+                <li>
+                    <a href="{{ paginator.NextPageURL() }}" rel="next" aria-label="{{ pagination_label('pagination.next') }}">&rsaquo;</a>
+                </li>
+            @else
+                <li class="disabled" aria-disabled="true" aria-label="{{ pagination_label('pagination.next') }}">
+                    <span aria-hidden="true">&rsaquo;</span>
+                </li>
+            @endif
+        </ul>
+    </nav>
+@endif
