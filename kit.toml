@@ -2,8 +2,8 @@
 # `kit upgrade` updates [kit]; the rest is yours. Reference: the kit's README.
 
 [kit]
-version = "0.2.9"
-commit = "c36392064f25537268beac760669ed354033bac0"
+version = "0.3.2"
+commit = "7f36222967538223988e71de6553097976d93889"
 
 [package]
 name = "goblade"
@@ -21,6 +21,12 @@ used_in_bowerbird = false       # true only when Bowerbird runs it
 [readme]
 listed = true                   # true once the package's listing on oss.bowerbird.si is approved; the site lists only packages with true
 scorecard_badge = false         # true once an OpenSSF Scorecard report is published
+
+twin = "oxblade"
+
+[[readme.related]]
+package = "laravel-go-format"
+why = "Laravel Str, Number and Carbon formatting helpers for Go views"
 
 [ci]
 services = []                   # postgres, redis, mysql: started by `kit ci` in CI
