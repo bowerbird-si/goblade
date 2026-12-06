@@ -6,6 +6,30 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- Optional ahead-of-time Go code generation via `goblade build` (`cmd/goblade`,
+  `internal/codegen`) emitting `gofmt`-formatted `*_blade_gen.go` catalogs
+  implementing `goblade.CompiledTemplate` and registered via `goblade.WithCompiled`.
+- Deterministic dependency-graph fingerprinting (covering root and transitive
+  layouts/includes/components, registrations, transforms, target platform/tags,
+  and model types), ownership-manifest verification with exclusive writer lock,
+  safe obsolete-file pruning, template/import-cycle safety, stale-generated-code
+  recovery, and original-span error mapping after transforms.
+- Dual-mode conformance testing (`conformance/codegen_test.go`) verifying all
+  1,011 non-diverged Laravel 13.39.0 cases against compiled catalogs with
+  `goblade.WithCompiledStats` fast-path execution proofs.
+- Full 10-scenario benchmark suite (`bench_test.go`, `internal/benchviews`)
+  comparing interpreter, `goblade build` codegen, and `html/template` with
+  `benchstat` and `pprof` notes in `design/PERFORMANCE.md`, plus `docs/codegen.md`.
+
+### Changed
+
+- Lazily initialize helper namespaces and render session maps, and use lazy
+  `Loop` allocation for `foreach` loops.
+- Harden nested migration destinations against in-root directory symlinks via
+  shared handle-anchored root helpers (`internal/rootfs`).
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

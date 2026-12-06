@@ -17,6 +17,7 @@ import (
 	"github.com/bowerbird-si/goblade/internal/ast"
 	"github.com/bowerbird-si/goblade/internal/eval"
 	"github.com/bowerbird-si/goblade/internal/ir"
+	"github.com/bowerbird-si/goblade/internal/value"
 )
 
 func symbol(view string) string   { return "blade_" + sum([]byte(view))[:24] }
@@ -183,7 +184,7 @@ func (e *emitter) typeString(t types.Type) (string, bool) {
 		if k == e.models.outPath {
 			return ""
 		}
-		if e.models.unsafe[k] || p.Name() == "main" || !importable(k) {
+		if e.models.unsafe[k] || p.Name() == "main" || !importable(k, e.models.outPath) {
 			isSafe = false
 			return "invalid"
 		}
@@ -251,8 +252,34 @@ func spellable(t types.Type, out string) bool {
 	}
 }
 
-func importable(p string) bool {
-	return !strings.Contains("/"+p+"/", "/internal/")
+func importable(pkgPath, outPath string) bool {
+	if pkgPath == "github.com/bowerbird-si/goblade/internal" || strings.HasPrefix(pkgPath, "github.com/bowerbird-si/goblade/internal/") {
+		return false
+	}
+	parts := strings.Split(pkgPath, "/")
+	lastInternal := -1
+	for i, part := range parts {
+		if part == "internal" {
+			lastInternal = i
+		}
+	}
+	if lastInternal < 0 {
+		return true
+	}
+	if lastInternal == 0 || outPath == "" {
+		return false
+	}
+	parent := strings.Join(parts[:lastInternal], "/")
+	return outPath == parent || strings.HasPrefix(outPath, parent+"/")
+}
+
+func smallBoxedType(t types.Type) bool {
+	sizes := types.SizesFor("gc", "amd64")
+	if sizes == nil {
+		return false
+	}
+	sz := sizes.Sizeof(t)
+	return sz >= 0 && sz <= value.MaxBoxedFieldReceiverBytes
 }
 
 type expression struct {
@@ -306,16 +333,26 @@ func (p *expression) lookup(x *ast.Expr) string {
 	return v
 }
 
-// fieldReceiver guards the runtime type without copying an addressable struct.
-func (p *expression) fieldReceiver(x *ast.Expr, named, spelling string, ptr bool) string {
+// fieldReceiver guards the runtime type without copying an addressable struct
+// or large boxed aggregate. When allowBoxed is false, only borrowed pointers
+// are accepted so Go never allocates or zeroes a large local value on mismatch.
+func (p *expression) fieldReceiver(x *ast.Expr, named, spelling string, ptr, allowBoxed bool) string {
 	if ptr {
 		v := p.typed(p.lookup(x), spelling)
 		p.guard("%s==nil", v)
 		return v
 	}
-	raw, borrowed, v, copy := p.temp(), p.temp(), p.temp(), p.temp()
+	raw, borrowed, v := p.temp(), p.temp(), p.temp()
 	fmt.Fprintf(&p.probe, "%s,%s,ok:=r.LookupFieldReceiver(%q)\n", raw, borrowed, x.Value)
+	if !allowBoxed {
+		p.guard("!ok || !%s", borrowed)
+		fmt.Fprintf(&p.probe, "%s,ok:=%s.(*%s)\n", v, raw, named)
+		p.guard("!ok")
+		p.step(x, len(x.Value))
+		return v
+	}
 	p.guard("!ok")
+	copy := p.temp()
 	fmt.Fprintf(&p.probe, "var %s *%s\nif %s {\n%s,ok=%s.(*%s)\n", v, named, borrowed, v, raw, named)
 	p.guard("!ok")
 	fmt.Fprintf(&p.probe, "} else {\n%s,ok:=%s.(%s)\n", copy, raw, named)
@@ -580,8 +617,8 @@ func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
 	var access, actual string
 	switch x.Kind {
 	case ast.Select:
-		if field, named, spelling, ptr, ok := p.field(t, x.Value); ok {
-			v := p.fieldReceiver(x.X, named, spelling, ptr)
+		if field, named, spelling, ptr, allowBoxed, ok := p.field(t, x.Value); ok {
+			v := p.fieldReceiver(x.X, named, spelling, ptr, allowBoxed)
 			access = v + "." + field.Name()
 			actual = basic(field.Type())
 			p.charge(x, fmt.Sprintf("goblade.ChargeField[%s](r,%q,%t)", named, x.Value, ptr))
@@ -673,7 +710,7 @@ func basic(t types.Type) string {
 	return ""
 }
 
-func (p *expression) field(t types.Type, key string) (*types.Var, string, string, bool, bool) {
+func (p *expression) field(t types.Type, key string) (*types.Var, string, string, bool, bool, bool) {
 	ptr := false
 	if x, ok := t.(*types.Pointer); ok {
 		t = x.Elem()
@@ -681,11 +718,11 @@ func (p *expression) field(t types.Type, key string) (*types.Var, string, string
 	}
 	n, ok := t.(*types.Named)
 	if !ok || n.TypeParams().Len() != 0 || !scopeType(n.Obj(), p.models.outPath) {
-		return nil, "", "", false, false
+		return nil, "", "", false, false, false
 	}
 	st, ok := n.Underlying().(*types.Struct)
 	if !ok {
-		return nil, "", "", false, false
+		return nil, "", "", false, false, false
 	}
 	var field *types.Var
 	for i := 0; i < st.NumFields(); i++ {
@@ -698,23 +735,29 @@ func (p *expression) field(t types.Type, key string) (*types.Var, string, string
 			continue
 		}
 		if field != nil {
-			return nil, "", "", false, false
+			return nil, "", "", false, false, false
 		}
 		if _, ok := f.Type().Underlying().(*types.Chan); ok {
-			return nil, "", "", false, false
+			return nil, "", "", false, false, false
 		}
 		if b, ok := f.Type().Underlying().(*types.Basic); ok && b.Kind() == types.UnsafePointer {
-			return nil, "", "", false, false
+			return nil, "", "", false, false, false
+		}
+		switch f.Type().Underlying().(type) {
+		case *types.Struct, *types.Array:
+			if !smallBoxedType(f.Type()) {
+				return nil, "", "", false, false, false
+			}
 		}
 		field = f
 	}
 	if field == nil {
-		return nil, "", "", false, false
+		return nil, "", "", false, false, false
 	}
 	named, safe := p.typeString(n)
 	full := named
 	if ptr {
 		full = "*" + named
 	}
-	return field, named, full, ptr, safe
+	return field, named, full, ptr, smallBoxedType(n), safe
 }

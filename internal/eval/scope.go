@@ -3,6 +3,7 @@ package eval
 
 import (
 	"context"
+	"reflect"
 	"time"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
@@ -197,17 +198,23 @@ func (s *Scope) CompiledLookup(name string) (any, bool) {
 
 // CompiledFieldReceiver borrows addressable aggregate bindings for read-only
 // generated field access, distinguishing the borrowed address from a Go pointer
-// value supplied by the caller.
+// value supplied by the caller. Large boxed aggregates are declined before
+// metering so generated probes never copy or zero them.
 func (s *Scope) CompiledFieldReceiver(name string) (host any, borrowed, ok bool) {
 	local, scope, host, ok := s.compiledBinding(name)
 	if !ok || scope == nil {
-		return host, false, ok
+		if !ok || host == nil {
+			return host, false, ok
+		}
+		if rt := reflect.TypeOf(host); rt != nil && (rt.Kind() == reflect.Struct || rt.Kind() == reflect.Array) && rt.Size() > value.MaxBoxedFieldReceiverBytes {
+			return nil, false, false
+		}
+		return host, false, true
 	}
 	if local == nil {
 		local, _ = scope.loopValue()
 	}
-	host, borrowed = local.v.ProbeFieldReceiver()
-	return host, borrowed, true
+	return local.v.ProbeFieldReceiver()
 }
 
 // HasBinding tests lexical presence without boxing values or creating loop metadata.

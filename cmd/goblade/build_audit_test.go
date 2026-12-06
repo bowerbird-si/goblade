@@ -126,17 +126,20 @@ func register() {
 func TestBuildAuditRuntime(t *testing.T) {
 	d := newBuildTest(t)
 	views := map[string]string{
-		"zero":    "{{ total / 0 }}",
-		"modzero": "{{ total % ((0)) }}",
-		"negzero": "{{ total / -0 }}",
-		"poszero": "{{ total % +0 }}",
-		"float":   "{{ total / 0.0 }}",
-		"generic": "{{ items[0] }}",
-		"local":   "{{ user.Name }}",
-		"output":  "{{ nil ?? item }}",
-		"loop":    "@foreach(x in items)@let(loop := 1)@endforeach",
-		"probe":   "@foreach(item in items){{ item.Name }}@endforeach",
-		"shadow":  "@foreach(len in items){{ len('x') }}@endforeach",
+		"zero":          "{{ total / 0 }}",
+		"modzero":       "{{ total % ((0)) }}",
+		"negzero":       "{{ total / -0 }}",
+		"poszero":       "{{ total % +0 }}",
+		"float":         "{{ total / 0.0 }}",
+		"generic":       "{{ items[0] }}",
+		"local":         "{{ user.Name }}",
+		"output":        "{{ nil ?? item }}",
+		"loop":          "@foreach(x in items)@let(loop := 1)@endforeach",
+		"probe":         "@foreach(item in items){{ item.Name }}@endforeach",
+		"topprobe":      "{{ item.Name }}",
+		"shadow":        "@foreach(len in items){{ len('x') }}@endforeach",
+		"internalmodel": "{{ user.Name }}",
+		"illegalsecret": "{{ secret.Name }}",
 	}
 	for key, source := range views {
 		d.write("resources/blade/"+key+".blade.html", source)
@@ -152,8 +155,25 @@ With = "{{ (((('ok')))) }}"
 type Big struct { Name string; Padding [1<<20]byte }
 type Other Big
 `)
+	d.write("internal/model/user.go", `package model
+type User struct { Name string }
+`)
+	d.write("other/internal/secret/secret.go", `package secret
+type Secret struct { Name string }
+`)
+	d.write("other/render.go", `package other
+import (
+ "example.test/app/other/internal/secret"
+ "github.com/bowerbird-si/goblade"
+)
+func RenderSecret(e *goblade.Engine, s secret.Secret) (string, error) {
+ return e.Render("illegalsecret", map[string]any{"secret": s})
+}
+func SampleSecret() secret.Secret { return secret.Secret{Name: "ok"} }
+`)
 	d.write("app.go", `package app
 import (
+ imodel "example.test/app/internal/model"
  "example.test/app/model"
  "github.com/bowerbird-si/goblade"
 )
@@ -171,12 +191,30 @@ func local(e *goblade.Engine) (string,error) {
  type User struct { Name string }
  return e.Render("local",map[string]any{"user":User{"ok"}})
 }
-func shape(e *goblade.Engine, item model.Big) { e.Render("probe",map[string]any{"item":item}) }
+func shape(e *goblade.Engine, item model.Big) {
+ e.Render("probe",map[string]any{"item":item})
+ e.Render("topprobe",map[string]any{"item":item})
+}
+func internalUser(e *goblade.Engine, u imodel.User) (string, error) {
+ return e.Render("internalmodel", map[string]any{"user": u})
+}
 `)
-	d.run(0, "--types", ".")
+	d.run(0, "--types", "./...")
 	d.run(0, "--views", "depth", "--out", "depthgen", "--config", "depth.toml", "--max-parse-depth", "2")
-	if got := d.read(d.generated("viewsgen", "probe")); !strings.Contains(got, ".(model_") || !strings.Contains(got, ".Big)") {
-		t.Fatal("expected a typed probe of Big")
+	for _, key := range []string{"probe", "topprobe"} {
+		got := d.read(d.generated("viewsgen", key))
+		if !strings.Contains(got, ".(*model_") || !strings.Contains(got, ".Big)") {
+			t.Fatalf("%s: expected borrowed pointer probe of Big:\n%s", key, got)
+		}
+		if strings.Contains(got, ".(model_") {
+			t.Fatalf("%s: unexpected boxed value assertion of large Big struct:\n%s", key, got)
+		}
+	}
+	if got := d.read(d.generated("viewsgen", "internalmodel")); !strings.Contains(got, "example.test/app/internal/model") || !strings.Contains(got, ".Name") {
+		t.Fatalf("expected legal application internal model specialization:\n%s", got)
+	}
+	if got := d.read(d.generated("viewsgen", "illegalsecret")); strings.Contains(got, "other/internal/secret") {
+		t.Fatalf("unexpected import of unreachable internal package:\n%s", got)
 	}
 	if got := d.read(d.generated("depthgen", "nested")); !strings.Contains(got, "Limit: true") {
 		t.Fatal("expected compiled build-time limit diagnostic")
@@ -190,10 +228,13 @@ const auditConsumer = `package app
 import (
  "bytes"
  "errors"
+ "runtime"
  "testing"
 
  "example.test/app/depthgen"
+ imodel "example.test/app/internal/model"
  "example.test/app/model"
+ "example.test/app/other"
  "example.test/app/viewsgen"
  "github.com/bowerbird-si/goblade"
 )
@@ -210,6 +251,19 @@ func TestGeneratedAuditRegressions(t *testing.T) {
  }
  if got, err := local(compiled); err != nil || got != "ok" {
   t.Fatalf("local: %q %v", got, err)
+ }
+ {
+  var stats goblade.CompiledStats
+  got, err := compiled.Render("internalmodel", map[string]any{"user": imodel.User{Name: "ok"}}, goblade.WithCompiledStats(&stats))
+  if err != nil || got != "ok" || stats.FastOps == 0 || stats.FallbackOps != 0 {
+   t.Fatalf("internalmodel: %q %+v %v", got, stats, err)
+  }
+ }
+ {
+  got, err := other.RenderSecret(compiled, other.SampleSecret())
+  if err != nil || got != "ok" {
+   t.Fatalf("illegalsecret: %q %v", got, err)
+  }
  }
 
  interp := func(key, source string, options ...goblade.Option) *goblade.Engine {
@@ -235,15 +289,34 @@ func TestGeneratedAuditRegressions(t *testing.T) {
  // boxing. A tight budget can still render the scalar field in both cases.
  large := make([]model.Big,1)
  large[0].Name="ok"
- other := make([]model.Other,1)
- other[0].Name="ok"
+ otherBig := make([]model.Other,1)
+ otherBig[0].Name="ok"
  small := goblade.MaxWork(256)
- for i, items := range []any{large,other} {
+ for i, items := range []any{large,otherBig} {
   var out bytes.Buffer
   var stats goblade.CompiledStats
   c := goblade.New(viewsgen.Option(),small)
   if err := c.RenderTo(&out,"probe",map[string]any{"items":items},goblade.WithCompiledStats(&stats)); err != nil || out.String()!="ok" || stats.FallbackOps!=1+i {
    t.Fatalf("%T: expected copy-free field lookup, got %q %+v %v",items,out.String(),stats,err)
+  }
+ }
+ // Top-level large boxed structs must decline before any value assertion
+ // on both match and mismatch without allocating or copying 1 MiB.
+ topMatch := map[string]any{"item": large[0]}
+ topMismatch := map[string]any{"item": otherBig[0]}
+ for _, data := range []map[string]any{topMatch, topMismatch} {
+  c := goblade.New(viewsgen.Option(), small)
+  var out bytes.Buffer
+  var stats goblade.CompiledStats
+  var before, after runtime.MemStats
+  runtime.ReadMemStats(&before)
+  err := c.RenderTo(&out, "topprobe", data, goblade.WithCompiledStats(&stats))
+  runtime.ReadMemStats(&after)
+  if err != nil || out.String() != "ok" || stats.FallbackOps != 1 {
+   t.Fatalf("topprobe %T: got %q %+v %v", data["item"], out.String(), stats, err)
+  }
+  if delta := after.TotalAlloc - before.TotalAlloc; delta > 256<<10 {
+   t.Fatalf("topprobe %T allocated %d bytes (expected copy-free fallback)", data["item"], delta)
   }
  }
  // A declined aggregate must still shadow a builtin of the same name.

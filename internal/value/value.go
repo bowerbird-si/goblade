@@ -164,14 +164,31 @@ func (v Value) Probe() (any, bool) {
 	return v.Unwrap(), true
 }
 
+// MaxBoxedFieldReceiverBytes bounds the largest non-borrowed struct or array
+// that generated probes may assert by value before work metering. Larger
+// boxed aggregates decline and fall back to copy-free reflective selection.
+const MaxBoxedFieldReceiverBytes = 256
+
 // ProbeFieldReceiver borrows an addressable aggregate by pointer so generated
-// Go can select a field without copying the receiver. The pointer is read-only
-// for the duration of the render.
-func (v Value) ProbeFieldReceiver() (any, bool) {
-	if v.raw == nil && v.kind != KindNil && v.ref.CanAddr() {
-		return v.ref.Addr().Interface(), true
+// Go can select a field without copying the receiver. Large boxed aggregates
+// that would require a copy on type assertion are declined before metering.
+// The pointer is read-only for the duration of the render.
+func (v Value) ProbeFieldReceiver() (any, bool, bool) {
+	if v.raw == nil && v.kind != KindNil {
+		if v.ref.CanAddr() {
+			return v.ref.Addr().Interface(), true, true
+		}
+		if k := v.ref.Kind(); (k == reflect.Struct || k == reflect.Array) && v.ref.Type().Size() > MaxBoxedFieldReceiverBytes {
+			return nil, false, false
+		}
+		return v.ref.Interface(), false, true
 	}
-	return v.Unwrap(), false
+	if v.raw != nil {
+		if rt := reflect.TypeOf(v.raw); rt != nil && (rt.Kind() == reflect.Struct || rt.Kind() == reflect.Array) && rt.Size() > MaxBoxedFieldReceiverBytes {
+			return nil, false, false
+		}
+	}
+	return v.raw, false, true
 }
 
 // Snapshot detaches an addressable reflected struct or array into an owned
