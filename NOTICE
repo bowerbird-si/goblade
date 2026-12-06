@@ -8,6 +8,12 @@ suite. The oracle is fetched from the Oxblade v0.3.3 checkout pinned in
 conformance/pin.toml. Goblade does not bundle the oracle.
 https://github.com/bowerbird-si/oxblade/tree/9a1c18519b398754409f199de63856d7021b5cef/conformance
 
+Translation behavior follows Laravel's Illuminate Translation (MIT).
+https://github.com/laravel/framework/tree/v13.39.0/src/Illuminate/Translation
+Laravel's MessageSelector derives its plural rules from the Zend Framework
+(2010-09-25), Copyright (c) 2005-2010 Zend Technologies USA Inc., under the
+New BSD license. See translate/LICENSE-ZEND.
+
 Go dependency licence inventory
 -------------------------------
 The entries cover the module versions declared in Goblade's go.mod plus

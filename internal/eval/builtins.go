@@ -46,6 +46,20 @@ func (s *Scope) probeCall(fn builtin, args []*ast.Expr) (datum, error) {
 func (s *Scope) builtIn(fn builtin, args []datum) (datum, error) {
 	b := s.state.Budget
 	switch fn {
+	case "__", "trans", "trans_choice":
+		if len(args) > 4 {
+			return datum{}, typeError("invalid translation argument count")
+		}
+		var values [4]value.Value
+		for i, arg := range args {
+			v, err := arg.materialize(nil)
+			if err != nil {
+				return datum{}, err
+			}
+			values[i] = v
+		}
+		out, err := s.Translate(values[:len(args)], fn == "trans_choice")
+		return data(out), err
 	case "range":
 		return s.makeRange(args)
 	case "collect":

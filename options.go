@@ -25,6 +25,8 @@ type config struct {
 	clock                 func() time.Time
 	withoutDoubleEncoding bool
 	loader                Loader
+	translator            Translator
+	locale                string
 	precompilers          []func(Source) (string, error)
 	limits                limits
 	strictMissingKeys     bool
@@ -56,6 +58,7 @@ func (c config) loadView(key string) (Source, error) {
 
 type renderConfig struct {
 	fragment          string
+	locale            string
 	selectFragment    bool
 	ctx               context.Context
 	strictMissingKeys bool
@@ -71,6 +74,19 @@ type RenderOption func(*renderConfig)
 
 // WithLoader sets the view source resolver, as in WithLoader(FSLoader(views)).
 func WithLoader(loader Loader) Option { return func(c *config) { c.loader = loader } }
+
+// WithTranslator installs a dictionary or adapter, as in New(WithTranslator(translator)).
+// Nil uses the built-in translator, which treats missing keys as literal messages.
+func WithTranslator(t Translator) Option { return func(c *config) { c.translator = t } }
+
+// WithLocale sets the engine's default translation locale, for example New(WithLocale("nl")).
+func WithLocale(locale string) Option { return func(c *config) { c.locale = locale } }
+
+// WithRenderLocale overrides the request and engine locales for one render,
+// as in Render("home", data, WithRenderLocale("nl")).
+func WithRenderLocale(locale string) RenderOption {
+	return func(c *renderConfig) { c.locale = locale }
+}
 
 // WithPrecompiler rewrites trusted source before parsing, including loaded
 // views and inline templates. For example, WithPrecompiler(func(s Source)

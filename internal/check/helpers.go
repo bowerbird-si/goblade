@@ -38,6 +38,8 @@ var coreHelpers = func() map[string]*helper {
 	add("range", 2, 3, "nnn", "c")
 	add("int", 1, 1, "n", "i")
 	add("float", 1, 1, "n", "n")
+	add("__ trans", 1, 3, "sRO", "s")
+	add("trans_choice", 2, 4, "sCRO", "s")
 	return m
 }()
 
@@ -338,7 +340,7 @@ func (w *walker) checkHelperArgs(at span.Span, h *helper, args []term) bool {
 	for i, arg := range args {
 		p := h.parameter(i)
 		out := helperArgument(arg, p, h.format)
-		if strings.HasPrefix(h.name, "attributes.") && p == 's' && stringlike(arg) {
+		if (strings.HasPrefix(h.name, "attributes.") || h.name == "__" || h.name == "trans" || h.name == "trans_choice" || h.name == "@lang" || h.name == "@choice") && p == 's' && stringlike(arg) {
 			out = OutcomeValid
 		}
 		if out == OutcomeInvalid {
@@ -496,6 +498,25 @@ func helperArgument(v term, p byte, format bool) Outcome {
 		yes = boollike(v) && (format || v.c != nil || same(v, boolean))
 	case 'd':
 		yes = special(v) == "date" || named(v.t, "time", "Time")
+	case 'O':
+		yes = v.nilValue || stringlike(v)
+	case 'R', 'C':
+		if special(v) == "object" || special(v) == "collection" {
+			return OutcomeValid
+		}
+		switch t := under(v.t).(type) {
+		case *types.Map:
+			if p == 'R' && !stringlike(typed(t.Key())) && !intlike(typed(t.Key())) {
+				return OutcomeInvalid
+			}
+			return OutcomeValid
+		case *types.Slice, *types.Array:
+			return OutcomeValid
+		}
+		yes = p == 'R' && v.nilValue || p == 'C' && (number(v) || stringlike(v) || special(v) == "attributes")
+		if s, ok := v.str(); p == 'C' && ok {
+			yes = encode.IsNumeric(s)
+		}
 	case 'L':
 		switch special(v) {
 		case "html", "slot", "attributes", "object", "collection":

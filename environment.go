@@ -20,7 +20,7 @@ import (
 )
 
 // Engine compiles and renders views. Construct one with New(WithLoader(views))
-// and reuse it across requests. Registered callbacks must be concurrency-safe.
+// and reuse it across requests. Registered callbacks and translators must be concurrency-safe.
 type Engine struct {
 	cfg   config
 	table lexer.Table

@@ -79,20 +79,29 @@ type htmlRange struct {
 }
 
 type htmlPlan struct {
-	ranges []htmlRange
-	output []*ast.Node
+	ranges, tags, captures []htmlRange
+	output                 []*ast.Node
 }
 
 func (w *walker) insertion(n *ast.Node) htmlContext {
+	plan := w.source.html
+	i := sort.Search(len(plan.captures), func(i int) bool { return plan.captures[i].end > n.Open.Start })
+	if i < len(plan.captures) && plan.captures[i].start < n.Open.Start {
+		return htmlContext{} // This output is captured as lookup input.
+	}
 	if w.htmlInput != (htmlContext{}) {
 		return w.htmlInput
 	}
-	ranges := w.source.html.ranges
-	i := sort.Search(len(ranges), func(i int) bool { return ranges[i].end > n.Open.Start })
+	ranges := plan.ranges
+	i = sort.Search(len(ranges), func(i int) bool { return ranges[i].end > n.Open.Start })
 	if i < len(ranges) && ranges[i].start <= n.Open.Start {
 		return ranges[i].context
 	}
 	return htmlContext{}
+}
+
+func translationDirective(n *ast.Node) bool {
+	return n.Kind == ast.Directive && (n.Name == "lang" || n.Name == "choice")
 }
 
 func staticInsertion(name string) bool {
@@ -108,7 +117,7 @@ func staticInsertion(name string) bool {
 func opaqueInsertion(name string) bool {
 	switch name {
 	case "yield", "parent", "stack", "extends", "extendsfirst", "component", "componentfirst",
-		"csrf", "method", "vite", "vitereactrefresh", "json", "js", "class", "style",
+		"csrf", "method", "lang", "choice", "vite", "vitereactrefresh", "json", "js", "class", "style",
 		"checked", "selected", "disabled", "readonly", "required", "bool":
 		return true
 	}
@@ -137,6 +146,16 @@ func planHTML(src string, nodes []*ast.Node) htmlPlan {
 			case ast.Comment, ast.Code:
 				mask(n.Span, ' ')
 			case ast.Component, ast.Slot, ast.Directive:
+				if translationDirective(n) {
+					// Even a block's literal body is a lookup key, not HTML
+					// emitted in the surrounding context.
+					mask(n.Span, 'x')
+					if n.Close == "endlang" {
+						p.captures = append(p.captures, htmlRange{start: n.Span.Start, end: n.Span.End})
+					}
+					p.output = append(p.output, n)
+					continue
+				}
 				if n.Kind == ast.Directive && (staticInsertion(n.Name) || opaqueInsertion(n.Name)) {
 					mask(n.Open, 'x')
 					p.output = append(p.output, n)
@@ -156,6 +175,7 @@ func planHTML(src string, nodes []*ast.Node) htmlPlan {
 	}
 	visit(nodes)
 	sort.Slice(p.output, func(i, j int) bool { return p.output[i].Open.Start < p.output[j].Open.Start })
+	sort.Slice(p.captures, func(i, j int) bool { return p.captures[i].start < p.captures[j].start })
 	z := xhtml.NewTokenizer(bytes.NewReader(masked))
 	pos := 0
 	rawTag := ""
@@ -168,6 +188,7 @@ func planHTML(src string, nodes []*ast.Node) htmlPlan {
 		case xhtml.ErrorToken:
 			return p
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			p.tags = append(p.tags, htmlRange{start: at, end: pos})
 			htmlAttrs(raw, func(n string, lo, hi int, quote byte) {
 				p.ranges = append(p.ranges, htmlRange{at + lo, at + hi, htmlContext{attr: n, quote: quote}})
 			})
@@ -204,6 +225,11 @@ func (w *walker) checkInheritedText(at span.Span, text string, input htmlContext
 	}
 }
 
+func (p htmlPlan) insideTag(at int) bool {
+	i := sort.Search(len(p.tags), func(i int) bool { return p.tags[i].end > at })
+	return i < len(p.tags) && p.tags[i].start < at
+}
+
 func (w *walker) htmlOutput() {
 	p := w.source.html
 	if input := w.htmlInput; input != (htmlContext{}) {
@@ -212,6 +238,9 @@ func (w *walker) htmlOutput() {
 		var checkText func([]*ast.Node)
 		checkText = func(nodes []*ast.Node) {
 			for _, n := range nodes {
+				if translationDirective(n) {
+					continue
+				}
 				if n.Kind == ast.Text {
 					w.checkInheritedText(n.Span, n.Text, input)
 				}
@@ -232,7 +261,8 @@ func (w *walker) htmlOutput() {
 			} else if ctx.rawTag != "" && (n.Name == "raw" || special(v) == "html" || special(v) == "slot" || special(v) == "attributes") {
 				w.deferSite(n.Open, "html-context-dynamic", "trusted output can change the surrounding raw-text context")
 			}
-		} else if ctx != (htmlContext{}) && (n.Kind == ast.Component || opaqueInsertion(n.Name)) {
+		} else if ctx != (htmlContext{}) && (n.Kind == ast.Component || opaqueInsertion(n.Name)) ||
+			translationDirective(n) && p.insideTag(n.Open.Start) {
 			w.deferSite(n.Open, "html-context-dynamic", "cannot establish how this output changes the surrounding HTML context")
 		}
 	}

@@ -237,6 +237,14 @@ func (c *compiler) arity(op Op) {
 		min, max = 2, 3
 	case "slot", "json", "js":
 		max = 3
+	case "lang":
+		if op.Close == "endlang" {
+			min, max = 0, 1
+		} else {
+			max = 3
+		}
+	case "choice":
+		min, max = 2, 4
 	case "each":
 		min, max = 3, 4
 	case "pushif":

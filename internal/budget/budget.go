@@ -239,3 +239,20 @@ func (b *Budget) RemainingWork() int {
 	}
 	return b.limits.MaxWork - b.work
 }
+
+type contextKey struct{}
+
+// WithRenderBudget makes the current render budget available to internal
+// subsystems that are called through a public context-taking interface.
+func WithRenderBudget(ctx context.Context, b *Budget) context.Context {
+	return context.WithValue(ctx, contextKey{}, b)
+}
+
+// FromContext returns the shared render budget, or nil outside a render.
+func FromContext(ctx context.Context) *Budget {
+	if ctx == nil {
+		return nil
+	}
+	b, _ := ctx.Value(contextKey{}).(*Budget)
+	return b
+}

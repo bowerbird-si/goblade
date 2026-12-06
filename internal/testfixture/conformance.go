@@ -24,3 +24,9 @@ func Path(t testing.TB, fallback string, parts ...string) string {
 	}
 	return name
 }
+
+// ConformanceDir locates the root of the local Laravel oracle from a top-level test package.
+func ConformanceDir(t testing.TB) string {
+	t.Helper()
+	return Path(t, "../../oxblade/conformance")
+}

@@ -173,3 +173,32 @@ func TestFormatterInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestTranslationChecks(t *testing.T) {
+	for _, tc := range []struct {
+		src     string
+		outcome Outcome
+		code    string
+	}{
+		{`@lang('Hi :name', {name: 'Guest'}) @choice('one|many', [1, 2]) {{ __('ok') }} {{ trans('ok') }} {{ trans_choice('one|many', 2, nil, nil) }}`, OutcomeValid, ""},
+		{`@lang({name: 'Guest'})Hi :name @endlang`, OutcomeValid, ""},
+		{`@lang(42)`, OutcomeInvalid, "argument"},
+		{`@choice('one', true)`, OutcomeInvalid, "argument"},
+		{`{{ trans_choice('one', 'not a number') }}`, OutcomeInvalid, "argument"},
+		{`{{ trans('key', false) }}`, OutcomeInvalid, "argument"},
+		{`{{ __('key', {}, true) }}`, OutcomeInvalid, "argument"},
+		{`{{ trans_choice('one') }}`, OutcomeInvalid, "arity"},
+		{`<div title="@lang('key')"></div>`, OutcomeDynamic, "html-context-dynamic"},
+		{`<div title=@choice('a|b', 2)></div>`, OutcomeDynamic, "html-context-dynamic"},
+		{`<div title="@lang@verbatim "quoted" @endverbatim @endlang"></div>`, OutcomeDynamic, "html-context-dynamic"},
+		{`<div @lang('attributes')></div>`, OutcomeDynamic, "html-context-dynamic"},
+		{`<div title="{{ __('key') }}"></div>`, OutcomeValid, ""},
+	} {
+		t.Run(tc.src, func(t *testing.T) {
+			r, err := Check(t.Context(), Config{Sources: map[string]string{"root": tc.src}})
+			if err != nil || r.Outcome != tc.outcome || tc.code != "" && len(diagnostics(r, tc.code)) == 0 {
+				t.Fatalf("want %s %s, got %+v (%v)", tc.outcome, tc.code, r, err)
+			}
+		})
+	}
+}

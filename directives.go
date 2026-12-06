@@ -21,7 +21,7 @@ func coreDirective(name string) bool {
 	switch name {
 	case "extends", "extendsfirst", "include", "includeif", "includeisolated", "includefirst", "includewhen", "includeunless", "each",
 		"yield", "parent", "stack", "props", "aware", "class", "style", "json", "js", "bool", "checked", "selected", "disabled", "readonly", "required",
-		"break", "continue", "let", "code", "php", "verbatim", "unset", "use":
+		"lang", "choice", "break", "continue", "let", "code", "php", "verbatim", "unset", "use":
 		return true
 	}
 	return false
@@ -106,6 +106,8 @@ func (v *viewRun) dispatch(op *ir.Op, f render.Frame) error {
 		return f.Output.WriteText("\"")
 	case "json", "js":
 		return v.json(op, f)
+	case "lang", "choice":
+		return v.translation(op, f)
 	case "checked", "selected", "disabled", "readonly", "required", "bool":
 		ok, err := f.Scope.Test(op.Args[0])
 		if err != nil {
@@ -121,6 +123,47 @@ func (v *viewRun) dispatch(op *ir.Op, f render.Frame) error {
 	default:
 		return fmt.Errorf("%w: @%s requires a registered extension", ErrRender, op.Name)
 	}
+}
+
+func (v *viewRun) translation(op *ir.Op, f render.Frame) error {
+	s := f.Scope
+	if op.Close == "endlang" {
+		var replace value.Value
+		if len(op.Args) != 0 {
+			var err error
+			replace, err = s.EvalWithRecover(op.Args[0])
+			if err != nil {
+				return err
+			}
+		}
+		if err := s.StartTranslation(replace); err != nil {
+			return err
+		}
+		body, err := v.capture(s.Child(), f, func(child render.Frame) error {
+			return v.machine().Run(op.Body, child)
+		})
+		if err != nil {
+			return err
+		}
+		text, err := s.EndTranslation(render.TrimSlot(body.Text))
+		if err != nil {
+			return err
+		}
+		return f.Output.WriteText(text)
+	}
+	var args [4]value.Value
+	for i, arg := range op.Args {
+		x, err := s.EvalWithRecover(arg)
+		if err != nil {
+			return err
+		}
+		args[i] = x
+	}
+	text, err := s.Translate(args[:len(op.Args)], op.Name == "choice")
+	if err != nil {
+		return err
+	}
+	return f.Output.WriteText(text)
 }
 
 func (v *viewRun) test(op *ir.Op, f render.Frame) (bool, error) {

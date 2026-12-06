@@ -6,6 +6,7 @@ import (
 
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/value"
+	"github.com/bowerbird-si/goblade/translate"
 )
 
 // HelperFunc is a named adapter. It receives the current context and the same
@@ -23,6 +24,7 @@ type Options struct {
 	StrictMissingKeys     bool
 	WithoutDoubleEncoding bool
 	Namespaces            map[string]Namespace
+	Translate             TranslationLookup
 	// Repanic exposes unexpected evaluator panics in tests.
 	Repanic bool
 }
@@ -39,6 +41,7 @@ type Scope struct {
 type state struct {
 	Options
 	syntaxDepth int
+	langReplace []translate.Replacement
 	at          spanStack
 }
 

@@ -90,11 +90,14 @@ func builtinTable() map[string]DirectiveSpec {
 	for _, name := range strings.Fields(`
 		break continue let code php verbatim unset use inject class style checked selected disabled readonly
 		required bool csrf method json js include includeif includewhen includeunless includefirst
-		includeisolated each extends extendsfirst yield parent stack props aware choice vite
+		includeisolated each extends extendsfirst yield parent stack props aware vite
 		vitereactrefresh fonts dump dd
 	`) {
 		m[name] = DirectiveSpec{WholeTag: true}
 	}
+	// All three translation forms are PHP-style tags. The parser
+	// distinguishes inline @lang from a block opener.
+	m["choice"] = DirectiveSpec{WholeTag: true}
 	for _, family := range []struct{ open, ends, branches string }{
 		{"if", "endif", "elseif else"}, {"unless", "endunless", "else"}, {"isset", "endisset", "else"},
 		{"empty", "endempty", "else"}, {"switch", "endswitch", "case default"},

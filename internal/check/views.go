@@ -327,6 +327,14 @@ func (w *walker) directive(s *scope, n *ast.Node) {
 		if len(args) > 0 {
 			w.requireString(n.Args[0].Span, args[0])
 		}
+	case "lang":
+		if n.Close == "endlang" {
+			w.checkHelperArgs(n.Open, &helper{name: "@lang", params: "R"}, args)
+		} else {
+			w.checkHelperArgs(n.Open, &helper{name: "@lang", params: coreHelpers["trans"].params}, args)
+		}
+	case "choice":
+		w.checkHelperArgs(n.Open, &helper{name: "@choice", params: coreHelpers["trans_choice"].params}, args)
 	case "json", "js":
 		w.checkEncoding(n.Open, args, true)
 	case "class", "style":

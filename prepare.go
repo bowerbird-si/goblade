@@ -2,11 +2,13 @@ package goblade
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/eval"
 	"github.com/bowerbird-si/goblade/internal/span"
+	"github.com/bowerbird-si/goblade/translate"
 )
 
 type preparedRender struct {
@@ -38,9 +40,33 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	if clock == nil {
 		clock = time.Now
 	}
+	tr := c.translator
+	if tr == nil {
+		tr = defaultTranslator
+	}
+	locale := rc.locale
+	if locale == "" || locale == "0" {
+		locale = translate.LocaleFromContext(ctx)
+	}
+	if locale == "" || locale == "0" {
+		locale = c.locale
+	}
+	tx := budget.WithRenderBudget(ctx, b)
+	lookup := func(key string, count any, pairs []translate.Replacement, explicit string, choice bool) (string, error) {
+		at := explicit
+		if at == "" || at == "0" {
+			at = locale
+		}
+		// Isolate the render's block replacement state from a host adapter.
+		pairs = slices.Clone(pairs)
+		if choice {
+			return tr.Choice(tx, key, count, pairs, at)
+		}
+		return tr.Get(tx, key, pairs, at)
+	}
 	s := eval.NewScope(c.shared, eval.Options{
 		Context: ctx, Budget: b, StrictMissingKeys: rc.strictMissingKeys,
-		Namespaces: eval.NamespacesAt(clock()), Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
+		Translate: lookup, Namespaces: eval.NamespacesAt(clock()), Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
 	})
 	if len(rc.shared) != 0 {
 		s = s.Overlay(rc.shared)

@@ -268,6 +268,8 @@ func (p *parser) directiveOpens(t lexer.Token, spec lexer.DirectiveSpec) bool {
 	case "php", "verbatim", "code":
 		return false
 	case "lang":
+		// Like Blade's leading array argument, a leading Go-first map
+		// or list literal supplies replacements for a captured body.
 		if t.Body == nil {
 			return true
 		}

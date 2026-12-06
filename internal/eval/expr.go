@@ -156,7 +156,7 @@ func (s *Scope) ident(name string, probe bool) (datum, error) {
 		return data(namespaceRef{name, n}), nil
 	}
 	switch name {
-	case "collect", "len", "count", "empty", "isset", "e", "json", "js", "range", "int", "float", "string", "bool":
+	case "collect", "len", "count", "empty", "isset", "e", "json", "js", "range", "int", "float", "string", "bool", "__", "trans", "trans_choice":
 		return data(builtin(name)), nil
 	case "arr", "collection":
 		return data(collectionNamespace(name)), nil
