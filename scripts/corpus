@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""Fetch pinned Blade views and run the opt-in migration and parity corpus."""
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import stat
+import sys
+import tempfile
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "build"
+CHECKOUTS = BUILD / "corpus"
+MANIFEST = ROOT / "corpus/projects.toml"
+BASELINE = ROOT / "corpus/baseline.json"
+OUTPUT_LIMIT = 8 * 1024 * 1024
+PHP_MEMORY_LIMIT = 768 * 1024 * 1024
+WALL_SECONDS = 10
+ORACLE_MARKER = b"OXBLADE CORPUS\n"
+GO_COUNTS = (
+    "files", "clean", "pending", "pending_markers", "compile_failures", "migration_errors",
+    "panics", "timeouts", "output_limits",
+)
+PHP_COUNTS = (
+    "oracle_skipped", "oracle_timeouts", "oracle_output_limits", "oracle_memory_limits",
+    "render_failures", "compared", "matched", "mismatches",
+)
+COUNTS = GO_COUNTS + PHP_COUNTS
+HIGHER_IS_BETTER = {"clean", "compared", "matched"}
+PROCESS_FAILURES = {"timeout": "timeouts", "panic": "panics", "output_limit": "output_limits"}
+
+
+def projects(path=MANIFEST):
+    entries = tomllib.loads(path.read_text(encoding="utf-8")).get("project")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("manifest must contain at least one project")
+    names = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("invalid project record")
+        name, url, commit = (entry.get(key) for key in ("name", "repository", "commit"))
+        views, count = entry.get("views"), entry.get("view_count")
+        if (
+            not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or name in names
+            or not isinstance(url, str) or not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", url, re.ASCII)
+            or any(part in (".", "..") for part in url.split("/")[-2:])
+            or not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit)
+            or entry.get("kind") not in ("app", "components", "first-party", "starter")
+            or any(not isinstance(entry.get(k), str) or not entry[k].strip() for k in ("license", "default_branch"))
+            or type(count) is not int or count < 1
+            or not isinstance(views, list) or not views
+        ):
+            raise ValueError(f"invalid project record: {name!r}")
+        names.add(name)
+        for glob in views:
+            if (
+                not isinstance(glob, str)
+                or not re.fullmatch(r"(?:[\w.+* -]+/)*\*\.blade\.php", glob, re.ASCII)
+                or any(part in (".", "..") for part in glob.split("/"))
+            ):
+                raise ValueError(f"{name}: invalid sparse view glob {glob!r}")
+        if len(views) != len(set(views)):
+            raise ValueError(f"{name}: duplicate sparse view glob")
+    return entries
+
+
+def git(path, *args, **kwargs):
+    env = {
+        "PATH": os.defpath, "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ALLOW_PROTOCOL": "https",
+    }
+    return subprocess.run(
+        ["git", "-C", path, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args],
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, env=env, **kwargs,
+    ).stdout
+
+
+def sparse_patterns(project):
+    return "".join("/" + view + "\n" for view in project["views"])
+
+
+def inventory(project, path):
+    name = project["name"]
+    if path.is_symlink() or not (path / ".git").is_dir():
+        raise ValueError(f"{name}: expected a corpus checkout, run scripts/corpus fetch")
+    if git(path, "rev-parse", "HEAD").decode().strip() != project["commit"]:
+        raise ValueError(f"{name}: unexpected checkout commit")
+    if git(path, "sparse-checkout", "list").decode() != sparse_patterns(project):
+        raise ValueError(f"{name}: sparse view globs changed, run scripts/corpus fetch")
+    git(path, "diff", "--quiet", "--no-ext-diff", "HEAD", "--")
+    selected = []
+    for record in git(path, "ls-files", "-t", "--stage", "-z").split(b"\0"):
+        if not record.startswith(b"H "):
+            continue
+        metadata, raw_path = record.split(b"\t", 1)
+        file = Path(os.fsdecode(raw_path))
+        source = path / file
+        if (
+            metadata.split()[1] not in (b"100644", b"100755")
+            or not file.name.endswith(".blade.php")
+            or not stat.S_ISREG(source.lstat().st_mode)
+            or any((path / parent).is_symlink() for parent in file.parents)
+        ):
+            raise ValueError(f"{name}: expected a regular Blade file: {file}")
+        selected.append(file)
+    if len(selected) != project["view_count"]:
+        raise ValueError(f"{name}: found {len(selected)} views, expected {project['view_count']}")
+    return sorted(selected)
+
+
+def fetch(project):
+    path = CHECKOUTS / project["name"]
+    # A cached checkout must match both the pinned tree and the sparse selection.
+    patterns = sparse_patterns(project)
+    if path.exists():
+        try:
+            selected = inventory(project, path)
+            print(f"{project['name']}: {len(selected)} cached", flush=True)
+            return
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    with tempfile.TemporaryDirectory(prefix=f".{project['name']}-", dir=CHECKOUTS) as tmp:
+        stage = Path(tmp) / "repo"
+        stage.mkdir()
+        git(stage, "init", "--quiet", "--template=")
+        git(stage, "remote", "add", "origin", project["repository"])
+        git(stage, "config", "remote.origin.promisor", "true")
+        git(stage, "config", "remote.origin.partialclonefilter", "blob:none")
+        git(stage, "fetch", "--quiet", "--depth=1", "--no-tags", "--filter=blob:none", "origin", project["commit"])
+        git(stage, "sparse-checkout", "set", "--no-cone", "--stdin", input=patterns.encode())
+        git(stage, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+        selected = inventory(project, stage)
+        if path.is_symlink():
+            path.unlink()
+        elif path.exists():
+            shutil.rmtree(path)
+        stage.rename(path)
+    print(f"{project['name']}: {len(selected)} fetched", flush=True)
+
+
+@dataclass
+class Process:
+    status: str
+    code: int
+    out: bytes
+    err: str
+
+
+def bounded(args, cwd, *, php=False, worker=False):
+    limits = [f"--as={PHP_MEMORY_LIMIT}"] if php else []
+    env = {"PATH": os.defpath, "LC_ALL": "C", "TZ": "UTC", "TMPDIR": str(cwd)}
+    if not php:
+        # A low RLIMIT_AS breaks the Go runtime's virtual arena even at low RSS.
+        env.update(GOMEMLIMIT="512MiB", GOMAXPROCS="2")
+    # Regular files make RLIMIT_FSIZE apply to stdout/stderr and generated files alike.
+    with tempfile.TemporaryFile(dir=cwd) as out, tempfile.TemporaryFile(dir=cwd) as err:
+        with subprocess.Popen(
+            ["prlimit", *limits, f"--fsize={OUTPUT_LIMIT}", "--core=0", "--", *args],
+            cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True,
+            env=env,
+        ) as process:
+            try:
+                code = process.wait(timeout=WALL_SECONDS)
+                status = "ok" if code == 0 else "error"
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                code = process.wait()
+                status = "timeout"
+        too_large = any(os.fstat(stream.fileno()).st_size >= OUTPUT_LIMIT for stream in (out, err))
+        out.seek(0)
+        err.seek(0)
+        message = err.read(4096).decode("utf-8", errors="replace")
+        if status != "timeout":
+            # The PHP oracle writes its marker plus body with fwrite, which
+            # can short-write at the ceiling without changing the exit status.
+            if (code == -signal.SIGXFSZ or (too_large and (php or code != 0))
+                    or (worker and code == 4) or (code != 0 and "file too large" in message.lower())):
+                status = "output_limit"
+            elif not php and (
+                (worker and code == 3) or message.startswith(("panic:", "fatal error:"))
+            ):
+                status = "panic"
+        return Process(status, code, out.read() if status == "ok" else b"", message)
+
+
+def oracle_command(conformance):
+    php = shutil.which(os.environ.get("CORPUS_PHP", "php8.4"))
+    bwrap = shutil.which(os.environ.get("CORPUS_BWRAP", "bwrap"))
+    if bwrap:
+        bwrap = Path(bwrap).resolve()
+    oracle = conformance / "php"
+    vendor = oracle / "vendor"
+    if not php or not bwrap or not (vendor / "autoload.php").is_file():
+        raise ValueError("the corpus requires PHP 8.4, bubblewrap and conformance/php/vendor")
+    for name in ("render.php", "fixtures.php", "composer.json"):
+        if not (oracle / name).is_file():
+            raise ValueError(f"oracle file not found: {oracle / name}")
+    php = Path(php).resolve()
+    version = subprocess.check_output([php, "-n", "-r", "echo PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;"])
+    if version != b"8.4" or not php.is_relative_to("/usr"):
+        raise ValueError("the isolated oracle requires a PHP 8.4 executable under /usr")
+    modules = subprocess.check_output([php, "-n", "-m"]).decode().splitlines()
+    extensions = [
+        f"-dextension={name}" for name in ("ctype", "dom", "fileinfo", "iconv", "intl", "mbstring", "tokenizer")
+        if name not in modules
+    ]
+    system = [
+        arg for path in ("/usr", "/lib", "/lib64", "/lib32")
+        if Path(path).exists() for arg in ("--ro-bind", path, path)
+    ]
+    # No host workspace, home, /etc, socket, or network is visible to template PHP.
+    # Only /tmp is writable storage. The individual device mounts remain usable.
+    return [
+        bwrap, "--unshare-all", "--die-with-parent", "--clearenv", *system,
+        "--dev", "/dev", "--remount-ro", "/dev",
+        "--size", str(32 * 1024 * 1024), "--tmpfs", "/tmp", "--chdir", "/tmp",
+        "--setenv", "LC_ALL", "C", "--setenv", "TZ", "UTC",
+        "--ro-bind", oracle / "render.php", "/oracle/render.php",
+        "--ro-bind", oracle / "fixtures.php", "/oracle/fixtures.php",
+        "--ro-bind", oracle / "composer.json", "/oracle/composer.json",
+        "--ro-bind", vendor.resolve(), "/oracle/vendor",
+    ], [
+        php, "-n", *extensions, "-dmemory_limit=128M",
+        "-ddisable_functions=exec,system,shell_exec,passthru,proc_open,popen,pcntl_fork,pcntl_exec,dl",
+        "/oracle/render.php", "--corpus",
+    ]
+
+
+def oracle_render(oracle, stage, root, file, tag, scratch):
+    sandbox, php = oracle
+    result = bounded([
+        *sandbox, "--ro-bind", stage, "/upstream", "--remount-ro", "/", "--", *php,
+        Path("/upstream") / root, Path("/upstream") / file, tag,
+    ], scratch, php=True)
+    if result.status == "ok" and result.out.startswith(ORACLE_MARKER):
+        return "ok", result.out[len(ORACLE_MARKER):], ""
+    if result.status == "timeout":
+        return "oracle_timeouts", b"", result.err
+    if result.status == "output_limit":
+        return "oracle_output_limits", b"", result.err
+    if "Allowed memory size of " in result.err:
+        return "oracle_memory_limits", b"", result.err
+    # Laravel render errors are exit 1. Treat sandbox/setup errors as infrastructure failures.
+    if result.code == 2 or result.err.startswith(("bwrap:", "prlimit:", "Warning: PHP Startup:")):
+        raise RuntimeError(f"oracle infrastructure failure: {result.err.strip()}")
+    return "oracle_skipped", b"", result.err
+
+
+def check_oracle_storage(oracle, originals, scratch):
+    """Check mount permissions and the scratch quota through the actual PHP oracle."""
+    probe = Path("storage.blade.php")
+    (originals / probe).write_text(
+        "@if(disk_total_space('/tmp') === 33554432.0 && is_writable('/tmp') "
+        "&& !is_writable('/') && !is_writable('/upstream') "
+        "&& !is_writable('/dev') && !is_writable('/dev/shm') "
+        "&& is_writable('/dev/null')) capped @else unexpected @endif"
+    )
+    result = oracle_render(oracle, originals, Path(), probe, "", scratch)
+    if result[:2] != ("ok", b"capped "):
+        raise RuntimeError(f"oracle storage smoke test failed: {result}")
+
+
+def view_context(file, originals):
+    """Select the local view root and, when this file resolves by tag, an anonymous tag."""
+    parts = file.parts
+    roots = [i for i, part in enumerate(parts[:-1]) if part.lower() == "views"]
+    stub = next((i for i, part in enumerate(parts[:-1]) if part.lower() == "stubs"), -1)
+    if roots:
+        root = Path(*parts[:roots[-1] + 1])
+    elif stub >= 0:
+        root = Path(*parts[:stub + 1])
+    else:
+        root = file.parent
+    rel = file.relative_to(root)
+    if rel.parts[0] != "components" or len(rel.parts) < 2:
+        return root, ""
+    leaf = rel.name.removesuffix(".blade.php")
+    tag_parts = (*rel.parts[1:-1], leaf)
+    if len(tag_parts) >= 2 and leaf in ("index", tag_parts[-2]):
+        tag_parts = tag_parts[:-1]
+    if not all(re.fullmatch(r"[a-zA-Z0-9_-]+", part) for part in tag_parts):
+        return root, ""
+    component = root / "components" / Path(*tag_parts)
+    for candidate in (
+        component.with_name(component.name + ".blade.php"),
+        component / "index.blade.php",
+        component / (component.name + ".blade.php"),
+    ):
+        if (originals / candidate).is_file():
+            return root, ".".join(tag_parts) if candidate == file else ""
+    return root, ""
+
+
+def migrate(cli, source, target, scratch):
+    # Stage only this view. The migration CLI cannot inspect upstream app PHP.
+    local = scratch / source.name
+    shutil.copyfile(source, local)
+    report = scratch / "report.json"
+    output = scratch / "generated"
+    result = bounded([cli, "migrate", local, "--out", output, "--report", report], scratch)
+    generated = output / target.name
+    if sum(f.stat().st_size for f in (report, generated) if f.is_file()) > OUTPUT_LIMIT:
+        result.status = "output_limit"
+    if result.status != "ok":
+        return result, None
+    try:
+        records = json.loads(report.read_bytes())["files"]
+        record, = records
+        pending, kinds = record["pending"], record["by_kind"]
+        if (type(pending) is not int or pending < 0 or not isinstance(kinds, dict)
+                or any(type(n) is not int or n < 0 for n in kinds.values())
+                or sum(kinds.values()) != pending
+                or not stat.S_ISREG(generated.lstat().st_mode)):
+            raise ValueError("invalid file record")
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise RuntimeError(f"migration CLI returned an invalid report or output: {source.name}: {error}") from error
+    target.parent.mkdir(parents=True, exist_ok=True)
+    generated.rename(target)
+    return result, record
+
+
+def smoke_test(cli, worker, oracle, runs):
+    with tempfile.TemporaryDirectory(dir=runs) as smoke:
+        path = Path(smoke)
+        originals, migrated, scratch = (path / name for name in ("originals", "migrated", "scratch"))
+        scratch.mkdir()
+        (originals / "components").mkdir(parents=True)
+        probe = Path("components/probe.blade.php")
+        (originals / probe).write_text("@props(['word' => 'ok']){{ $word }}", encoding="utf-8")
+        if oracle is not None:
+            isolation = Path("isolation.blade.php")
+            (originals / isolation).write_text(
+                "@if(is_file('/etc/passwd') || getenv('HOME') !== false) unexpected @else isolated @endif",
+                encoding="utf-8",
+            )
+            result = oracle_render(oracle, originals, Path(), isolation, "", scratch)
+            if result[:2] != ("ok", b"isolated "):
+                raise RuntimeError(f"oracle isolation smoke test failed: {result}")
+            check_oracle_storage(oracle, originals, scratch)
+            result = oracle_render(oracle, originals, Path(), probe, "probe", scratch)
+            if result[:2] != ("ok", b"ok"):
+                raise RuntimeError(f"oracle component smoke test failed: {result}")
+        target = (migrated / probe).with_suffix(".html")
+        result, record = migrate(cli, originals / probe, target, scratch)
+        if record is None or record["pending"]:
+            raise RuntimeError(f"migration smoke test failed: {result}")
+        result = bounded([worker, "compile", target], scratch, worker=True)
+        if result.status != "ok":
+            raise RuntimeError(f"compile smoke test failed: {result}")
+        result = bounded([worker, "render", target, migrated, "probe"], scratch, worker=True)
+        if result.status != "ok" or result.out != b"ok":
+            raise RuntimeError(f"Go component smoke test failed: {result}")
+
+
+def compare(project, cli, worker, oracle, runs):
+    name = project["name"]
+    checkout = CHECKOUTS / name
+    files = inventory(project, checkout)
+    counts, reasons = Counter(dict.fromkeys(COUNTS, 0)), Counter()
+    details, samples, migrated_files = [], [], {}
+
+    def add(file, stage, reason, **data):
+        details.append(dict(path=file.as_posix(), stage=stage, reason=reason, **data))
+
+    def error(file, stage, result, default, *, parity=False):
+        reason = PROCESS_FAILURES.get(result.status, default)
+        counts[default if parity else reason] += 1
+        add(file, stage, reason, diagnostic=result.err.strip(), exit_code=result.code)
+
+    with tempfile.TemporaryDirectory(prefix=f"{name}-", dir=runs) as tmp:
+        tmp = Path(tmp)
+        originals, migrated = tmp / "originals", tmp / "migrated"
+        originals.mkdir()
+        migrated.mkdir()
+        for file in files:
+            source = originals / file
+            source.parent.mkdir(parents=True, exist_ok=True)
+            os.link(checkout / file, source)
+            target = (migrated / file).with_suffix(".html")
+            sample = {"path": file.as_posix(), "original_source_bytes": source.stat().st_size}
+            samples.append(sample)
+            counts["files"] += 1
+            with tempfile.TemporaryDirectory(dir=tmp) as per_file:
+                scratch = Path(per_file)
+                result, record = migrate(cli, source, target, scratch)
+                if record is None:
+                    error(file, "migrate", result, "migration_errors")
+                    continue
+                sample["source_bytes"] = target.stat().st_size
+                pending = record["pending"]
+                if pending:
+                    counts["pending"] += 1
+                    counts["pending_markers"] += pending
+                    reasons.update(record["by_kind"])
+                result = bounded([worker, "compile", target], scratch, worker=True)
+                if result.status != "ok":
+                    error(file, "compile", result, "compile_failures")
+                elif not pending:
+                    counts["clean"] += 1
+                migrated_files[file] = pending, result.status
+
+        # All sibling views must exist before any renderer starts.
+        for file, sample in zip(files, samples, strict=True):
+            with tempfile.TemporaryDirectory(dir=tmp) as per_file:
+                scratch = Path(per_file)
+                root, tag = view_context(file, originals)
+                target = (migrated / file).with_suffix(".html")
+                args = [target, migrated / root, tag]
+                if file in migrated_files:
+                    _, compile_status = migrated_files[file]
+                    result = bounded([worker, "measure", *args], scratch, worker=True)
+                    if result.status == "ok":
+                        data = json.loads(result.out)
+                        reason = data["render_status"]
+                        if reason in PROCESS_FAILURES:
+                            counts[PROCESS_FAILURES[reason]] += 1
+                        if reason not in ("ok", "not_attempted"):
+                            add(file, "measure", reason, diagnostic=data.get("diagnostic", ""))
+                        sample.update({k: v for k, v in data.items() if k != "diagnostic"})
+                    else:
+                        sample["measure_status"] = result.status
+                        if result.status in PROCESS_FAILURES and result.status != compile_status:
+                            error(file, "measure", result, "compile_failures")
+                        else:
+                            add(file, "measure", result.status, diagnostic=result.err.strip())
+                if oracle is None:
+                    continue
+                status, php, diagnostic = oracle_render(oracle, originals, root, file, tag, scratch)
+                if status != "ok":
+                    counts["oracle_skipped"] += 1
+                    if status != "oracle_skipped":
+                        counts[status] += 1
+                    add(file, "oracle", status, diagnostic=diagnostic.strip())
+                    continue
+                if file not in migrated_files:
+                    continue
+                result = bounded([worker, "render", *args], scratch, worker=True)
+                if result.status != "ok":
+                    error(file, "render", result, "render_failures", parity=True)
+                    continue
+                counts["compared"] += 1
+                if php == result.out:
+                    counts["matched"] += 1
+                else:
+                    counts["mismatches"] += 1
+                    offset = next((i for i, (a, b) in enumerate(zip(php, result.out)) if a != b),
+                                  min(len(php), len(result.out)))
+                    lo, hi = max(0, offset - 30), offset + 70
+                    add(file, "compare", "byte_mismatch", offset=offset, pending=migrated_files[file][0],
+                        php=repr(php[lo:hi]), go=repr(result.out[lo:hi]))
+    with (runs / f"{name}.jsonl").open("w", encoding="utf-8") as stream:
+        for item in details:
+            stream.write(json.dumps(item) + "\n")
+    coverage = "" if oracle is None else f", {counts['matched']}/{counts['compared']} matched"
+    print(f"{name}: {counts['files']} views, {counts['clean']} clean, {counts['pending']} pending"
+          f"{coverage}", flush=True)
+    return {"commit": project["commit"], **counts, "pending_reasons": dict(reasons.most_common())}, samples
+
+
+def distribution(values):
+    values = sorted(values)
+    result = {"samples": len(values)}
+    for label, p in (("p50", 0.50), ("p95", 0.95), ("p99", 0.99), ("max", 1.0)):
+        result[label] = values[math.ceil(p * len(values)) - 1] if values else None
+    return result
+
+
+def calibration(samples):
+    flat = [row for rows in samples.values() for row in rows]
+    metrics = (
+        "original_source_bytes", "source_bytes", "compile_ns", "compile_work_units",
+        "render_ns", "render_work_units", "output_bytes",
+    )
+    return {
+        "schema": 1,
+        "views": len(flat),
+        "distributions": {key: distribution(row[key] for row in flat if key in row) for key in metrics},
+        "compile_status": dict(Counter(row.get("compile_status", "not_measured") for row in flat)),
+        "render_status": dict(Counter(row.get("render_status", "not_measured") for row in flat)),
+        "projects": samples,
+    }
+
+
+def regressions(previous, current, counts=COUNTS):
+    problems = []
+    for name in sorted(previous.keys() ^ current.keys()):
+        problems.append(f"{name}: project set changed")
+    for name in sorted(previous.keys() & current.keys()):
+        before, after = previous[name], current[name]
+        if before["commit"] != after["commit"]:
+            problems.append(f"{name}: source pin changed")
+        for key in counts:
+            old, new = before[key], after[key]
+            if ((key == "files" and old != new)
+                    or (key in HIGHER_IS_BETTER and new < old)
+                    or (key not in HIGHER_IS_BETTER and key != "files" and new > old)):
+                problems.append(f"{name}: {key} {old} -> {new}")
+    return problems
+
+
+def load_baseline(path):
+    if not path.is_file():
+        raise ValueError("corpus/baseline.json is missing; record and review a full test --update-baseline run")
+    baseline = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(baseline, dict) or type(baseline.get("schema")) is not int
+            or baseline["schema"] != 1 or baseline.get("mode", "full") != "full"
+            or not isinstance(baseline.get("projects"), dict) or not baseline["projects"]):
+        raise ValueError("expected a full corpus baseline with schema 1")
+    for name, row in baseline["projects"].items():
+        if (not isinstance(row, dict) or not isinstance(row.get("commit"), str)
+                or any(type(row.get(key)) is not int or row[key] < 0 for key in COUNTS)):
+            raise ValueError(f"{name}: invalid baseline record")
+    return baseline["projects"]
+
+
+def write_json(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    fetch_parser = sub.add_parser("fetch", help="fetch and verify the pinned Blade views")
+    test_parser = sub.add_parser("test", help="run the corpus and check the ratchet")
+    for command in (fetch_parser, test_parser):
+        command.add_argument("--jobs", type=int, default=4, choices=range(1, 9), metavar="N")
+    test_parser.add_argument("--update-baseline", action="store_true", help="record full-mode counts for review")
+    test_parser.add_argument("--go-only", action="store_true", help="skip the PHP oracle and check only Go counts")
+    test_parser.add_argument("--oracle-dir", type=Path, help="Oxblade conformance directory containing php/")
+    args = parser.parse_args()
+    entries = projects()
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        if args.action == "fetch":
+            CHECKOUTS.mkdir(parents=True, exist_ok=True)
+            list(pool.map(fetch, entries))
+            return 0
+        if args.go_only and args.update_baseline:
+            parser.error("--update-baseline requires a full PHP run")
+        cli, worker = BUILD / "goblade", BUILD / "corpusworker"
+        if not os.access(cli, os.X_OK) or not os.access(worker, os.X_OK):
+            parser.error("build build/goblade and build/corpusworker first (see corpus/README.md)")
+        before = None if args.update_baseline else load_baseline(BASELINE)
+        runs = BUILD / "corpus-results"
+        runs.mkdir(parents=True, exist_ok=True)
+        oracle = None
+        if not args.go_only:
+            conformance = args.oracle_dir or Path(os.environ.get(
+                "GOBLADE_CONFORMANCE_DIR", ROOT.parent / "oxblade/conformance",
+            ))
+            oracle = oracle_command(conformance.resolve())
+        smoke_test(cli, worker, oracle, runs)
+        # Start large projects first so they do not leave the pool idle at the end.
+        order = sorted(entries, key=lambda entry: -entry["view_count"])
+        finished = dict(zip(
+            (entry["name"] for entry in order),
+            pool.map(lambda entry: compare(entry, cli, worker, oracle, runs), order),
+            strict=True,
+        ))
+    keys = GO_COUNTS if args.go_only else COUNTS
+    measurements, samples = {}, {}
+    for entry in entries:
+        name = entry["name"]
+        row, samples[name] = finished[name]
+        measurements[name] = {key: value for key, value in row.items() if key not in COUNTS or key in keys}
+    totals = {key: sum(record[key] for record in measurements.values()) for key in keys}
+    observed = {"schema": 1, "mode": "go-only" if args.go_only else "full",
+                "totals": totals, "projects": measurements}
+    write_json(runs / "observed.json", observed)
+    write_json(runs / "work-calibration.json", calibration(samples))
+    print(json.dumps(totals, indent=2))
+    if args.update_baseline:
+        write_json(BASELINE, observed)
+        print("Recorded the full baseline. Review the pin and count changes before committing.")
+    else:
+        problems = regressions(before, measurements, keys)
+        if problems:
+            print("Corpus regressions:\n" + "\n".join(f"  {problem}" for problem in problems), file=sys.stderr)
+            return 1
+        print("Corpus ratchet passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except subprocess.CalledProcessError as error:
+        stderr = (error.stderr or b"").decode(errors="replace").strip()
+        print(f"corpus: {error}: {stderr}", file=sys.stderr)
+        sys.exit(2)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"corpus: {error}", file=sys.stderr)
+        sys.exit(2)

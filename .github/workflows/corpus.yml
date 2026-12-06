@@ -1,0 +1,89 @@
+name: Blade corpus
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/corpus.yml'
+      - '.github/workflows/conformance.yml'
+      - 'corpus/**'
+      - 'scripts/corpus'
+      - 'tools/corpusworker/**'
+      - 'cmd/goblade/**'
+      - 'conformance/pin.toml'
+      - 'internal/**'
+      - 'translate/**'
+      - '*.go'
+      - 'go.mod'
+      - 'go.sum'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corpus-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus:
+    name: Pinned Blade migration, work accounting and byte parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: goblade
+    steps:
+      - name: Check out Goblade
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: goblade
+          persist-credentials: false
+      - name: Check out the pinned Laravel oracle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bowerbird-si/oxblade
+          ref: 9a1c18519b398754409f199de63856d7021b5cef # v0.3.3, see conformance/pin.toml
+          sparse-checkout: conformance/
+          path: oxblade
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: goblade/go.sum
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: intl, mbstring
+          tools: composer:v2
+          coverage: none
+      - name: Install the Laravel oracle and sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          composer install --working-dir=../oxblade/conformance/php --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+      - uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: goblade/build/corpus
+          key: goblade-blade-corpus-v1-${{ hashFiles('goblade/corpus/projects.toml') }}
+      - run: scripts/corpus fetch
+      - name: Build the CLI and worker
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          mkdir -p build
+          go build -o build/goblade ./cmd/goblade
+          go build -o build/corpusworker ./tools/corpusworker
+      - run: python3 -B -m unittest discover -s corpus
+      - run: scripts/corpus test
+      - name: Keep the observed counts and work calibration
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: corpus-observed
+          path: |
+            goblade/build/corpus-results/observed.json
+            goblade/build/corpus-results/work-calibration.json
+          if-no-files-found: ignore
+          retention-days: 14
