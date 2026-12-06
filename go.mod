@@ -5,6 +5,7 @@ go 1.27
 toolchain go1.27.4
 
 require (
+	github.com/BurntSushi/toml v1.5.0
 	github.com/bowerbird-si/laravel-go-format v0.1.0
 	github.com/yuin/goldmark v1.7.17
 	go.laravel.com v0.2.0

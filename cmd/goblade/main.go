@@ -1,4 +1,4 @@
-// Command goblade provides static analysis for Goblade templates.
+// Command goblade analyzes and migrates Blade templates.
 package main
 
 import (
@@ -14,7 +14,7 @@ import (
 
 type command func(context.Context, []string, io.Writer, io.Writer) int
 
-var commands = map[string]command{"check": runCheck}
+var commands = map[string]command{"check": runCheck, "migrate": runMigrate, "lang": runLang, "report": runReport}
 
 func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -22,14 +22,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
 		case "help", "-h", "--help":
-			fmt.Fprintln(stdout, "Usage: goblade check [options]")
+			fmt.Fprintln(stdout, "Usage: goblade <check|migrate|lang|report> [options]")
 			return 0
 		}
 		if sub := commands[args[0]]; sub != nil {
 			return sub(ctx, args[1:], stdout, stderr)
 		}
 	}
-	fmt.Fprintln(stderr, "Usage: goblade check [options]")
+	fmt.Fprintln(stderr, "Usage: goblade <check|migrate|lang|report> [options]")
 	return 2
 }
 

@@ -26,6 +26,7 @@ func optional[T any](args []T, i int, fallback T) T {
 func phpHelpers(now carbon.DateTime) Namespace {
 	r := formatRegistry{}
 	phpCollections(r)
+	phpMigrationHelpers(r)
 	add := r.add
 	add("number_format", phpNumberFormat, 1, 4, checked)
 	add("sprintf", func(c *formatCall, pattern string, args ...any) (string, error) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -226,4 +227,116 @@ func missing(env *blade.Engine) { env.Render("missing", nil) }
 			t.Fatalf("code %d stderr %q", code, err)
 		}
 	})
+}
+
+func TestMigrationCommands(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "php"), filepath.Join(root, "go")
+	if err := os.Mkdir(src, 0755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(value), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(name string) string {
+		t.Helper()
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	write(filepath.Join(src, "a.blade.php"), `<p>{{ $user->name }}</p>{{ ((new User())->private()) }}`)
+	write(filepath.Join(src, "b.blade.php"), `@livewire('notice', ['open' => true])<livewire:notice wire:key="x" :$user />`)
+	write(filepath.Join(src, "goblade-migrate.toml"), "[types]\n\"user.name\" = \"string\"\n")
+	report := filepath.Join(root, "migration.json")
+	var stdout, stderr bytes.Buffer
+	invoke := func(want int, args ...string) {
+		t.Helper()
+		stdout.Reset()
+		stderr.Reset()
+		if got := run(context.Background(), args, &stdout, &stderr); got != want {
+			t.Fatalf("%v returned %d, want %d: %s", args, got, want, stderr.String())
+		}
+	}
+	invoke(0, "migrate", src, "--out", dst, "--report", report, "--preset", "livewire")
+	if got := read(filepath.Join(dst, "a.blade.html")); !strings.Contains(got, "<p>{{ user.name }}</p>{{-- todo(") || strings.Contains(got, "private()") {
+		t.Fatal(got)
+	}
+	if got := read(filepath.Join(dst, "a_blade_model.go")); !strings.Contains(got, "type ABladeModel struct") || !strings.Contains(got, "Name string") {
+		t.Fatal(got)
+	}
+	if got := read(filepath.Join(dst, "b.blade.html")); !strings.Contains(got, `@gowire("notice", {open: true})<gowire:notice wire:key="x" :user="user" />`) {
+		t.Fatal(got)
+	}
+	invoke(0, "report", report)
+	if !strings.Contains(stdout.String(), "1 pending marker") || !strings.Contains(stdout.String(), "a.blade.php:1:") {
+		t.Fatal(stdout.String())
+	}
+	invoke(2, "migrate", src)
+	invoke(2, "migrate", src, "--out", dst, "--preset", "missing")
+	invoke(2, "report", dst)
+	invoke(0, "migrate", "--help")
+}
+
+func TestLangCommand(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "lang"), filepath.Join(root, "catalogue")
+	for _, path := range []string{"en", "vendor/checkout/en"} {
+		if err := os.MkdirAll(filepath.Join(src, path), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(src, name), []byte(value), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("en.json", "{\"One\":\"Two\"}\n")
+	write("en/messages.php", `<?php
+declare(strict_types=1);
+return array(
+  'hello' => "Hello " . 'world',
+  'list' => [-3, +.5, true, null],
+  'nowdoc' => <<<'TEXT'
+    A $name
+    TEXT,
+  'heredoc' => <<<TEXT
+    A\nline
+    TEXT,
+);
+`)
+	write("vendor/checkout/en/cart.php", `<?php return ['total' => 'Total'];`)
+	var stdout, stderr bytes.Buffer
+	if got := run(context.Background(), []string{"lang", src, "--out", dst}, &stdout, &stderr); got != 0 {
+		t.Fatal(stderr.String())
+	}
+	b, err := os.ReadFile(filepath.Join(dst, "en/messages.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]any
+	if e := json.Unmarshal(b, &data); e != nil {
+		t.Fatal(e)
+	}
+	if data["hello"] != "Hello world" || data["nowdoc"] != "A $name" || data["heredoc"] != "A\nline" {
+		t.Fatal(data)
+	}
+	for _, file := range []string{"en.json", "vendor/checkout/en/cart.json"} {
+		if _, e := os.Stat(filepath.Join(dst, file)); e != nil {
+			t.Fatal(e)
+		}
+	}
+	write("en/unsafe.php", "<?php\nreturn ['name' => getenv('SECRET')];\n")
+	stderr.Reset()
+	if got := run(context.Background(), []string{"lang", src, "--out", dst}, &stdout, &stderr); got != 2 || !strings.Contains(stderr.String(), "en/unsafe.php:2: dynamic") {
+		t.Fatal(stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(dst, "en/unsafe.json")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected unsafe output: %v", err)
+	}
 }

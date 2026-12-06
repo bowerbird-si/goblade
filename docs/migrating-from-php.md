@@ -1,6 +1,6 @@
 # Migrating from PHP
 
-Port Blade markup and directive structure first, then replace PHP expressions with Go-first equivalents.
+Port Blade markup and directive structure first, then replace PHP expressions with Go-first equivalents. For a first pass over a view tree, use [the migration CLI](migration.md).
 
 | PHP Blade | Goblade |
 | --- | --- |

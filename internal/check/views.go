@@ -492,6 +492,9 @@ func (w *walker) viewDirective(s *scope, n *ast.Node) {
 	data := child(nil)
 	parent := s
 	if n.Name == "each" {
+		if n.Args[1].Kind == ast.List && len(n.Args[1].Args) == 0 {
+			target = ""
+		}
 		key, item, _ := w.iterable(n.Args[1].Span, w.expr(s, n.Args[1]), false)
 		name := w.expr(s, n.Args[2])
 		if w.requireString(n.Args[2].Span, name) {
@@ -635,12 +638,16 @@ func (w *walker) runComponent(s *scope, n *ast.Node, key string, data *scope) {
 	data.set("slot", term{tag: "slot"}, false)
 	data.set("attributes", term{tag: "attributes"}, false)
 	for _, node := range n.Body {
-		if node.Kind != ast.Slot {
+		if node.Kind != ast.Slot && node.Name != "slot" {
 			continue
 		}
 		name := node.Name
 		if len(node.Args) > 0 {
-			name, _ = eval.LiteralString(node.Args[0])
+			operand := node.Args[0]
+			for operand.Kind == ast.Group {
+				operand = operand.X
+			}
+			name, _ = eval.LiteralString(operand)
 		}
 		for _, att := range node.Attributes {
 			if att.Name == "name" && att.Raw != nil && !att.Bound && !hasEcho(att.Parts) {

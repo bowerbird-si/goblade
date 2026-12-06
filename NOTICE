@@ -65,6 +65,8 @@ Go standard library | BSD-3-Clause | LICENSE, PATENTS (Go distribution)
 
 Tooling/checker-only modules (cmd/goblade and internal/check)
 -----------------------------------------------------------
+The TOML decoder is used only by the migration CLI (internal/migrate).
+github.com/BurntSushi/toml v1.5.0 | MIT | COPYING
 golang.org/x/mod v0.43.0 | BSD-3-Clause | LICENSE, PATENTS
 golang.org/x/sync v0.25.0 | BSD-3-Clause | LICENSE, PATENTS
 golang.org/x/tools v0.53.0 | BSD-3-Clause | LICENSE, PATENTS
