@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 
 - `goblade check` CLI (`cmd/goblade`) and static type checker (`internal/check`)
@@ -17,6 +19,10 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
   `tools/diffrelease`) comparing release tags against `HEAD` on raw output bytes
   and error classes.
 - Static checking guide (`docs/checker.md`).
+
+### Changed
+
+- Avoid per-byte slice prefix and empty map lookups in `EchoReader`.
 
 ## [0.1.0] - 2026-12-06
 

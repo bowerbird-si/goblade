@@ -6,12 +6,12 @@
 
 Blade templates for Laravel for Go: Blade's markup and directives, Laravel's helpers, Go-first expressions. Community package, not affiliated with Laravel.
 
-**Status:** alpha (`v0.1.0`).
+**Status:** alpha (`v0.2.0`).
 
 ## Quick start
 
 ```sh
-go get github.com/bowerbird-si/goblade@v0.1.0
+go get github.com/bowerbird-si/goblade@v0.2.0
 ```
 
 ```go
