@@ -1,0 +1,385 @@
+package goblade
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"io"
+	"maps"
+	"strings"
+	"sync"
+
+	"github.com/bowerbird-si/goblade/internal/budget"
+	"github.com/bowerbird-si/goblade/internal/encode"
+	"github.com/bowerbird-si/goblade/internal/eval"
+	"github.com/bowerbird-si/goblade/internal/ir"
+	"github.com/bowerbird-si/goblade/internal/lexer"
+	"github.com/bowerbird-si/goblade/internal/parser"
+	"github.com/bowerbird-si/goblade/internal/render"
+	"github.com/bowerbird-si/goblade/internal/span"
+)
+
+// Engine compiles and renders views. Construct one with New(WithLoader(views))
+// and reuse it across requests. Registered callbacks must be concurrency-safe.
+type Engine struct {
+	cfg   config
+	table lexer.Table
+	cache programCache
+}
+
+// Environment is another name for Engine, for adapters storing an environment.
+type Environment = Engine
+
+// New constructs an engine, for example New(WithLoader(MemoryLoader(views))).
+// Invalid registrations are reported by render calls before executing a template.
+func New(opts ...Option) *Engine {
+	e := &Engine{cfg: config{limits: defaultLimits(), cacheEntries: 32}}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&e.cfg)
+		}
+	}
+	e.configure()
+	return e
+}
+
+// NewEnvironment constructs an Engine with the same options as New.
+func NewEnvironment(opts ...Option) *Environment { return New(opts...) }
+
+// Render renders a loader view, for example Render("account", data).
+func (e *Engine) Render(view string, data map[string]any, opts ...RenderOption) (string, error) {
+	out, err := e.execute(renderInput{view: view}, data, opts, nil)
+	return out.text, err
+}
+
+// RenderTo renders a view and writes the result, for example RenderTo(w, "home", nil).
+// No bytes are written if template execution fails.
+func (e *Engine) RenderTo(w io.Writer, view string, data map[string]any, opts ...RenderOption) error {
+	_, err := e.execute(renderInput{view: view, writer: true}, data, opts, w)
+	return err
+}
+
+// RenderString renders trusted inline source, for example RenderString("Hello {{ name }}", data).
+func (e *Engine) RenderString(source string, data map[string]any, opts ...RenderOption) (string, error) {
+	out, err := e.execute(renderInput{inline: &source}, data, opts, nil)
+	return out.text, err
+}
+
+// RenderSections executes a view and returns its named sections, for example RenderSections("page", data).
+func (e *Engine) RenderSections(view string, data map[string]any, opts ...RenderOption) (map[string]string, error) {
+	out, err := e.execute(renderInput{view: view, sections: true}, data, opts, nil)
+	return out.sections, err
+}
+
+// RenderFragment selects a fragment after executing the entire view, for example
+// RenderFragment("page", "results", data). If the name is absent, it returns the full view.
+func (e *Engine) RenderFragment(view, fragment string, data map[string]any, opts ...RenderOption) (string, error) {
+	out, err := e.execute(renderInput{view: view, fragment: &fragment}, data, opts, nil)
+	return out.text, err
+}
+
+// Section is a named section in capture order, for example Section{Name: "main", Text: "body"}.
+type Section struct {
+	Name, Text string
+}
+
+// RenderSectionList is the ordered form of RenderSections, for example
+// RenderSectionList("page", data) for a structured response.
+func (e *Engine) RenderSectionList(view string, data map[string]any, opts ...RenderOption) ([]Section, error) {
+	out, err := e.execute(renderInput{view: view, sections: true}, data, opts, nil)
+	return out.sectionList, err
+}
+
+// RenderFragments returns the requested fragments in order, for example
+// RenderFragments("page", []string{"summary", "results"}, data). Nil selects
+// every capture in first-capture order. A missing name contributes the full view.
+func (e *Engine) RenderFragments(view string, names []string, data map[string]any, opts ...RenderOption) (string, error) {
+	out, err := e.execute(renderInput{view: view, fragments: &names}, data, opts, nil)
+	return out.text, err
+}
+
+type renderInput struct {
+	writer           bool
+	view             string
+	inline, fragment *string
+	fragments        *[]string
+	sections         bool
+	region           *RegionSelection
+}
+
+type renderResult struct {
+	text        string
+	sections    map[string]string
+	sectionList []Section
+}
+
+// execute is the shared preparation, execution and recover boundary. Keep
+// writer calls inside it so panicking writers cannot escape either.
+func (e *Engine) execute(in renderInput, data map[string]any, opts []RenderOption, w io.Writer) (out renderResult, err error) {
+	rc := renderConfig{}
+	defer func() {
+		if p := recover(); p != nil {
+			if rc.repanic {
+				panic(p)
+			}
+			out, err = renderResult{}, &Error{Kind: ErrRender, Message: "render panicked"}
+		}
+	}()
+	if e == nil {
+		return out, &Error{Kind: ErrRender, Message: "nil engine"}
+	}
+	rc.strictMissingKeys = e.cfg.strictMissingKeys
+	for _, option := range opts {
+		if option != nil {
+			option(&rc)
+		}
+	}
+	if in.fragment != nil {
+		rc.fragment, rc.selectFragment = *in.fragment, true
+	}
+	if rc.ctx == nil {
+		rc.ctx = context.Background()
+	}
+	p, err := prepareRender(rc.ctx, e.cfg, rc, data)
+	if err != nil {
+		return out, failure(in.view, nil, span.Span{}, err)
+	}
+	if e.cfg.err != nil {
+		return out, e.cfg.err
+	}
+	s := newSession(e, rc.ctx, p, rc.repanic)
+	var text render.Capture
+	switch {
+	case in.region != nil:
+		text, err = s.selectedRegion(*in.region)
+	case in.inline != nil:
+		text, err = s.inline(*in.inline, p.scope, nil)
+	default:
+		text, err = s.view(in.view, p.scope, nil, nil)
+	}
+	if err != nil {
+		return renderResult{}, failure(in.view, nil, span.Span{}, err)
+	}
+	if in.sections {
+		out.sections = make(map[string]string, len(s.sections))
+		out.sectionList = make([]Section, 0, len(s.sectionOrder))
+		for _, k := range s.sectionOrder {
+			body := s.sections[k].Text
+			out.sections[k] = body
+			out.sectionList = append(out.sectionList, Section{Name: k, Text: body})
+		}
+	}
+	if in.fragments != nil {
+		names := *in.fragments
+		if names == nil {
+			names = s.fragmentOrder
+		}
+		group := render.NewOutput(s.b)
+		defer group.Close()
+		for _, name := range names {
+			if err = s.b.ChargeExpansion(1); err != nil {
+				return renderResult{}, failure(in.view, nil, span.Span{}, err)
+			}
+			if err = s.b.ChargeWork(len(name)); err != nil {
+				return renderResult{}, failure(in.view, nil, span.Span{}, err)
+			}
+			part, ok := s.fragments[name]
+			if !ok {
+				part = text
+			}
+			if err = group.Append(part, false); err != nil {
+				return renderResult{}, failure(in.view, nil, span.Span{}, err)
+			}
+		}
+		text, err = group.Capture()
+		if err != nil {
+			return renderResult{}, failure(in.view, nil, span.Span{}, err)
+		}
+	} else if rc.selectFragment {
+		if fragment, ok := s.fragments[rc.fragment]; ok {
+			text = fragment
+		}
+	}
+	if err := s.b.CheckCancellation(); err != nil {
+		return renderResult{}, failure(in.view, nil, span.Span{}, err)
+	}
+	out.text = text.Text
+	if in.writer {
+		if w == nil {
+			return renderResult{}, &Error{Kind: ErrRender, Message: "nil output writer"}
+		}
+		n, err := io.WriteString(w, out.text)
+		if err != nil {
+			return renderResult{}, failure(in.view, nil, span.Span{}, err)
+		}
+		if n != len(out.text) {
+			return renderResult{}, failure(in.view, nil, span.Span{}, io.ErrShortWrite)
+		}
+	}
+	return out, nil
+}
+
+type compileKey struct {
+	view, file, revision string
+	hash                 [32]byte
+}
+
+type compiledView struct {
+	sourceBytes int
+	key         compileKey
+	source      span.SourceMap
+	program     *ir.Program
+}
+
+type programCache struct {
+	sourceBytes int
+	mu          sync.RWMutex
+	items       map[string]*compiledView
+	order       []string
+}
+
+func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledView, error) {
+	l := e.cfg.limits
+	if err := b.CheckCancellation(); err != nil {
+		return nil, err
+	}
+	if len(src.Text) > l.maxSourceBytes && l.maxSourceBytes > 0 {
+		return nil, sourceLimit(view)
+	}
+	if err := b.ChargeWork(len(src.Text)); err != nil {
+		return nil, err
+	}
+	if src.Name == "" {
+		src.Name = view
+	}
+	key := compileKey{view, src.Name, src.Revision, sha256.Sum256([]byte(src.Text))}
+	c := &e.cache
+	e.cache.mu.RLock()
+	found := c.items[view]
+	e.cache.mu.RUnlock()
+	if found != nil && found.key == key {
+		return found, nil
+	}
+
+	if rewrite := e.cfg.precompiler; rewrite != nil {
+		text, err := rewrite(src)
+		if canceled := b.CheckCancellation(); canceled != nil {
+			return nil, canceled
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(text) > l.maxSourceBytes && l.maxSourceBytes > 0 {
+			return nil, sourceLimit(view)
+		}
+		if err := b.ChargeWork(len(text)); err != nil {
+			return nil, err
+		}
+		src.Text = text
+	}
+	entry := &compiledView{key: key, sourceBytes: len(src.Text)}
+	file := entry.source.Add(src.Name, src.Text)
+	tree, ds := parser.Parse(file, src.Text, &e.table, l.maxSourceBytes, l.maxParseDepth)
+	if len(ds) == 0 {
+		entry.program, ds = ir.Compile(tree, ir.Settings{Source: src.Text, Custom: e.classifyDirective, Condition: e.hasCondition})
+	}
+	if len(ds) != 0 {
+		d := ds[0]
+		kind := ErrSyntax
+		if d.Limit {
+			kind = ErrLimit
+		}
+		at := entry.source.Resolve(d.Span)
+		return nil, &Error{Kind: kind, View: view, File: at.File, Line: at.Line, Col: at.Col, Snippet: at.Snippet, Message: d.Message, Help: d.Help}
+	}
+	// Bound both entries and per-entry retained source. Oversized views still
+	// execute but do not displace the ordinary templates in the cache.
+	if e.cfg.cacheEntries > 0 && len(src.Text) <= 256<<10 {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.items == nil {
+			c.items = make(map[string]*compiledView)
+		}
+		if previous := c.items[view]; previous != nil {
+			if previous.key == key {
+				return previous, nil
+			}
+			c.sourceBytes -= previous.sourceBytes
+			delete(c.items, view)
+			for i, k := range c.order {
+				if k == view {
+					c.order = append(c.order[:i], c.order[i+1:]...)
+					break
+				}
+			}
+		}
+		const maxCachedSourceBytes = 512 << 10
+		for len(c.order) >= e.cfg.cacheEntries || c.sourceBytes+entry.sourceBytes > maxCachedSourceBytes {
+			evict := c.order[0]
+			c.sourceBytes -= c.items[evict].sourceBytes
+			delete(c.items, evict)
+			copy(c.order, c.order[1:])
+			c.order = c.order[:len(c.order)-1]
+		}
+		c.order = append(c.order, view)
+		c.items[view] = entry
+		c.sourceBytes += entry.sourceBytes
+	}
+	return entry, nil
+}
+
+func failure(key string, p *compiledView, at span.Span, err error) error {
+	var existing *Error
+	if errors.As(err, &existing) && (existing.File != "" || p == nil) {
+		return err
+	}
+	var tested *eval.Error
+	if errors.As(err, &tested) && tested.Span.File != 0 {
+		at = tested.Span
+	}
+	kind := ErrRender
+	var lim *budget.Error
+	for _, k := range []error{ErrSyntax, ErrType, ErrLimit, ErrMissingView, ErrMissingKey, ErrDebugAbort} {
+		if errors.Is(err, k) {
+			kind = k
+			break
+		}
+	}
+	if errors.As(err, &lim) && lim.Kind == budget.KindLimit {
+		kind = ErrLimit
+	}
+	msg := err.Error()
+	if tested != nil && tested.Cause != nil {
+		msg = tested.Cause.Error()
+	}
+	msg = strings.TrimPrefix(msg, kind.Error()+": ")
+	x := &Error{Kind: kind, View: key, Message: msg, cause: err}
+	if errors.Is(err, encode.ErrDepth) || errors.Is(err, encode.ErrInvalidUTF8) ||
+		errors.Is(err, encode.ErrNonFiniteFloat) || errors.Is(err, encode.ErrRecursion) {
+		x.cause = errors.Join(err, ErrJSONEncoding)
+	}
+	if existing != nil {
+		x.Stack = existing.Stack
+		if existing.Message != "" {
+			x.Message = existing.Message
+		}
+	}
+	if p != nil {
+		loc := p.source.Resolve(at)
+		x.File, x.Line, x.Col, x.Snippet = loc.File, loc.Line, loc.Col, loc.Snippet
+	}
+	return x
+}
+
+func snapshotData(b *budget.Budget, data map[string]any) (map[string]any, error) {
+	if err := budget.CheckSlots(len(data), 64); err != nil {
+		return nil, err
+	}
+	if err := b.ChargeWork(len(data)); err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return make(map[string]any), nil
+	}
+	return maps.Clone(data), nil
+}

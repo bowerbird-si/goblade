@@ -21,7 +21,12 @@ import (
 // DefaultNamespaces returns the package-owned registrations for one render.
 // Relative date operations share the same clock reading throughout the render.
 func DefaultNamespaces() map[string]Namespace {
-	now := carbon.FromTime(time.Now().UTC())
+	return NamespacesAt(time.Now())
+}
+
+// NamespacesAt initializes the built-in helpers with one clock reading.
+func NamespacesAt(instant time.Time) map[string]Namespace {
+	now := carbon.FromTime(instant.UTC())
 	return map[string]Namespace{
 		"php": phpHelpers(now), "str": strHelpers(), "number": numberHelpers(),
 		"carbon": carbonHelpers(now), "js": jsHelpers(),
@@ -317,7 +322,14 @@ func (c *formatCall) result(x any) (value.Value, error) {
 		}
 		x = string(v)
 	case php.PhpValue:
-		return c.result(v.Interface())
+		out, err := c.result(v.Interface())
+		if err == nil && v.Kind() == php.KindObject {
+			obj, ok := out.Unwrap().(*collections.Collection)
+			if ok {
+				out = value.Wrap(phpDecodedObject{obj})
+			}
+		}
+		return out, err
 	case format.PhpNumber:
 		if v.IsInt() {
 			x = v.Int64()
@@ -344,6 +356,9 @@ func (c *formatCall) result(x any) (value.Value, error) {
 			entries = append(entries, collections.Entry{Key: k, Value: item.Unwrap()})
 		}
 		out, err := collections.New(entries, c.b)
+		if err == nil && php.Value(v).Kind() == php.KindObject {
+			return value.Wrap(phpDecodedObject{out}), nil
+		}
 		return value.Wrap(out), err
 	case []string:
 		n := 0

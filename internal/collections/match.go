@@ -280,6 +280,10 @@ func predicate(op string, a []any, e record, b *budget.Budget) (bool, error) {
 	if len(a) == 0 {
 		return truth(e.v), nil
 	}
+	if op == "search" {
+		strict, _ := arg(a, 1).(bool)
+		return equal(e.v, a[0], strict, b, 0)
+	}
 	if strings.HasPrefix(op, "where") || len(a) > 1 {
 		x, err := selector(e.v, a[0], e.k.raw(), b)
 		if err != nil {

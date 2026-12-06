@@ -101,7 +101,8 @@ func (p *parser) slotSpace(at span.Span) {
 func (p *parser) markers(t lexer.Token) (i int, branch bool) {
 	for i = len(p.stack) - 1; i > 0; i-- {
 		f := p.stack[i]
-		if t.Kind == lexer.Tag && t.Closing && f.tagKey == t.TagKey {
+		if t.Kind == lexer.Tag && t.Closing && (f.tagKey == t.TagKey ||
+			t.TagKey == "x:slot" && strings.HasPrefix(f.tagKey, "x:slot:")) {
 			return i, false
 		}
 		if t.Kind != lexer.Directive {
@@ -166,7 +167,7 @@ func (p *parser) token(t lexer.Token) {
 		}
 		return
 	}
-	n := &ast.Node{Span: t.Span, Name: t.Name, Raw: t.Body, SelfClosing: t.SelfClosing}
+	n := &ast.Node{Span: t.Span, Open: t.Span, TagKey: t.TagKey, Name: t.Name, Raw: t.Body, SelfClosing: t.SelfClosing}
 	switch t.Kind {
 	case lexer.Text:
 		if t.Span.Start >= t.Span.End {
@@ -299,14 +300,19 @@ func (p *parser) directive(n *ast.Node) {
 				p.ds = append(p.ds, ds...)
 			}
 		case "let", "code":
-			if n.Name == "code" {
-				n.Kind = ast.Code
-			}
+			n.Kind = ast.Code
 			n.Steps = p.statements(*n.Raw)
 		case "parent", "csrf", "vitereactrefresh":
 			// W10 accepts and removes an unused parenthesized expression.
 		default:
-			n.Args = p.operands(n.Raw, p.budget())
+			spec, _ := p.table.Lookup(n.Name)
+			if (spec.Labeled || n.Name == "region") && p.allowOperand(*n.Raw, p.budget()) {
+				var ds []ast.Diagnostic
+				n.Args, n.Labels, n.ArgSpans, ds = expr.ParseLabeledList(p.source, *n.Raw, p.budget())
+				p.ds = append(p.ds, ds...)
+			} else if !spec.Labeled && n.Name != "region" {
+				n.Args = p.operands(n.Raw, p.budget())
+			}
 		}
 	}
 	if n.Name == "for" || n.Name == "foreach" || n.Name == "forelse" || n.Name == "let" || n.Name == "code" {
@@ -392,7 +398,7 @@ func (p *parser) branch(t lexer.Token) {
 	f.switchPrefix = false
 	b := ast.Branch{Span: t.Span, Name: t.Name, Raw: t.Body}
 	switch t.Name {
-	case "else", "empty", "default", "elsepush": // W10 removes unused arguments.
+	case "else", "empty", "default": // W10 removes unused arguments.
 	default:
 		b.Args = p.operands(t.Body, p.budget()+1)
 	}

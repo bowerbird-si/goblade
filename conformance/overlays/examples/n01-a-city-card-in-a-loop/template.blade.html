@@ -1,0 +1,28 @@
+<section class="cards">
+@forelse (city in cities)
+    @code
+        score := php.round(float(city.score) / 10.0, 1);
+        tone := score >= 8.0 ? 'ok' : (score >= 6.0 ? 'warn' : 'bad');
+        monthly := city.costs['rent'] + city.costs['food'] + city.costs['coworking'];
+    @endcode
+    <article @class({[0]: 'card', [1]: 'card-' + tone, 'is-first': loop.First}) data-slug="{{ city.slug }}">
+        <header>
+            <h3>{{ loop.Iteration }}. {{ city.name }}, {{ city.country }}</h3>
+            @if (!empty(city.badge))<span class="badge">{{ str.upper(city.badge) }}</span>@endif
+        </header>
+        <p class="score">{{ php.number_format(score, 1) }} / 10 · {{ str.plural('review', city.reviews) }}: {{ php.number_format(city.reviews) }}</p>
+        <ul class="costs">
+            @foreach (item, price in city.costs)
+                <li>{{ str.headline(item) }} <b>€{{ php.number_format(price) }}</b></li>
+            @endforeach
+        </ul>
+        <p class="total">About €{{ php.number_format(monthly) }} a month ({{ php.round(float(monthly) / float(budget) * 100.0) }}% of your budget)</p>
+        @if (!empty(city.tags))
+            <p class="tags">{{ collect(city.tags).map(func(t) => str.ucfirst(t)).join(' · ') }}</p>
+        @endif
+        <footer>Updated {{ carbon.diffForHumans(carbon.parse(city.updated_at)) }}</footer>
+    </article>
+@empty
+    <p>No cities match your filters.</p>
+@endforelse
+</section>

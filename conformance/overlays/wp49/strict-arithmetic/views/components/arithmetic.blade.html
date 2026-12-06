@@ -1,0 +1,4 @@
+@props({columns: 3})
+@for(index := 0; index < 3; index += 1)
+    {{ index }}@if((func(__blade_other, __blade_lhs, __blade_rhs) => (collect([__blade_lhs]).contains_strict(int(php.intval(__blade_lhs))) ? collect([__blade_other]).contains_strict(int(php.intval(__blade_lhs) - php.intval(__blade_rhs))) : collect([__blade_other]).contains_strict(php.floatval(__blade_lhs) - php.floatval(__blade_rhs))))(index, columns, 1)) last @endif
+@endfor

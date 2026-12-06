@@ -88,9 +88,13 @@ func tokenize(source string, region span.Span) ([]lexeme, []ast.Diagnostic) {
 					diag(start, i, "unclosed string literal")
 				} else {
 					i = end + 1
-					if !validString(string(s[start:i])) {
+					text := stripBladeComments(s[start:i])
+					if !validString(text) {
 						diag(start, i, "invalid string escape")
 					}
+					add("literal", start, i)
+					ts[len(ts)-1].text = text
+					continue
 				}
 				add("literal", start, i)
 				continue
@@ -189,4 +193,26 @@ func validString(s string) bool {
 		body = tail
 	}
 	return true
+}
+
+// Blade strips comments before interpreting echo expressions, even when the
+// comment is in a literal. Do not lose the original source span of the token.
+func stripBladeComments(s []byte) string {
+	var out strings.Builder
+	for i := 0; i < len(s); {
+		n := bytes.Index(s[i:], []byte("{{--"))
+		if n < 0 {
+			out.Write(s[i:])
+			break
+		}
+		at := i + n
+		end := lexer.BladeCommentEnd(s, at)
+		if end < 0 {
+			out.Write(s[i:])
+			break
+		}
+		out.Write(s[i:at])
+		i = end
+	}
+	return out.String()
 }

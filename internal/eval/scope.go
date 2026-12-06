@@ -18,10 +18,11 @@ type Namespace map[string]HelperFunc
 
 // Options supplies the state to share throughout one synchronous render.
 type Options struct {
-	Context           context.Context
-	Budget            *budget.Budget
-	StrictMissingKeys bool
-	Namespaces        map[string]Namespace
+	Context               context.Context
+	Budget                *budget.Budget
+	StrictMissingKeys     bool
+	WithoutDoubleEncoding bool
+	Namespaces            map[string]Namespace
 	// Repanic exposes unexpected evaluator panics in tests.
 	Repanic bool
 }
@@ -41,7 +42,10 @@ type state struct {
 	at          spanStack
 }
 
-type binding struct{ v value.Value }
+type binding struct {
+	v     value.Value
+	unset bool
+}
 
 // NewScope starts a render. View data is borrowed read-only. Independent renders
 // may share it if the application does not mutate it concurrently.
@@ -69,9 +73,9 @@ func (s *Scope) Bind(name string, v value.Value) {
 		s.locals = make(map[string]*binding)
 	}
 	if b := s.locals[name]; b != nil {
-		b.v = v
+		b.v, b.unset = v, false
 	} else {
-		s.locals[name] = &binding{v}
+		s.locals[name] = &binding{v: v}
 	}
 }
 
@@ -84,6 +88,9 @@ func (s *Scope) Lookup(name string) (value.Value, bool) {
 func (s *Scope) lookup(name string) (value.Value, *binding, bool) {
 	for p := s; p != nil; p = p.parent {
 		if b := p.locals[name]; b != nil {
+			if b.unset {
+				return value.Value{}, nil, false
+			}
 			return b.v, b, true
 		}
 		if x, ok := p.data[name]; ok {
@@ -91,4 +98,57 @@ func (s *Scope) lookup(name string) (value.Value, *binding, bool) {
 		}
 	}
 	return value.Value{}, nil, false
+}
+
+// Overlay adds a borrowed, read-only view data layer.
+func (s *Scope) Overlay(data map[string]any) *Scope {
+	return &Scope{state: s.state, parent: s, data: data}
+}
+
+// Isolated makes a view scope sharing only evaluation settings and budgets.
+func (s *Scope) Isolated(data map[string]any) *Scope {
+	return &Scope{state: s.state, data: data}
+}
+
+// NextIteration copies header-declared cells before a classic for post step.
+func (s *Scope) NextIteration() (*Scope, error) {
+	if len(s.locals) == 0 {
+		return s, nil
+	}
+	if err := s.slots(len(s.locals), 64); err != nil {
+		return nil, err
+	}
+	next := s.parent.Child()
+	for k, b := range s.locals {
+		if b.unset {
+			next.Unbind(k)
+		} else {
+			next.Bind(k, b.v)
+		}
+	}
+	return next, nil
+}
+
+// Unbind removes a local binding, masking inherited values.
+func (s *Scope) Unbind(name string) {
+	if name == "_" {
+		return
+	}
+	if s.locals == nil {
+		s.locals = make(map[string]*binding)
+	}
+	s.locals[name] = &binding{unset: true}
+}
+
+// AliasNamespace binds an existing helper namespace without importing code.
+func (s *Scope) AliasNamespace(name, alias string) error {
+	if ns, ok := s.state.Namespaces[name]; ok {
+		s.Bind(alias, value.Wrap(namespaceRef{name, ns}))
+		return nil
+	}
+	if name == "arr" || name == "collection" {
+		s.Bind(alias, value.Wrap(collectionNamespace(name)))
+		return nil
+	}
+	return typeError("unknown helper namespace %q", name)
 }

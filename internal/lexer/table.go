@@ -4,6 +4,7 @@ import "strings"
 
 // DirectiveSpec describes recognition and the static structure of a directive.
 type DirectiveSpec struct {
+	Labeled bool
 	// WholeTag enables W2 for an immediately adjacent newline.
 	WholeTag bool
 	// Ends lists the legal closing directives.
@@ -26,14 +27,14 @@ type Table struct {
 
 // RegisterDirective recognizes a custom inline directive, optionally applying W2.
 func (t *Table) RegisterDirective(name string, wholeTag bool) {
-	t.set(name, DirectiveSpec{WholeTag: wholeTag})
+	t.set(name, DirectiveSpec{WholeTag: wholeTag, Labeled: true})
 }
 
 // RegisterCondition recognizes an if-like condition and its unless, else and end forms.
 func (t *Table) RegisterCondition(name string) {
 	name = strings.ToLower(name)
 	end, alt := "end"+name, "else"+name
-	s := DirectiveSpec{WholeTag: true, Ends: []string{end}, Branches: []string{alt}}
+	s := DirectiveSpec{WholeTag: true, Ends: []string{end}, Branches: []string{alt, "else"}}
 	t.set(name, s)
 	t.set("unless"+name, s)
 	t.set(end, DirectiveSpec{WholeTag: true, Closer: true, End: true})
@@ -51,7 +52,7 @@ func (t *Table) RegisterRegion(open, close string, wholeTag bool) {
 }
 
 func (t *Table) registerPair(open, close string, wholeTag, region bool) {
-	t.set(open, DirectiveSpec{WholeTag: wholeTag, Ends: []string{strings.ToLower(close)}, Region: region})
+	t.set(open, DirectiveSpec{WholeTag: wholeTag, Ends: []string{strings.ToLower(close)}, Region: region, Labeled: true})
 	t.set(close, DirectiveSpec{WholeTag: wholeTag, Closer: true, End: true})
 }
 
@@ -109,7 +110,7 @@ func builtinTable() map[string]DirectiveSpec {
 		{"section", "endsection stop show append overwrite", ""},
 		{"push", "endpush", ""}, {"prepend", "endprepend", ""}, {"pushonce", "endpushonce", ""},
 		{"prependonce", "endprependonce", ""}, {"pushif", "endpushif", "elsepushif elsepush"},
-		{"once", "endonce", ""}, {"fragment", "endfragment", ""},
+		{"region", "endregion", ""}, {"once", "endonce", ""}, {"fragment", "endfragment", ""},
 		{"component", "endcomponent", ""}, {"componentfirst", "endcomponentfirst endcomponent", ""},
 		{"slot", "endslot", ""}, {"lang", "endlang", ""},
 		{"php", "endphp", ""}, {"verbatim", "endverbatim", ""}, {"code", "endcode", ""},

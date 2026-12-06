@@ -1,10 +1,14 @@
 package eval
 
 import (
+	"errors"
 	"math"
 	"reflect"
+	"strconv"
 	"strings"
 
+	"github.com/bowerbird-si/goblade/internal/collections"
+	"github.com/bowerbird-si/goblade/internal/encode"
 	"github.com/bowerbird-si/goblade/internal/value"
 	format "github.com/bowerbird-si/laravel-go-format"
 	"github.com/bowerbird-si/laravel-go-format/carbon"
@@ -21,11 +25,59 @@ func optional[T any](args []T, i int, fallback T) T {
 
 func phpHelpers(now carbon.DateTime) Namespace {
 	r := formatRegistry{}
+	phpCollections(r)
 	add := r.add
 	add("number_format", phpNumberFormat, 1, 4, checked)
 	add("sprintf", func(c *formatCall, pattern string, args ...any) (string, error) {
 		return php.SprintfWithLimits(pattern, c.limits(), args...)
 	}, 1, -1, checked)
+	add("sprintf_bytes", func(c *formatCall, pattern string, args ...any) ([]byte, error) {
+		return php.SprintfBytesWithLimits(pattern, c.limits(), args...)
+	}, 1, -1, checked)
+	add("is_numeric", func(v value.Value) bool {
+		switch v.Kind() {
+		case value.KindInt, value.KindUint, value.KindFloat:
+			return true
+		case value.KindString:
+			return encode.IsNumeric(reflect.ValueOf(v.Unwrap()).String())
+		default:
+			return false
+		}
+	}, 1, 1, checked)
+	add("loose_eq", php.TryLooseEq, 2, 2, checked)
+	add("htmlentities", php.HTMLEntities, 1, 1, 16)
+	add("html_entity_decode", php.HTMLEntityDecode, 1, 1, 1)
+	add("rawurldecode", php.Rawurldecode, 1, 1, 1)
+	add("crc32", php.CRC32[string], 1, 1, checked)
+	add("bin2hex", php.Bin2hex[string], 1, 1, 2)
+	add("mb_strwidth", php.MbStrwidth, 1, 1, checked)
+	add("mb_strimwidth", php.MbStrimwidth, 4, 4, 2)
+	add("mb_str_split", func(c *formatCall, s string, n ...int64) ([]string, error) {
+		if err := c.items(len(s)); err != nil {
+			return nil, err
+		}
+		return php.MbStrSplit(s, n...)
+	}, 1, 2, checked)
+	add("mb_strtoupper", str.Upper, 1, 1, 4)
+	add("http_build_query", func(c *formatCall, x any, prefix, sep string, mode int64) (string, error) {
+		return php.HTTPBuildQueryWith(x, prefix, sep, php.QueryEncodingFromPHP(mode))
+	}, 4, 4, checked)
+	for _, name := range []string{"offset_get", "offset_coalesce", "offset_isset", "offset_empty"} {
+		add(name, func(c *formatCall, in, key value.Value) (any, error) {
+			v, ok, err := phpOffset(c, in, key)
+			if err != nil {
+				return nil, err
+			}
+			switch name {
+			case "offset_isset":
+				return ok && !v.IsNil(), nil
+			case "offset_empty":
+				return !ok || !value.IsTruthy(v) || (v.Kind() == value.KindString && reflect.ValueOf(v.Unwrap()).String() == "0"), nil
+			default:
+				return v.Unwrap(), nil
+			}
+		}, 2, 2, checked)
+	}
 	add("round", phpRound, 1, 3, checked)
 	add("ceil", func(n format.PhpNumber) float64 { return math.Ceil(n.Float64()) }, 1, 1, checked)
 	add("floor", func(n format.PhpNumber) float64 { return math.Floor(n.Float64()) }, 1, 1, checked)
@@ -57,6 +109,12 @@ func phpHelpers(now carbon.DateTime) Namespace {
 		return php.UcwordsWith(s, optional(separators, 0, " \t\r\n\v\f"))
 	}, 1, 2, 1)
 	add("strlen", php.Strlen, 1, 1, checked)
+	add("ord", func(s string) int {
+		if len(s) == 0 {
+			return 0
+		}
+		return int(s[0])
+	}, 1, 1, checked)
 	add("mb_strlen", php.MbStrlen, 1, 1, checked)
 	add("substr", php.Substr, 2, 3, 1)
 	add("mb_substr", php.MbSubstr, 2, 3, 1)
@@ -463,4 +521,63 @@ func phpTranslate(c *formatCall, s string, from any, to ...string) (string, erro
 		return "", err
 	}
 	return php.Strtr(s, a)
+}
+
+// phpOffset is opt-in. Ordinary Go indexing does not coerce keys or use
+// PHP's signed byte offsets into strings.
+func phpOffset(c *formatCall, in, k value.Value) (value.Value, bool, error) {
+	if in.IsNil() {
+		return value.Value{}, false, nil
+	}
+	b := c.b
+	var n int64
+	if in.Kind() == value.KindString {
+		switch k.Kind() {
+		case value.KindString:
+			text := strings.TrimSpace(reflect.ValueOf(k.Unwrap()).String())
+			i, err := strconv.ParseInt(text, 10, 64)
+			if err != nil {
+				return value.Value{}, false, nil
+			}
+			n = i
+		case value.KindInt:
+			n = reflect.ValueOf(k.Unwrap()).Int()
+		default:
+			return value.Value{}, false, nil
+		}
+		text := reflect.ValueOf(in.Unwrap()).String()
+		if n < 0 {
+			n += int64(len(text))
+		}
+		if n < 0 || n >= int64(len(text)) {
+			return value.Value{}, false, nil
+		}
+		return value.Wrap(text[n : n+1]), true, nil
+	}
+	if k.Kind() == value.KindBool {
+		if value.IsTruthy(k) {
+			n = 1
+		}
+		k = value.Wrap(int(n))
+	}
+	if in.Kind() == value.KindSlice && k.Kind() == value.KindString {
+		text := reflect.ValueOf(k.Unwrap()).String()
+		n, ok := encode.IntegerKey(text)
+		if !ok {
+			return value.Value{}, false, nil
+		}
+		k = value.Wrap(n)
+	}
+	if in.Kind() == value.KindCollection {
+		list, err := collections.Collect(in.Unwrap(), b)
+		if err != nil {
+			return value.Value{}, false, err
+		}
+		return list.Lookup(k, b)
+	}
+	v, ok, err := value.GetIndex(in, k, b)
+	if errors.Is(err, value.ErrIndexBounds) {
+		return value.Value{}, false, nil
+	}
+	return v, ok, err
 }

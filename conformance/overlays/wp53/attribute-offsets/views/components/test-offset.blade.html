@@ -1,0 +1,1 @@
+{{ php.echo(attributes['data-name']) }}|{{ php.echo(attributes['missing'] ?? 'fallback') }}|{{ (isset(attributes['data-zero']) ? 'set' : 'missing') }}|{{ (!php.boolval(attributes['data-zero']) ? 'empty' : 'filled') }}

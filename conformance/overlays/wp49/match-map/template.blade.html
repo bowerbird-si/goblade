@@ -1,0 +1,6 @@
+@code
+    payload := 'ready' == 'ready' ? { class: 'success' } : { class: 'muted' };
+    state := false ? collect([]) : (true ? { selected: [1, 2] } : { selected: false });
+@endcode
+{{ php.echo(payload['class']) }}
+@json(state)

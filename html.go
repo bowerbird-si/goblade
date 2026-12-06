@@ -10,7 +10,8 @@ var ErrUntrustedHTML = errors.New("goblade: untrusted data cannot be used as tru
 
 // HTML is explicitly trusted markup. Its zero value is empty.
 type HTML struct {
-	raw string
+	raw    string
+	credit *captureCredit
 }
 
 // TrustedHTML marks raw markup as trusted, without escaping or sanitizing it.

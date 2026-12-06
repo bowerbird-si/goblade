@@ -35,6 +35,35 @@ func ParseList(source string, region span.Span, maxDepth int) ([]*ast.Expr, []as
 	return x, p.diagnostics()
 }
 
+// ParseLabeledList parses top-level optional labels without changing evaluation order.
+func ParseLabeledList(source string, region span.Span, maxDepth int) (xs []*ast.Expr, labels []string, spans []span.Span, ds []ast.Diagnostic) {
+	p := newParser(source, region, maxDepth)
+	p.separators()
+	for !p.is("eof") {
+		at := p.peek().span
+		label := ""
+		if p.is("ident") && p.at+1 < len(p.ts) && p.ts[p.at+1].kind == ":" {
+			label = p.take().text
+			p.take()
+		}
+		x := p.expression(0, false)
+		if x != nil {
+			at.End = x.Span.End
+		}
+		xs, labels, spans = append(xs, x), append(labels, label), append(spans, at)
+		p.separators()
+		if !p.accept(",") {
+			break
+		}
+		p.separators()
+	}
+	if !p.is("eof") {
+		p.error(p.peek(), "expected comma between operands")
+	}
+	p.trimExprs(xs, p.maxDepth)
+	return xs, labels, spans, p.diagnostics()
+}
+
 // ParseStatements parses a Go-first statement region, retaining valid statements after failures.
 func ParseStatements(source string, region span.Span, maxDepth int) ([]*ast.Stmt, []ast.Diagnostic) {
 	p := newParser(source, region, maxDepth)

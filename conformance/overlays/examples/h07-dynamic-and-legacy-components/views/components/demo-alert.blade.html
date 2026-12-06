@@ -1,0 +1,2 @@
+@props({type: 'info', title: nil})
+<div {{ attributes.Class(['alert', 'alert-' + type]) }}>@if (!empty(title))<b>{{ title }}</b> @endif{{ slot }}</div>

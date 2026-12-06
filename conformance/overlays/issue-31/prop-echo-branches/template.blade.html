@@ -1,0 +1,2 @@
+@props({enabled: false, price: 1.5})
+[{{ php.echo(enabled ?? false) }}][{{ (php.boolval(enabled) ? 'on' : php.echo(false)) }}][{{ php.echo((php.boolval(price) ? price : 0.5)) }}][{{ php.echo(enabled) }}][{{ php.echo(price) }}]

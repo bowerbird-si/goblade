@@ -1,0 +1,2 @@
+@let(published := carbon.parse(at))
+<p>{{ carbon.format(published, 'j M Y') }} · {{ carbon.diffForHumans(published) }} · {{ carbon.toDateString(published) }} · {{ (carbon.isPast(published) ? 'past' : 'future') }} · {{ carbon.format(carbon.addDays(published, 30), 'D j M') }}</p>

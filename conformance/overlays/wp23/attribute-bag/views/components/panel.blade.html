@@ -1,0 +1,12 @@
+@json(attributes.All('data-editor', 'id', 'missing'))
+@json(attributes.All())
+{@foreach(k, v in attributes)@json(k):@json(v)@unless(loop.Last),@endunless()@endforeach}@json(attributes)
+@json(attributes.OnlyProps('id').All())
+@json(attributes.ExceptProps('id').All())
+{{ attributes.First() }}
+{{ attributes.Get('missing') ?? 'fallback' }}
+{{ (isset(attributes['id']) ? attributes['id'] : 'missing') }}
+{{ true ? attributes.Only('id') : attributes }}
+{{ attributes.Has('missing') ? attributes : attributes.Except('id') }}
+@let(updated := attributes.Merge({class: 'replacement'}))
+@code updated = updated.InsertBound('role', 'group'); updated = updated.Except('id'); @endcode{{ updated }}

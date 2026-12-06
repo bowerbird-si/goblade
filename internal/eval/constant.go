@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bowerbird-si/goblade/internal/ast"
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/value"
 )
@@ -278,4 +279,13 @@ func mapToken(op string) token.Token {
 		return token.GEQ
 	}
 	return token.ILLEGAL
+}
+
+// LiteralString decodes string operands without evaluating expressions.
+func LiteralString(x *ast.Expr) (string, bool) {
+	if x == nil || x.Kind != ast.Literal || x.Value == "" || !strings.ContainsRune("\"'`", rune(x.Value[0])) {
+		return "", false
+	}
+	out, err := unquote(x.Value)
+	return out, err == nil
 }

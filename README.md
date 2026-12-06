@@ -25,8 +25,17 @@ import (
 
 // The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(goblade.Version != "")
-	// Output: true
+	views := goblade.MemoryLoader(map[string]string{
+		"welcome": "<p>Hello {{ name }}</p>",
+	})
+	engine := goblade.New(goblade.WithLoader(views))
+	output, err := engine.Render("welcome", map[string]any{"name": "Jane & Sam"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(output)
+	// Output: <p>Hello Jane &amp; Sam</p>
 }
 ```
 
@@ -45,8 +54,11 @@ See the [guide](docs/index.md).
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-105 tests · 5 fuzz targets (counted by `kit readme`)
+136 tests · 5 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
+
+The [conformance suite](conformance/README.md) compares Go-first Blade renders
+against the shared Laravel 13.39.0 byte oracle.
 
 ## Contributing
 

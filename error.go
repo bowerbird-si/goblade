@@ -21,6 +21,9 @@ var (
 	ErrMissingView = errors.New("goblade: missing view")
 	// ErrMissingKey matches an absent data lookup under strict evaluation.
 	ErrMissingKey = runtimeerr.ErrMissingKey
+	// ErrJSONEncoding matches template JSON serialization errors, for example a
+	// @json depth violation with JSON_THROW_ON_ERROR.
+	ErrJSONEncoding = errors.New("goblade: JSON encoding error")
 	// ErrDebugAbort matches a deliberate debug stop.
 	ErrDebugAbort = errors.New("goblade: debug abort")
 )
@@ -53,6 +56,7 @@ type Error struct {
 	Snippet string
 	// Stack lists template call sites from innermost to outermost.
 	Stack []Frame
+	cause error
 }
 
 // Error formats the location and failure followed by any snippet and help.
@@ -101,4 +105,9 @@ func (e *Error) Unwrap() error {
 		return nil
 	}
 	return e.Kind
+}
+
+// Is classifies a failure or checks its underlying cause, such as context.Canceled.
+func (e *Error) Is(target error) bool {
+	return e != nil && (e.Kind == target || errors.Is(e.cause, target))
 }

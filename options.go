@@ -1,6 +1,11 @@
 package goblade
 
-import "github.com/bowerbird-si/goblade/internal/lexer"
+import (
+	"context"
+	"time"
+
+	"github.com/bowerbird-si/goblade/internal/lexer"
+)
 
 type limits struct {
 	maxSourceBytes, maxParseDepth, maxDepth, maxOutputBytes int
@@ -16,8 +21,22 @@ func defaultLimits() limits {
 }
 
 type config struct {
-	loader Loader
-	limits limits
+	clock                 func() time.Time
+	withoutDoubleEncoding bool
+	loader                Loader
+	precompiler           func(Source) (string, error)
+	limits                limits
+	strictMissingKeys     bool
+	cacheEntries          int
+	shared                map[string]any
+	creators, composers   []viewHook
+	directives            map[string]directiveRegistration
+	conditions            map[string]Condition
+	components            map[string]ComponentFactory
+	prefixes              map[string]ComponentPrefix
+	namespaces            map[string]string
+	regionViews           map[string]bool
+	err                   error
 }
 
 func (c config) loadView(key string) (Source, error) {
@@ -36,6 +55,8 @@ func (c config) loadView(key string) (Source, error) {
 
 type renderConfig struct {
 	fragment          string
+	selectFragment    bool
+	ctx               context.Context
 	strictMissingKeys bool
 	repanic           bool // expose unexpected internal panics in tests
 }
@@ -48,6 +69,16 @@ type RenderOption func(*renderConfig)
 
 // WithLoader sets the view source resolver, as in WithLoader(FSLoader(views)).
 func WithLoader(loader Loader) Option { return func(c *config) { c.loader = loader } }
+
+// WithPrecompiler rewrites trusted source before parsing, including loaded
+// views and inline templates. For example, WithPrecompiler(func(s Source)
+// (string, error) { return strings.ReplaceAll(s.Text, "[[title]]", "{{ title }}"), nil }).
+// The callback must be deterministic and concurrency-safe. Cache hits may
+// skip it. Both input and result are subject to MaxSourceBytes, and spans
+// refer to the transformed source. A nil callback disables preprocessing.
+func WithPrecompiler(fn func(Source) (string, error)) Option {
+	return func(c *config) { c.precompiler = fn }
+}
 
 // MaxSourceBytes sets the source limit, as in MaxSourceBytes(1 << 20). Nonpositive values keep the current limit.
 func MaxSourceBytes(n int) Option {
@@ -76,7 +107,8 @@ func MaxDepth(n int) Option {
 	}
 }
 
-// MaxOutputBytes sets the render output budget, as in MaxOutputBytes(1 << 20). Nonpositive values keep the current limit.
+// MaxOutputBytes sets independent ceilings for output and retained fragment
+// copies, as in MaxOutputBytes(1 << 20). Nonpositive values keep the current limit.
 func MaxOutputBytes(n int) Option {
 	return func(c *config) {
 		if n > 0 {
@@ -122,9 +154,43 @@ func MaxWork(n int) Option {
 }
 
 // WithFragment selects a single fragment, as in WithFragment("results").
-func WithFragment(name string) RenderOption { return func(c *renderConfig) { c.fragment = name } }
+// A missing fragment returns the full view.
+func WithFragment(name string) RenderOption {
+	return func(c *renderConfig) { c.fragment, c.selectFragment = name, true }
+}
 
 // StrictMissingKeys selects whether missing lookups fail, as in StrictMissingKeys(true).
 func StrictMissingKeys(strict bool) RenderOption {
 	return func(c *renderConfig) { c.strictMissingKeys = strict }
 }
+
+// WithContext supplies cancellation and callback context, as in Render("home", nil, WithContext(ctx)).
+func WithContext(ctx context.Context) RenderOption { return func(c *renderConfig) { c.ctx = ctx } }
+
+// WithStrictMissingKeys changes the engine default, as in New(WithStrictMissingKeys(true)).
+func WithStrictMissingKeys(strict bool) Option {
+	return func(c *config) { c.strictMissingKeys = strict }
+}
+
+// WithCache sets the number of compiled views to retain. Use WithCache(0) to disable it.
+func WithCache(entries int) Option {
+	return func(c *config) { c.cacheEntries = min(max(entries, 0), 256) }
+}
+
+// WithShare provides a shared read-only binding, as in New(WithShare("site", "Example")).
+func WithShare(name string, v any) Option {
+	return func(c *config) {
+		if c.shared == nil {
+			c.shared = make(map[string]any)
+		}
+		c.shared[name] = v
+	}
+}
+
+// WithClock fixes the source of the render clock, for example WithClock(time.Now).
+// The callback is called once per render and must be safe for concurrent calls.
+func WithClock(clock func() time.Time) Option { return func(c *config) { c.clock = clock } }
+
+// WithoutDoubleEncoding preserves existing HTML entities in regular echoes.
+// For example, with this option {{ text }} renders "&amp;" unchanged.
+func WithoutDoubleEncoding() Option { return func(c *config) { c.withoutDoubleEncoding = true } }

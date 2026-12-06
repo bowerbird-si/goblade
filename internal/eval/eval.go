@@ -141,7 +141,20 @@ func (s *Scope) Echo(x *ast.Expr, raw bool) (out string, err error) {
 	if err != nil {
 		return "", err
 	}
-	out, err = value.Echo(v, s.state.Budget, raw)
+	return s.echo(v, at, raw, !s.state.WithoutDoubleEncoding)
+}
+
+// EchoTriple uses the legacy triple-brace behavior, which always double-encodes.
+func (s *Scope) EchoTriple(x *ast.Expr) (string, error) {
+	v, err := s.EvalWithRecover(x)
+	if err != nil {
+		return "", err
+	}
+	return s.echo(v, exprSpan(x), false, true)
+}
+
+func (s *Scope) echo(v value.Value, at span.Span, raw, double bool) (string, error) {
+	out, err := value.EchoWithEncoding(v, s.state.Budget, raw, double)
 	return out, located(at, err)
 }
 
@@ -161,4 +174,36 @@ func (s *Scope) Exec(steps []*ast.Stmt) (err error) {
 	}
 	_, err = s.block(steps, flowContext{})
 	return err
+}
+
+// Probe evaluates a lookup while permitting missing values, as in isset.
+func (s *Scope) Probe(x *ast.Expr) (v value.Value, err error) {
+	at := exprSpan(x)
+	defer s.recoverBoundary(at, &err)
+	d, err := s.eval(x, true)
+	if err != nil {
+		return v, located(at, err)
+	}
+	v, err = d.materialize(nil)
+	return v, located(at, err)
+}
+
+// Test evaluates a bool expression without applying PHP-style coercion.
+func (s *Scope) Test(x *ast.Expr) (ok bool, err error) {
+	defer s.recoverBoundary(exprSpan(x), &err)
+	return s.test(x)
+}
+
+// Matches compares a switch operand to a case, retaining untyped constants.
+func (s *Scope) Matches(current value.Value, x *ast.Expr) (ok bool, err error) {
+	defer s.recoverBoundary(exprSpan(x), &err)
+	d, err := s.eval(x, false)
+	if err != nil {
+		return false, err
+	}
+	eq, err := binary(datum{v: current}, d, "==", s.state.Budget)
+	if err != nil {
+		return false, located(exprSpan(x), err)
+	}
+	return condition(eq)
 }

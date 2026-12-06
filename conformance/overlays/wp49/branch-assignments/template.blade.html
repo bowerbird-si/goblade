@@ -1,0 +1,29 @@
+@code
+    pick := 2;
+    selectedCount := 0;
+    label := label ?? nil;
+    if pick == 1 {
+        label = 'first';
+        selectedCount = 1;
+    } else if pick == 2 {
+        if true {
+            label = 'second';
+        } else {
+            label = 'unused';
+        }
+        selectedCount = 2;
+    } else {
+        label = 'last';
+        selectedCount = 3;
+    }
+@endcode
+{{ label }}:{{ selectedCount + 1 }}
+@code
+    selection := selection ?? nil;
+    if collect([selection]).contains_strict('initial') {
+        selection = 'changed';
+    } else {
+        selection = 'unexpected';
+    }
+@endcode
+{{ selection }}

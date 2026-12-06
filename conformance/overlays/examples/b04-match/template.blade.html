@@ -1,0 +1,3 @@
+@foreach (tone in tones)
+<span class="{{ tone == 'ok' ? 'green' : ((tone == 'warn' || tone == 'bad') ? 'red' : 'grey') }}">{{ tone }}</span>
+@endforeach

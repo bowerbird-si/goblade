@@ -515,6 +515,9 @@ func (c *Collection) join(name string, b *budget.Budget, a []any) (any, error) {
 	if c.Len() == 0 {
 		return "", nil
 	}
+	if name == "join" && c.Len() == 1 {
+		return c.entries[0].v, b.ChargeIteration()
+	}
 	glue, err := text(arg(a, 0), b)
 	if err != nil && name != "implode" {
 		return nil, err

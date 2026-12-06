@@ -275,7 +275,9 @@ func (f *closure) invoke(args []datum) (datum, error) {
 
 func (s *Scope) attributeMethod(v value.Value, name string) (datum, bool, error) {
 	switch name {
-	case "Get", "First", "Has", "HasAny", "Missing", "HTML", "RenderHTML", "IsEmpty", "IsNotEmpty":
+	case "Get", "First", "Has", "HasAny", "Missing", "HTML", "RenderHTML", "IsEmpty", "IsNotEmpty",
+		"Merge", "Class", "Style", "InsertBound", "Only", "Except", "All", "OnlyProps", "ExceptProps",
+		"WhereStartsWith", "WhereDoesntStartWith", "ThatStartWith":
 		if err := s.state.Budget.ChargeWork(len(name)); err != nil {
 			return datum{}, false, err
 		}
@@ -321,6 +323,23 @@ func (s *Scope) callAttribute(f attributeMethod, args []datum) (datum, error) {
 		}
 		v, _, err := value.GetIndex(f.v, k, b)
 		return datum{v: v}, err
+	}
+	switch f.name {
+	case "Merge", "Class", "Style", "InsertBound", "Only", "Except", "All", "OnlyProps", "ExceptProps",
+		"WhereStartsWith", "WhereDoesntStartWith", "ThatStartWith":
+		vals := make([]value.Value, len(args))
+		for i, arg := range args {
+			x, err := arg.materialize(nil)
+			if err != nil {
+				return datum{}, err
+			}
+			vals[i] = x
+		}
+		bag := f.v.Unwrap().(interface {
+			GobladeAttributeOperation(string, []value.Value, *budget.Budget) (any, error)
+		})
+		result, err := bag.GobladeAttributeOperation(f.name, vals, b)
+		return data(result), err
 	}
 	if len(args) != 0 {
 		return datum{}, fmt.Errorf("AttributeBag.%s takes no arguments", f.name)

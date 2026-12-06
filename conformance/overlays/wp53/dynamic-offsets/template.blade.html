@@ -1,0 +1,7 @@
+{{ php.echo(php.offset_get(chars, '+01')) }}|{{ php.echo(php.offset_get(chars, -2)) }}|{{ php.echo(php.offset_coalesce(chars ?? nil, '2') ?? 'missing') }}|{{ (php.offset_isset(chars ?? nil, '2suffix') ? 'set' : 'unset') }}
+{{ php.echo(php.offset_get(map, key)) }}|{{ php.echo(php.offset_coalesce(map ?? nil, 'a.b') ?? 'missing') }}|{{ php.echo(php.offset_get(php.offset_get(map, 'a'), 'b')) }}|{{ php.echo(php.offset_get(list, '1')) }}|{{ php.echo(php.offset_coalesce(list ?? nil, key) ?? 'missing') }}
+{{ php.echo(php.offset_coalesce(php.offset_coalesce(nil ?? nil, 'x'), 'y') ?? 'fallback') }}|{{ php.echo(php.offset_coalesce(missing ?? nil, 'x') ?? 'fallback') }}|{{ php.echo(php.offset_coalesce(map ?? nil, 'nil') ?? 'fallback') }}|{{ php.echo(php.offset_coalesce(list ?? nil, 'missing') ?? 'fallback') }}
+@if(php.offset_isset(chars ?? nil, -1)) set @endif|@if(php.offset_isset(chars ?? nil, '9')) bad @endif|@if(php.offset_empty(chars ?? nil, -1)) empty @endif|@if(php.offset_empty(chars ?? nil, '2suffix')) empty @endif
+{{ (php.offset_isset(list ?? nil, 1) && php.offset_isset(map ?? nil, 'nil') ? 'bad' : 'missing') }}|{{ (php.offset_empty(php.offset_coalesce(map ?? nil, 'none'), 'missing') ? 'empty' : 'bad') }}
+{{ php.echo(php.offset_coalesce({ 'a.b': 'collection' } ?? nil, 'a.b') ?? 'missing') }}|{{ php.echo(php.offset_coalesce({ a: nil } ?? nil, 'a') ?? 'missing') }}
+{{ php.echo(php.offset_get(list, true)) }}|{{ php.echo(php.offset_get(map, false)) }}|{{ php.echo(php.offset_get(chars, '01')) }}|{{ (php.offset_isset('é' ?? nil, 0) ? 'set' : 'unset') }}

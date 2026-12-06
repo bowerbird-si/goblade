@@ -1,0 +1,9 @@
+<p>{{ carbon.toISOString(carbon.addMonths(published, 1, false)) }}</p>
+<p>{{ carbon.format(carbon.subDays(carbon.addMonths(published, 1), 2), 'Y-m-d H:i:s.u P') }}</p>
+<p>{{ carbon.toDateString(carbon.startOfQuarter(carbon.addDays(published, 0))) }}</p>
+<p>{{ carbon.isoFormat(carbon.addMonths(published, 1, false), 'dddd D MMMM YYYY', 'fr') }}</p>
+<p>{{ carbon.translatedFormat(published, 'l, j. F Y', 'de') }}</p>
+<p>{{ carbon.relative(published, other, 'fr') }}</p>
+<p>{{ carbon.calendar(published, other, 'de') }}</p>
+<p>{{ php.json_encode([carbon.between(published, published, other, true), carbon.between(published, published, other, false), carbon.diffDays(published, other), carbon.isFuture(other)]) }}</p>
+<p>{{ carbon.toDateString(carbon.subYears(extreme, 1)) }}</p>

@@ -1,0 +1,2 @@
+<p>{{ php.sprintf('%s|%s', len(str.random(0)), len(str.password(12))) }}</p>
+<p>{{ php.json_encode([str.isUUID(str.uuid(), 4), str.isUUID(str.uuid7(carbon.now()), 7), str.isUUID(str.orderedUUID(), 4), str.isULID(str.ulid())]) }}</p>

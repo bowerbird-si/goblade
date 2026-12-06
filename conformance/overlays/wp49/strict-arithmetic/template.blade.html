@@ -1,0 +1,4 @@
+<x-arithmetic />
+<x-arithmetic :columns="3.0" />
+@let(number := 2)
+{{ (collect([number]).contains_strict(2.0) ? 'same' : 'different') }}|{{ (!collect([number]).contains_strict(2.0) ? 'different' : 'same') }}|{{ (number == 3 - 1 ? 'same' : 'different') }}

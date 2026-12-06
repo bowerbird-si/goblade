@@ -21,6 +21,11 @@ func ToEncodeValue(v Value, b *budget.Budget) (encode.JSONValue, error) {
 // Encode projects a value and emits PHP JSON or Laravel JS with the shared budget.
 // Set output when the result is output, not when it is a template intermediate.
 func Encode(v Value, b *budget.Budget, flags encode.JSONFlags, js, output bool) (string, error) {
+	return EncodeDepth(v, b, flags, js, output, b.DataDepth())
+}
+
+// EncodeDepth applies a narrower encoding ceiling for an explicit directive depth.
+func EncodeDepth(v Value, b *budget.Budget, flags encode.JSONFlags, js, output bool, depth int) (string, error) {
 	s := projection{traversal: traversal{b: b}}
 	tree, err := s.walk(v, 0)
 	if err != nil {
@@ -35,7 +40,7 @@ func Encode(v Value, b *budget.Budget, flags encode.JSONFlags, js, output bool) 
 		}
 		return b.CheckOutput(n)
 	}
-	return encode.EncodeMetered(tree, flags, b.DataDepth(), js, b.ChargeWork, reserve)
+	return encode.EncodeMetered(tree, flags, min(depth, b.DataDepth()), js, b.ChargeWork, reserve)
 }
 
 // ToFormatValue projects data for the formatting bridge with an aggregate

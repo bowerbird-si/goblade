@@ -2,9 +2,12 @@ package eval
 
 import (
 	"math"
+	"reflect"
 	"strings"
 
+	"github.com/bowerbird-si/goblade/internal/value"
 	format "github.com/bowerbird-si/laravel-go-format"
+	"github.com/bowerbird-si/laravel-go-format/carbon"
 	"github.com/bowerbird-si/laravel-go-format/php"
 	"github.com/bowerbird-si/laravel-go-format/str"
 )
@@ -58,7 +61,7 @@ func strHelpers() Namespace {
 	add("unwrap", str.Unwrap, 2, 3, checked)
 	add("plural", str.Plural, 1, 2, 8)
 	add("ascii", str.ASCII, 1, 2, 16)
-	add("markdown", markdown(false), 1, 1, checked)
+	add("markdown", markdown(false), 1, 2, checked)
 	add("inlineMarkdown", markdown(true), 1, 1, checked)
 	add("is", str.Is, 2, 3, checked)
 	add("match", str.Match, 2, 2, 3)
@@ -91,6 +94,96 @@ func strHelpers() Namespace {
 		}
 		return str.Password(str.PasswordOptions{Length: size, Letters: true, Numbers: true, Symbols: true})
 	}, 0, 1, checked)
+	add("betweenFirst", str.BetweenFirst, 3, 3, checked)
+	add("chopStart", str.ChopStart, 2, -1, checked)
+	add("chopEnd", str.ChopEnd, 2, -1, checked)
+	add("position", str.Position, 2, 3, checked)
+	add("charAt", str.CharAt, 2, 2, checked)
+	add("take", str.Take, 2, 2, 1)
+	add("doesntContain", str.DoesntContain, 2, 3, checked)
+	add("isASCII", str.IsASCII, 1, 1, checked)
+	add("isJSON", str.IsJSON, 1, 1, checked)
+	add("isURL", str.IsURL, 1, 1, checked)
+	add("isUUID", func(s string, version ...value.Value) bool {
+		v := optional(version, 0, value.Value{})
+		if v.Kind() == value.KindInt {
+			n := reflect.ValueOf(v.Unwrap()).Int()
+			if n < 0 || n > 8 {
+				return false
+			}
+			return str.IsUUID(s, int(n))
+		}
+		return str.IsUUID(s, v.Unwrap())
+	}, 1, 2, checked)
+	add("isULID", str.IsULID, 1, 1, checked)
+	add("orderedUUID", func(c *formatCall) (string, error) {
+		if err := c.headroom(36, 1); err != nil {
+			return "", err
+		}
+		return str.OrderedUUID()
+	}, 0, 0, checked)
+	add("uuid7", func(c *formatCall, d carbon.DateTime) (string, error) {
+		if err := c.headroom(36, 1); err != nil {
+			return "", err
+		}
+		return str.UUID7(d.Time())
+	}, 1, 1, checked)
+	add("isMatch", str.IsMatch, 2, 2, checked)
+	add("counted", str.Counted, 2, 2, 8)
+	add("parseCallback", func(s string) []any {
+		class, method := str.ParseCallback(s)
+		if method == nil {
+			return []any{class, nil}
+		}
+		return []any{class, *method}
+	}, 1, 1, 1)
+	add("swap", func(c *formatCall, pairs value.Value, s string) (string, error) {
+		keys, err := value.Iter(pairs, c.b)
+		if err != nil {
+			return "", err
+		}
+		if err := c.items(len(keys)); err != nil {
+			return "", err
+		}
+		maxReplacement := 1
+		mapping := make(map[string]string, len(keys))
+		for _, e := range keys {
+			k, err := c.argument(e.Key, stringType)
+			if err != nil {
+				return "", err
+			}
+			v, err := c.argument(e.Value, stringType)
+			if err != nil {
+				return "", err
+			}
+			if err = c.b.ChargeWork(k.Len() + v.Len()); err != nil {
+				return "", err
+			}
+			maxReplacement = max(maxReplacement, v.Len())
+			mapping[k.String()] = v.String()
+		}
+		if err := c.headroom(len(s), maxReplacement); err != nil {
+			return "", err
+		}
+		return str.Swap(mapping, s), nil
+	}, 2, 2, checked)
+	add("replacePair", func(c *formatCall, s, needle string, first, second value.Value) (string, error) {
+		rep := make([]*string, 0, 2)
+		for _, x := range []value.Value{first, second} {
+			if x.IsNil() {
+				rep = append(rep, nil)
+				continue
+			}
+			t, err := c.argument(x, stringType)
+			if err != nil {
+				return "", err
+			}
+			s := t.String()
+			rep = append(rep, &s)
+		}
+		return str.ReplaceArray(needle, rep, s)
+	}, 4, 4, 2)
+	add("substrReplace", str.SubstrReplace, 3, 4, 2)
 	return Namespace(r)
 }
 
@@ -130,15 +223,26 @@ func strLimit(c *formatCall, s string, width int, args ...any) (string, error) {
 	return str.Limit(s, width, str.LimitOptions{End: end, PreserveWords: preserve}), nil
 }
 
-func strExcerpt(c *formatCall, s, phrase string, radius ...int) (string, bool, error) {
+func strExcerpt(c *formatCall, s, phrase string, args ...any) (string, bool, error) {
 	if err := c.headroom(len(s), 4); err != nil {
 		return "", false, err
 	}
-	if len(radius) == 0 {
+	if len(args) == 0 {
 		out, ok := str.Excerpt(s, phrase)
 		return out, ok, nil
 	}
-	out, ok := str.Excerpt(s, phrase, str.ExcerptOptions{Radius: format.Int(int64(radius[0])), Omission: "..."})
+	radius, ok := args[0].(int64)
+	if !ok {
+		return "", false, typeError("excerpt radius must be an integer")
+	}
+	omission := "..."
+	if len(args) > 1 {
+		omission, ok = args[1].(string)
+		if !ok {
+			return "", false, typeError("excerpt omission must be a string")
+		}
+	}
+	out, ok := str.Excerpt(s, phrase, str.ExcerptOptions{Radius: format.Int(radius), Omission: omission})
 	return out, ok, nil
 }
 
@@ -185,8 +289,8 @@ func strMask(c *formatCall, s, mask string, index int, length ...int) (string, e
 	return str.Mask(s, mask, index, length...)
 }
 
-func markdown(inline bool) func(*formatCall, string) (string, error) {
-	return func(c *formatCall, s string) (string, error) {
+func markdown(inline bool) func(*formatCall, string, ...string) (string, error) {
+	return func(c *formatCall, s string, policy ...string) (string, error) {
 		// The pinned parser does not accept a limited writer. Cap parser input
 		// and preflight only constructs that can amplify more than linearly.
 		// The registry checks the actual output size for both variants.
@@ -226,7 +330,7 @@ func markdown(inline bool) func(*formatCall, string) (string, error) {
 		if inline {
 			return str.InlineMarkdown(s), nil
 		}
-		return str.Markdown(s), nil
+		return str.Markdown(s, str.MarkdownOptions{HTMLInput: optional(policy, 0, "allow")}), nil
 	}
 }
 

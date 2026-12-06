@@ -1,0 +1,5 @@
+@props(["label"])
+<label {{ attributes.Only('class') }}>{{ label }}
+    <input {{ attributes.Except('class').Merge({ type: 'text' }) }}>
+    @if (attributes.Has('required'))<abbr title="required">*</abbr>@endif
+</label>

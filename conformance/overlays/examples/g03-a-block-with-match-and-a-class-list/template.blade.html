@@ -1,0 +1,8 @@
+@code
+    tone := score >= 80 ? 'ok' : (score >= 50 ? 'warn' : 'bad')
+    classes := collect(['score', 'score-' + tone])
+    if highlight {
+        classes.push('is-highlighted')
+    }
+@endcode
+<b class="{{ classes.join(' ') }}">{{ score }}</b>

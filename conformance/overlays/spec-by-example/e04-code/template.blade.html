@@ -1,0 +1,7 @@
+@code
+    summary := php.sprintf('%s %s from %s %s', php.number_format(hosted), str.plural('mission', hosted), php.number_format(groups), str.plural('country', groups));
+    if responsible > 0 {
+        summary += ', plus ' + php.number_format(responsible) + ' covering ' + country + ' from abroad';
+    }
+@endcode
+<p>{{ summary }}.</p>

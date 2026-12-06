@@ -47,6 +47,13 @@ const (
 type Node struct {
 	// Span covers the construct, including its closing marker if present.
 	Span span.Span
+	// Open locates the opener alone.
+	Open span.Span
+	// TagKey preserves the written namespace and local name.
+	TagKey string
+	// Labels and ArgSpans describe registered directive operands.
+	Labels   []string
+	ArgSpans []span.Span
 	// Kind selects the construct's payload.
 	Kind NodeKind
 	// Name identifies a directive, echo style, component, or named slot.

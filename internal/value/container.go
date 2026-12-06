@@ -1,6 +1,7 @@
 package value
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -15,6 +16,9 @@ func GetIndex(v, key Value, b *budget.Budget) (Value, bool, error) {
 
 // GetIndexWith lets the evaluator fit an untyped constant to a Go map's
 // declared key type without repeating pointer/interface traversal.
+// ErrIndexBounds identifies a valid integral index outside its container.
+var ErrIndexBounds = errors.New("index out of range")
+
 func GetIndexWith(v, key Value, b *budget.Budget, bind func(reflect.Type) (Value, error)) (Value, bool, error) {
 	if err := b.ChargeWork(1); err != nil {
 		return Value{}, false, err
@@ -77,7 +81,10 @@ func GetIndexWith(v, key Value, b *budget.Budget, bind func(reflect.Type) (Value
 	case reflect.Array, reflect.Slice, reflect.String:
 		i, ok := index(key, r.Len())
 		if !ok || i == r.Len() {
-			return Value{}, false, fmt.Errorf("index out of range or not an integer")
+			if key.kind == KindInt || key.kind == KindUint {
+				return Value{}, false, ErrIndexBounds
+			}
+			return Value{}, false, fmt.Errorf("index is not an integer")
 		}
 		if r.Kind() == reflect.String {
 			return Wrap(r.String()[i]), true, nil

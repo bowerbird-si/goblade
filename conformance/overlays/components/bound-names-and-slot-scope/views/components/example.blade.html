@@ -1,0 +1,1 @@
+<header {{ leftSidebar.Attributes() }}>{!! leftSidebar.HTML() !!}</header><main>{{ slot }}</main>{{ (comment.HasActualContent() ? 'actual' : 'comment') }}:{{ (empty.IsEmpty() ? 'empty' : 'filled') }}

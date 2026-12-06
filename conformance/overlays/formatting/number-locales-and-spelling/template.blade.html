@@ -1,0 +1,7 @@
+<p>{{ number.localized('decimal', -12345.125, 'fr_FR', '', 2, nil) }}</p>
+<p>{{ number.localized('percentage', 12.34, 'de_DE', '', 0, 1) }}</p>
+<p>{{ number.currency(1234.5, 'JPY') + '|' + number.localized('currency', -1234.5, 'fr_FR', 'EUR', 1, nil) }}</p>
+<p>{{ number.spell(-42) + '|' + number.spell(12, 12) + '|' + number.spellOrdinal(21) + '|' + number.ordinal(-23) }}</p>
+<p>{{ php.json_encode([number.parseInt('1,234'), number.parseFloat('.75'), number.parse('2147483648', 1), number.parse('2147483648', 2)]) }}</p>
+<p>{{ number.fileSize(2560, 1) + '|' + number.abbreviate(999.5) + '|' + number.forHumans(1e18) }}</p>
+<p>{{ php.json_encode([number.trim(12.0), number.clamp(-12, 0, 10), number.pairs(10, 5)]) }}</p>

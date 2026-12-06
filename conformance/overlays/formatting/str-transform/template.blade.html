@@ -1,0 +1,7 @@
+<p>{{ str.slug('Café Mañana & Co.') + '|' + str.headline('libraryCard') + '|' + str.ascii('São Tomé') }}</p>
+<p>{{ str.squish(text) + '|' + str.mask('éclair', '🙂', -4, 2) }}</p>
+<p>{{ str.padBoth('é', 4, '+-') + '|' + str.repeat('é', 2) + '|' + str.reverse('東京é') }}</p>
+<p>{{ str.replacePair('?+?', '?', 'é', nil) + '|' + str.swap({'aa': 'x', 'a': 'y'}, 'aaa') }}</p>
+<p>{{ php.json_encode({'01': str.substrReplace('éabc', '猫', 1, 1), '7': str.substrReplace('東京', 'é', -1, 1)}, 256) }}</p>
+<p>{{ '(' + php.strval(2) + 'é' + '!' + php.strval(0) + ')' }}</p>
+<p>{{ str.plural('criterion', 0) + '|' + str.counted('person', 1240) + '|' + str.limit('東京', 2) }}</p>

@@ -1,0 +1,11 @@
+{{ collect(words).map(func(value) => value).len() }}|{{ (collect(words).is_empty() ? 'empty' : 'full') }}|{{ php.echo(collect(words).first()) }}
+{{ php.echo(php.collection_join(collect(words).map(func(value) => value), ', ', ' and ')) }}
+{{ php.collection_join(collect(items).pluck('name').values(), ', ') }}
+{{ php.collection_join([true, nil, false, 1.0], '|') }}|{{ (collect([php.collection_join([false], '|', ' and ')]).contains_strict(false) ? 'boolean' : 'not boolean') }}
+{{ php.collection_join(collect({ [3]: 'a', '03': 'b' }).map(func(_oxblade_item, _oxblade_key) => (func(value, key) => (collect([key]).contains_strict(int(3)) ? 'integer' : value))(_oxblade_item, php.array_key(_oxblade_key))), ', ') }}
+{{ php.json_encode(php.collection_pluck([{ n: 'one', k: false }, { n: 'two', k: true }], 'n', 'k')) }}
+{{ php.collection_implode([{ n: 'Ada' }, { n: 'Bo' }], 'n', ' / ') }}
+{{ (collect([php.collection_join([4], ', ', nil)]).contains_strict(4) ? 'integer' : 'not integer') }}
+{{ php.echo(collect({ [3]: 'a', '03': 'b' }).first(func(_oxblade_item, _oxblade_key) => php.boolval((func(value, key) => (collect([key]).contains_strict(int(3)) ? 'truthy' : ''))(_oxblade_item, php.array_key(_oxblade_key))))) }}
+{{ (collect({ [3]: 'a', '03': 'b' }).contains(func(_oxblade_item, _oxblade_key) => php.boolval((func(value, key) => (collect([key]).contains_strict(int(3)) ? 'truthy' : ''))(_oxblade_item, php.array_key(_oxblade_key)))) ? 'found' : 'missing') }}
+{{ php.json_encode((func(_oxblade_input, _oxblade_count) => (_oxblade_count < 0 ? php.array_slice(_oxblade_input, _oxblade_count, -_oxblade_count, true) : php.array_slice(_oxblade_input, 0, _oxblade_count, true)))(collect(words), 1)) }}|{{ php.json_encode(php.collection_chunk(collect(words), 1)) }}

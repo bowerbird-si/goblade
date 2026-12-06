@@ -2,10 +2,11 @@ package goblade
 
 import (
 	"context"
-	"maps"
+	"time"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/eval"
+	"github.com/bowerbird-si/goblade/internal/span"
 )
 
 type preparedRender struct {
@@ -26,16 +27,18 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	if err := b.CheckContext(ctx); err != nil {
 		return preparedRender{}, err
 	}
-	if err := budget.CheckSlots(len(data), 64); err != nil {
-		return preparedRender{}, &Error{Kind: ErrLimit, Message: err.Error()}
+	bindings, err := snapshotData(b, data)
+	if err != nil {
+		return preparedRender{}, failure("", nil, span.Span{}, err)
 	}
-	if err := b.ChargeWork(len(data)); err != nil {
-		return preparedRender{}, &Error{Kind: ErrLimit, Message: err.Error()}
+	clock := c.clock
+	if clock == nil {
+		clock = time.Now
 	}
-	s := eval.NewScope(maps.Clone(data), eval.Options{
+	s := eval.NewScope(c.shared, eval.Options{
 		Context: ctx, Budget: b, StrictMissingKeys: rc.strictMissingKeys,
-		Namespaces: eval.DefaultNamespaces(), Repanic: rc.repanic,
-	})
+		Namespaces: eval.NamespacesAt(clock()), Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
+	}).Overlay(bindings)
 	return preparedRender{budget: b, scope: s}, nil
 }
 

@@ -1,0 +1,2 @@
+<div @class({[php.sprintf('text-%s', php.strval(color))]: php.boolval(active), [php.sprintf('%s-light', php.strval(color))]: php.boolval(inactive), [php.sprintf('%s-dark', php.strval(color))]: php.boolval(active), [0]: 'base'})></div>
+<div @style({[php.sprintf('color: %s', php.strval(color))]: php.boolval(active), [php.sprintf('--%s-shade: solid', php.strval(shade))]: php.boolval(active)})></div>

@@ -136,6 +136,9 @@ func (s *Scope) targets(q *ast.Stmt, declare bool) ([]target, error) {
 			}
 			names[x.Value] = true
 			t[i].cell = s.locals[x.Value]
+			if t[i].cell != nil && t[i].cell.unset {
+				t[i].cell = nil
+			}
 			fresh = fresh || t[i].cell == nil
 		} else {
 			_, cell, _ := s.lookup(x.Value)
@@ -374,7 +377,11 @@ func (s *Scope) forLoop(q *ast.Stmt, c flowContext) (flow, error) {
 			}
 			next := s.Child()
 			for k, b := range local.locals {
-				next.Bind(k, b.v)
+				if b.unset {
+					next.Unbind(k)
+				} else {
+					next.Bind(k, b.v)
+				}
 			}
 			local = next
 		}
@@ -499,5 +506,32 @@ func (t target) cellType() reflect.Type {
 	if t.cell != nil {
 		return t.cell.v.Type()
 	}
+	return nil
+}
+
+// BindRange binds key and value in an iteration frame using Go range rules.
+func (s *Scope) BindRange(init *ast.Stmt, e value.Entry) error {
+	if len(init.Left) > 2 {
+		return located(init.Span, typeError("range takes at most two bindings"))
+	}
+	declare := init.Op == ":= range"
+	t, err := s.targets(init, declare)
+	if err != nil {
+		return located(init.Span, err)
+	}
+	for i, v := range []value.Value{e.Key, e.Value} {
+		if i >= len(t) {
+			break
+		}
+		if declare {
+			t[i].v, err = v.Snapshot(s.state.Budget)
+		} else {
+			t[i].v, err = assigned(datum{v: v}, t[i].cellType(), s.state.Budget)
+		}
+		if err != nil {
+			return located(init.Span, err)
+		}
+	}
+	s.commitTargets(t)
 	return nil
 }

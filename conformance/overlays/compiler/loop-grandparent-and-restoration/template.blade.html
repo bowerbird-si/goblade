@@ -1,0 +1,1 @@
+@foreach (row in rows){{ loop.Depth }}@foreach (items in row){{ loop.Parent.Index }}@foreach (item in items){{ loop.Parent.Parent.Iteration }}:{{ item }};@endforeach{{ loop.Depth }}@endforeach{{ loop.Depth }}@endforeach

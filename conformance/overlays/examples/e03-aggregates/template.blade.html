@@ -1,0 +1,1 @@
+<p>Total {{ costs.sum('amount') }} · average {{ php.number_format(costs.avg('amount'), 1) }} · max {{ costs.max('amount') }} · min {{ costs.min('amount') }} · {{ costs.sum(func(c) => c.amount * 12) }}/year</p>

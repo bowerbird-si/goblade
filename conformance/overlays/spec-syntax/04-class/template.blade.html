@@ -1,0 +1,8 @@
+<div @class({[0]: 'ui-panel-body', 'is-flush': flush})></div>
+<span @class({[0]: 'ui-pill', [php.sprintf('tone-%s', tone)]: !empty(tone)})></span>
+<select name="currency">
+    @foreach (code in currencies)
+        <option value="{{ code }}" @selected(code == current)>{{ code }}</option>
+    @endforeach
+</select>
+<input type="checkbox" name="remote" @checked(remote)>

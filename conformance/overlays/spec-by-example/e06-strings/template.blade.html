@@ -1,0 +1,2 @@
+<p>{{ str.limit(title, 24) }} · {{ str.title(str.replace('-', ' ', slug)) }} · {{ php.ucfirst(word) }} · {{ php.strtoupper(code) }} · {{ php.sprintf('%05.1f', score) }}</p>
+<p>{{ carbon.format(carbon.parse(published), 'j M Y') }} · {{ carbon.diffForHumans(carbon.parse(published)) }} · {{ carbon.now().Time().Year() }}</p>

@@ -1,0 +1,4 @@
+@props({rows: 5})
+@for(_, i := range 0..(int(php.intval(rows)) - 1))
+    <div class="line"></div>
+@endfor

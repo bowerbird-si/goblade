@@ -1,0 +1,9 @@
+<p>{{ str.beforeLast(text, '/') + '|' + str.afterLast(text, '/') }}</p>
+<p>{{ str.between(text, '/', '/') + '|' + str.betweenFirst(text, '/', '/') }}</p>
+<p>{{ str.chopStart(text, 'no/', 'caf/') + '|' + str.chopEnd(text, 'no', '/Fin') }}</p>
+<p>{{ php.json_encode([str.length(text), str.position(text, '東'), str.position(text, 'missing'), str.charAt(text, 100)]) }}</p>
+<p>{{ str.substr(text, 4, -4) + '|' + str.take(text, -3) + '|' + str.wrap('é', '[', ']') }}</p>
+<p>{{ php.json_encode([str.contains(text, 'fin', true), (str.contains(text, '東') && str.contains(text, '/')), str.doesntContain(text, 'x'), (str.is('miss*', text, true) || str.is('CAF/*FIN', text, true)), str.startsWith(text, ''), str.isASCII(text)]) }}</p>
+<p>{{ str.excerpt('keep the éléphant here', 'ÉLÉPHANT', 3, '…') }}</p>
+<p>{{ php.json_encode([str.isJSON('{"a":1}'), str.isURL('https://例子.中国/パス'), str.isUUID('00000000-0000-0000-0000-000000000000', 'nil'), str.isULID('01ARZ3NDEKTSV4RRFFQ69G5FAV')]) }}</p>
+<p>{{ php.json_encode(str.parseCallback('Controller@show')) }}</p>

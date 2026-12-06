@@ -1,0 +1,7 @@
+@props({title: nil})
+<article {{ attributes.Class(['card']) }}>
+    @isset(header)<header {{ header.Attributes().Class(['card-head']) }}>{{ header }}</header>@endisset
+    @if (!empty(title))<h3>{{ title }}</h3>@endif
+    <div class="card-body">{{ slot }}</div>
+    @isset(footer)<footer>{{ footer }}</footer>@endisset
+</article>

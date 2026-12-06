@@ -2,6 +2,7 @@ package eval
 
 import (
 	"math"
+	"time"
 
 	format "github.com/bowerbird-si/laravel-go-format"
 	"github.com/bowerbird-si/laravel-go-format/carbon"
@@ -59,6 +60,25 @@ func carbonHelpers(now carbon.DateTime) Namespace {
 	add("toDateString", carbon.ToDateString, 1, 1, checked)
 	add("toDateTimeString", carbon.ToDateTimeString, 1, 2, checked)
 	add("timestamp", carbon.DateTime.Timestamp, 1, 1, checked)
+	add("translatedFormat", func(c *formatCall, d carbon.DateTime, pattern, locale string) (string, error) {
+		if err := datePatternBound(c, d, pattern); err != nil {
+			return "", err
+		}
+		return carbon.TranslatedFormat(d, pattern, locale), nil
+	}, 3, 3, checked)
+	add("calendar", func(d, ref carbon.DateTime, locale string) string { return carbon.Calendar(d, ref, locale) }, 3, 3, checked)
+	add("relative", func(d, ref carbon.DateTime, locale string) (string, error) {
+		return carbon.DiffForHumans(d, ref, true, carbon.HumanOptions{Locale: locale})
+	}, 3, 3, checked)
+	add("diffDays", func(d, ref carbon.DateTime) (float64, error) {
+		return d.DiffInUnit(ref, "day", carbon.DifferenceOptions{})
+	}, 2, 2, checked)
+	add("startOfQuarter", func(d carbon.DateTime) (carbon.DateTime, error) { return d.StartOf("quarter") }, 1, 1, checked)
+	add("between", carbon.DateTime.Between, 4, 4, checked)
+	add("toISOString", func(d carbon.DateTime) string {
+		return d.Time().UTC().Format("2006-01-02T15:04:05.000000Z")
+	}, 1, 1, checked)
+	add("year", func(d carbon.DateTime) int { return d.Time().In(time.UTC).Year() }, 1, 1, checked)
 	add("strtotime", phpStrtotime(now), 1, 2, checked)
 	return Namespace(r)
 }

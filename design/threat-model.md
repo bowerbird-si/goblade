@@ -18,7 +18,7 @@ Default budgets are shared across nested execution of one render:
 | `MaxSourceBytes`, per original or prepared source before lexing | 4 MiB |
 | `MaxParseDepth`, combined Blade and expression/statement AST depth | 256 |
 | `MaxDepth`, render calls | 64 |
-| `MaxOutputBytes`, output bytes | 8 MiB |
+| `MaxOutputBytes`, output bytes and cumulative retained fragment bytes, with separate counters | 8 MiB each |
 | `MaxIterations`, loop steps | 100,000 |
 | `MaxExpansion`, generated collection elements or extension expansion units | 100,000 |
 | `MaxDataDepth`, data traversal | 128 |

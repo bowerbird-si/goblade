@@ -45,9 +45,9 @@ func (e *Error) Unwrap() error { return e.Cause }
 // Budget is render-local, not safe for concurrent use. Nil skips accounting
 // except for data depth checks, which use the default.
 type Budget struct {
-	ctx                                        context.Context
-	limits                                     Limits
-	output, iterations, expansion, depth, work int
+	ctx                                                  context.Context
+	limits                                               Limits
+	output, retained, iterations, expansion, depth, work int
 }
 
 // New creates a budget with fresh counters.
@@ -100,6 +100,15 @@ func (b *Budget) ChargeOutput(n int) error {
 		return nil
 	}
 	return charge(&b.output, n, b.limits.MaxOutputBytes, "output bytes")
+}
+
+// ChargeRetainedOutput applies the output ceiling separately to saved capture
+// copies. Appending a capture to its parent does not spend output bytes again.
+func (b *Budget) ChargeRetainedOutput(n int) error {
+	if b == nil {
+		return nil
+	}
+	return charge(&b.retained, n, b.limits.MaxOutputBytes, "retained capture bytes")
 }
 
 // ChargeIteration counts one loop or collection iteration.

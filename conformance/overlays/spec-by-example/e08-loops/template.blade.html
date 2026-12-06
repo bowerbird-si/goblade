@@ -1,0 +1,8 @@
+@for (i := 1; i <= 3; i += 1)<b>{{ i }}</b>@endfor
+@let(n := 3)
+@while (n > 0)<i>{{ n }}</i>@code(n -= 1)@endwhile
+@foreach (row in rows)
+@foreach (cell in row)
+{{ loop.Parent.Iteration }}.{{ loop.Iteration }}={{ cell }}@if (!loop.Last), @endif
+@endforeach
+@endforeach

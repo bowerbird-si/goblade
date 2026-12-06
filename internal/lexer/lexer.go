@@ -263,13 +263,18 @@ func (l *scan) tags() {
 			local = end + 1
 		}
 		endName := take(l.mask, local, tagByte)
+		attr := take(l.mask, endName, space)
+		if at(l.mask, attr) == '?' {
+			continue
+		}
 		next := at(l.mask, endName)
 		if endName == local || next != '>' && next != '/' && !space(next) {
 			continue
 		}
 		end := delims.tagEnd(endName)
 		if end < 0 {
-			l.error(start, endName, "unclosed component tag")
+			// A string or text snippet can contain an incomplete component
+			// spelling. Without a closing delimiter it is not a tag.
 			continue
 		}
 		self := !closing && l.mask[end-1] == '/'

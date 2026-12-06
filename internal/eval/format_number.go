@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"github.com/bowerbird-si/goblade/internal/value"
 	"math"
 
 	format "github.com/bowerbird-si/laravel-go-format"
@@ -47,6 +48,54 @@ func numberHelpers() Namespace {
 	add("pairs", numberPairs, 2, 4, checked)
 	add("parseInt", number.ParseInt, 1, 1, checked)
 	add("parseFloat", number.ParseFloat, 1, 1, checked)
+	add("localized", func(c *formatCall, style string, n format.PhpNumber, locale, currency string, min, max value.Value) (any, error) {
+		l, err := number.NewLocale(locale, number.ICU76)
+		if err != nil {
+			return nil, err
+		}
+		var precision []int64
+		for i, v := range []value.Value{min, max} {
+			if v.IsNil() {
+				continue
+			}
+			x, err := c.argument(v, int64Type)
+			if err != nil {
+				return nil, err
+			}
+			if i == 1 && len(precision) == 0 {
+				precision = append(precision, 0)
+			}
+			precision = append(precision, x.Int())
+		}
+		o, err := numberOptions(c, precision)
+		if err != nil {
+			return nil, err
+		}
+		switch style {
+		case "decimal":
+			return l.Format(n, o...), nil
+		case "percentage":
+			return l.Percentage(n, o...), nil
+		case "currency":
+			s, ok := l.Currency(n, currency, o...)
+			if !ok {
+				return false, nil
+			}
+			return s, nil
+		}
+		return nil, badFormat("unknown localized number style")
+	}, 6, 6, checked)
+	add("parse", func(s string, kind int) (format.PhpNumber, bool) {
+		l, _ := number.NewLocale("en", number.ICU76)
+		switch kind {
+		case 1:
+			return l.Parse(s, number.ParseInt32)
+		case 2:
+			return l.Parse(s, number.ParseInt64)
+		default:
+			return l.Parse(s)
+		}
+	}, 2, 2, checked)
 	return Namespace(r)
 }
 

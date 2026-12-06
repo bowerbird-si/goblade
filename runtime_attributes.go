@@ -75,3 +75,98 @@ func (b AttributeBag) GobladeAttributeRenderHTML(m *budget.Budget) (any, error) 
 	}
 	return TrustedHTML(t.String), nil
 }
+
+// GobladeAttributeOperation exposes the immutable template-facing bag operations
+// with render budget enforcement. For example, attributes.Class(["wide"]).
+func (b AttributeBag) GobladeAttributeOperation(name string, args []value.Value, m *budget.Budget) (any, error) {
+	if err := m.ChargeExpansion(len(b.attributes)); err != nil {
+		return nil, err
+	}
+	if err := m.ChargeWork(len(b.attributes)); err != nil {
+		return nil, err
+	}
+	switch name {
+	case "InsertBound":
+		if len(args) != 2 {
+			return nil, badType("InsertBound expects a key and a value")
+		}
+		key, err := stringValue(args[0])
+		if err != nil {
+			return nil, err
+		}
+		if err = m.ChargeWork(len(key)); err != nil {
+			return nil, err
+		}
+		// In templates, protect newly supplied values as bound attributes.
+		return b.InsertBound(key, args[1].Unwrap())
+	case "Class", "Style", "Merge":
+		if len(args) != 1 {
+			return nil, badType("attribute operation expects one collection")
+		}
+		if name != "Merge" {
+			isStyle := name == "Style"
+			css, err := cssText(args[0], isStyle, m)
+			if err != nil {
+				return nil, err
+			}
+			return b.Merge(Attributes{{Name: strings.ToLower(name), Value: css}}, true)
+		}
+		rows, err := value.Iter(args[0], m)
+		if err != nil {
+			return nil, err
+		}
+		if err = m.ChargeExpansion(len(rows)); err != nil {
+			return nil, err
+		}
+		defaults := make(Attributes, 0, len(rows))
+		for _, row := range rows {
+			k, err := value.Display(row.Key, m)
+			if err != nil {
+				return nil, err
+			}
+			if err := validateAttributeName(k.String); err != nil {
+				return nil, err
+			}
+			if row.Value.Kind() == value.KindString || row.Value.Kind() == value.KindHTML {
+				if _, err := value.Display(row.Value, m); err != nil {
+					return nil, err
+				}
+			}
+			defaults = append(defaults, Attribute{Name: k.String, Value: row.Value.Unwrap()})
+		}
+		return b.Merge(defaults, true)
+	}
+
+	keys := make([]string, 0, len(args))
+	for _, arg := range args {
+		key, err := stringValue(arg)
+		if err != nil {
+			return nil, err
+		}
+		if err := m.ChargeWork(len(key)); err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+	}
+	switch name {
+	case "Only":
+		return b.Only(keys...), nil
+	case "Except":
+		return b.Except(keys...), nil
+	case "OnlyProps":
+		return b.OnlyProps(keys...), nil
+	case "ExceptProps":
+		return b.ExceptProps(keys...), nil
+	case "WhereStartsWith", "ThatStartWith":
+		return b.WhereStartsWith(keys...), nil
+	case "WhereDoesntStartWith":
+		return b.WhereDoesntStartWith(keys...), nil
+	case "All":
+		if len(keys) != 0 {
+			b = b.Only(keys...)
+		}
+		return value.ReadOnlyEntries(len(b.attributes), b.GobladeAttributeAt), nil
+	default:
+		return nil, badType("unknown attribute operation")
+	}
+}

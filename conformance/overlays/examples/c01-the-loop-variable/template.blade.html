@@ -1,0 +1,5 @@
+<ol>
+@foreach (city in cities)
+    <li @class({'first': loop.First, 'last': loop.Last, 'even': loop.Even})>{{ loop.Iteration }}/{{ loop.Count }} {{ city }} ({{ loop.Remaining }} left)</li>
+@endforeach
+</ol>

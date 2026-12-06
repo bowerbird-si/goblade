@@ -1,0 +1,2 @@
+<p>{{ collect(codes).map(func(c) => php.strtoupper(c)).join(', ') }}</p>
+<p>{{ collect(prices).map(func(p, item) => php.sprintf('%s: %s', item, p)).join(' / ') }}</p>

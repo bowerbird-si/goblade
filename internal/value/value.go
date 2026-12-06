@@ -86,7 +86,7 @@ func Wrap(x any) Value {
 	default:
 		r := reflect.TypeOf(x)
 		switch {
-		case isHostType(r, "HTML"):
+		case isHostType(r, "HTML") || isHostType(r, "Slot"):
 			k = KindHTML
 		case isAttributeBag(r):
 			k = KindAttrs
@@ -130,7 +130,7 @@ func fromReflect(r reflect.Value) Value {
 		switch {
 		case t.Implements(orderedType):
 			k = KindCollection
-		case isHostType(t, "HTML"):
+		case isHostType(t, "HTML") || isHostType(t, "Slot"):
 			k = KindHTML
 		case isAttributeBag(t):
 			k = KindAttrs

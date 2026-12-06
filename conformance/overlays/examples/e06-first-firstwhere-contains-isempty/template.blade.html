@@ -1,0 +1,1 @@
+<p>{{ cities.first().name }} · {{ cities.first_where('slug', 'porto').name }} · {{ (cities.contains('slug', 'faro') ? 'has Faro' : 'no Faro') }} · {{ (cities.is_empty() ? 'empty' : 'not empty') }}</p>

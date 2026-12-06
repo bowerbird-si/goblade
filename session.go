@@ -1,0 +1,198 @@
+package goblade
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/bowerbird-si/goblade/internal/budget"
+	"github.com/bowerbird-si/goblade/internal/eval"
+	"github.com/bowerbird-si/goblade/internal/ir"
+	"github.com/bowerbird-si/goblade/internal/render"
+	"github.com/bowerbird-si/goblade/internal/span"
+)
+
+type session struct {
+	repanic                     bool
+	engine                      *Engine
+	ctx                         context.Context
+	b                           *budget.Budget
+	root, globals               *eval.Scope
+	state                       *RenderState
+	sections, fragments         map[string]render.Capture
+	sectionOrder, fragmentOrder []string
+	stacks                      map[string]*stack
+	once                        map[onceKey]bool
+	region                      *activeRegion
+	depth                       int
+}
+
+type viewRun struct {
+	*session
+	p         *compiledView
+	component *componentFrame
+	slots     *slotCapture
+}
+
+func newSession(e *Engine, ctx context.Context, p preparedRender, repanic bool) *session {
+	return &session{engine: e, repanic: repanic, ctx: ctx, b: p.budget, root: p.scope, globals: p.scope.Isolated(e.cfg.shared), state: &RenderState{},
+		sections: make(map[string]render.Capture), fragments: make(map[string]render.Capture),
+		stacks: make(map[string]*stack), once: make(map[onceKey]bool)}
+}
+
+func (s *session) enter() (func(), error) {
+	if err := s.b.CheckCancellation(); err != nil {
+		return nil, err
+	}
+	if err := s.b.ChargeExpansion(1); err != nil {
+		return nil, err
+	}
+	if err := s.b.ChargeWork(1); err != nil {
+		return nil, err
+	}
+	return s.b.EnterDepth()
+}
+
+func (s *session) view(key string, scope *eval.Scope, data map[string]any, c *componentFrame) (render.Capture, error) {
+	return s.load(key, scope, data, c, nil)
+}
+
+func (s *session) load(key string, scope *eval.Scope, data map[string]any, c *componentFrame, selection *RegionSelection) (render.Capture, error) {
+	leave, err := s.enter()
+	if err != nil {
+		return render.Capture{}, err
+	}
+	defer leave()
+	if err = s.b.ChargeWork(len(key)); err != nil {
+		return render.Capture{}, err
+	}
+	src, err := s.engine.cfg.loadView(key)
+	if err != nil {
+		return render.Capture{}, err
+	}
+	p, err := s.engine.compile(key, src, s.b)
+	if err != nil {
+		return render.Capture{}, err
+	}
+	var selected *ir.Op
+	if selection != nil {
+		selected = p.program.Region(selection.name)
+		if selected == nil || selection.pinned && p.key != selection.revision {
+			return render.Capture{}, &Error{Kind: ErrMissingView, View: key, Message: "missing or stale region selection"}
+		}
+	}
+	return s.runView(p, scope, data, c, selected)
+}
+
+func (s *session) inline(source string, scope *eval.Scope, c *componentFrame) (render.Capture, error) {
+	leave, err := s.enter()
+	if err != nil {
+		return render.Capture{}, err
+	}
+	defer leave()
+	p, err := s.engine.compile("<inline>", Source{Name: "<inline>", Text: source}, s.b)
+	if err != nil {
+		return render.Capture{}, err
+	}
+	return s.runView(p, scope, nil, c, nil)
+}
+
+func (s *session) runView(p *compiledView, scope *eval.Scope, data map[string]any, c *componentFrame, selected *ir.Op) (out render.Capture, err error) {
+	s.depth++
+	defer func() { s.depth-- }()
+	v := viewRun{session: s, p: p, component: c}
+	scope, err = v.hooks(scope, data)
+	if err != nil {
+		return out, v.locate(span.Span{File: 1}, err)
+	}
+	out, err = v.capture(scope, render.Frame{}, func(f render.Frame) error {
+		if selected != nil {
+			return v.locate(selected.Open, v.renderRegion(selected, f, true))
+		}
+		if err := v.machine().Run(p.program.Ops, f); err != nil {
+			return err
+		}
+		return v.runLayouts(f, p.program.Footer)
+
+	})
+	if err != nil {
+		return render.Capture{}, err
+	}
+	return out.TrimView(s.b)
+}
+
+func (v *viewRun) runLayouts(f render.Frame, footer ir.Footer) error {
+	if footer.Separator {
+		if err := f.Output.WriteText("\n"); err != nil {
+			return err
+		}
+	}
+	for _, op := range slices.Backward(footer.Layouts) {
+		name, err := v.viewName(f.Scope, op.Args[0], op.Name == "extendsfirst")
+		if err != nil {
+			return v.locate(op.Open, err)
+		}
+		data, err := v.dataArg(f.Scope, op.Args, 1)
+		if err != nil {
+			return v.locate(op.Open, err)
+		}
+		child, err := v.view(name, f.Scope, data, v.component)
+		if err != nil {
+			return v.callError(op.Open, err)
+		}
+		if err = f.Output.Append(child, true); err != nil {
+			return v.locate(op.Open, err)
+		}
+	}
+	return nil
+}
+
+func (v *viewRun) machine() render.Machine {
+	return render.Machine{Budget: v.b, Repanic: v.repanic, Dispatch: v.dispatch, Test: v.test, Locate: v.locate, Complete: func(out *render.Output) bool {
+		return v.region != nil && v.region.output == out && v.region.complete
+	}}
+}
+
+func (v *viewRun) locate(at span.Span, err error) error {
+	if err == nil || render.IsTransfer(err) {
+		return err
+	}
+	var x *Error
+	if errors.As(err, &x) && x.File != "" && (x.View != v.p.key.view || x.File != v.p.key.file) {
+		return err
+	}
+	return failure(v.p.key.view, v.p, at, err)
+}
+
+func (v *viewRun) callError(at span.Span, err error) error {
+	var x *Error
+	if !errors.As(err, &x) {
+		return failure(v.p.key.view, v.p, at, err)
+	}
+	loc := v.p.source.Resolve(at)
+	cp := *x
+	cp.Stack = append(append([]Frame(nil), x.Stack...), Frame{View: v.p.key.view, File: loc.File, Line: loc.Line, Col: loc.Col})
+	return &cp
+}
+
+func (v *viewRun) capture(scope *eval.Scope, f render.Frame, fn func(render.Frame) error) (render.Capture, error) {
+	out := render.NewOutput(v.b)
+	defer out.Close()
+	f.Scope, f.Output = scope, out
+	err := fn(f)
+	if err != nil && !render.IsTransfer(err) {
+		return render.Capture{}, err
+	}
+	c, copyErr := out.Capture()
+	if copyErr != nil {
+		return render.Capture{}, copyErr
+	}
+	return c, err
+}
+
+func (v *viewRun) body(op *ir.Op, f render.Frame) (render.Capture, error) {
+	return v.capture(f.Scope.Child(), f, func(child render.Frame) error { return v.machine().Run(op.Body, child) })
+}
+
+func badType(msg string) error { return fmt.Errorf("%w: %s", ErrType, msg) }

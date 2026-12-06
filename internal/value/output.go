@@ -11,16 +11,21 @@ import (
 // Echo produces an escaped or raw chunk and reserves its final output bytes.
 // Trusted HTML and the explicitly raw form do not undergo HTML escaping.
 func Echo(v Value, b *budget.Budget, raw bool) (string, error) {
-	return escape(v, b, raw, true)
+	return EchoWithEncoding(v, b, raw, true)
+}
+
+// EchoWithEncoding renders an echo with explicit HTML entity handling.
+func EchoWithEncoding(v Value, b *budget.Budget, raw, double bool) (string, error) {
+	return escape(v, b, raw, true, double)
 }
 
 // EscapeText escapes a value without consuming output bytes. It returns plain
 // text even when the input is explicitly trusted markup.
 func EscapeText(v Value, b *budget.Budget) (string, error) {
-	return escape(v, b, false, false)
+	return escape(v, b, false, false, true)
 }
 
-func escape(v Value, b *budget.Budget, raw, output bool) (string, error) {
+func escape(v Value, b *budget.Budget, raw, output, double bool) (string, error) {
 	reserve := b.CheckOutput
 	if output {
 		reserve = b.ChargeOutput
@@ -36,7 +41,7 @@ func escape(v Value, b *budget.Budget, raw, output bool) (string, error) {
 		return t.String, nil
 	}
 	w := escapeSize{b: b}
-	if _, err = encode.EscapeTo(&w, t.String, true); err != nil {
+	if _, err = encode.EscapeTo(&w, t.String, double); err != nil {
 		return "", err
 	}
 	if err = b.ChargeWork(w.size); err != nil {
@@ -47,7 +52,7 @@ func escape(v Value, b *budget.Budget, raw, output bool) (string, error) {
 	}
 	var out strings.Builder
 	out.Grow(w.size)
-	if _, err = encode.EscapeTo(&out, t.String, true); err != nil {
+	if _, err = encode.EscapeTo(&out, t.String, double); err != nil {
 		return "", err
 	}
 	return out.String(), nil

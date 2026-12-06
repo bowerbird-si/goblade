@@ -1,0 +1,8 @@
+@props({sub: nil, tone: nil, href: nil, label: nil, value: nil})
+@let(tag := (!empty(href) ? 'a' : 'div'))
+<{{ tag }} {{ attributes.Class({[0]: 'ui-kpi', [php.sprintf('tone-%s', tone)]: !empty(tone)}) }} @if (!empty(href)) href="{{ href }}" @endif>
+    <span class="ui-kpi-label">{{ label }}</span>
+    <b class="ui-kpi-value">{{ value }}</b>
+    {{ slot }}
+    @if (!empty(sub))<span class="ui-kpi-sub">{{ sub }}</span>@endif
+</{{ tag }}>
