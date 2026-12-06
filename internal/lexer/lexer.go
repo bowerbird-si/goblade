@@ -295,16 +295,19 @@ func (l *scan) tags() {
 }
 
 func echoDelim(s []byte) (open int, close, style string) {
-	switch {
-	case bytes.HasPrefix(s, []byte("{{{")):
-		return 3, "}}}", "triple"
-	case bytes.HasPrefix(s, []byte("{{")):
-		return 2, "}}", "escaped"
-	case bytes.HasPrefix(s, []byte("{!!")):
-		return 3, "!!}", "raw"
-	default:
+	if len(s) < 2 || s[0] != '{' {
 		return 0, "", ""
 	}
+	if s[1] == '{' {
+		if len(s) >= 3 && s[2] == '{' {
+			return 3, "}}}", "triple"
+		}
+		return 2, "}}", "escaped"
+	}
+	if len(s) >= 3 && s[1] == '!' && s[2] == '!' {
+		return 3, "!!}", "raw"
+	}
+	return 0, "", ""
 }
 
 func (l *scan) statements() {

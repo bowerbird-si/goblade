@@ -135,26 +135,28 @@ func (r *EchoReader) groupEnd(start int, php bool) int {
 	}
 	stack := []groupFrame{{open: start}}
 	for i := start + 1; i < len(s); {
-		if res, ok := tails[i]; ok {
-			if res.end < 0 {
-				return fail(stack)
+		if len(tails) > 0 {
+			if res, ok := tails[i]; ok {
+				if res.end < 0 {
+					return fail(stack)
+				}
+				top := &stack[len(stack)-1]
+				for _, jp := range top.jumps {
+					tails[jp] = res
+				}
+				if closer(s[top.open]) != res.close {
+					cache[top.open] = -1
+					return fail(stack[:len(stack)-1])
+				}
+				cache[top.open] = res.end
+				stack = stack[:len(stack)-1]
+				if len(stack) == 0 {
+					return res.end
+				}
+				i = res.end + 1
+				stack[len(stack)-1].jumps = append(stack[len(stack)-1].jumps, i)
+				continue
 			}
-			top := &stack[len(stack)-1]
-			for _, jp := range top.jumps {
-				tails[jp] = res
-			}
-			if closer(s[top.open]) != res.close {
-				cache[top.open] = -1
-				return fail(stack[:len(stack)-1])
-			}
-			cache[top.open] = res.end
-			stack = stack[:len(stack)-1]
-			if len(stack) == 0 {
-				return res.end
-			}
-			i = res.end + 1
-			stack[len(stack)-1].jumps = append(stack[len(stack)-1].jumps, i)
-			continue
 		}
 		b := s[i]
 		if quote(b) {
@@ -210,13 +212,15 @@ func (r *EchoReader) groupEnd(start int, php bool) int {
 
 func (r *EchoReader) echoEnd(body int, close string) int {
 	s := r.source
-	var memo map[int]int
+	memo := r.suffix[close]
 	var jumps []int
 	end := -1
 	for i := body; i < len(s); {
-		if cached, ok := r.suffix[close][i]; ok {
-			end = cached
-			break
+		if len(memo) > 0 {
+			if cached, ok := memo[i]; ok {
+				end = cached
+				break
+			}
 		}
 		if asciiEqual(s[i:], close) {
 			end = i
@@ -327,8 +331,13 @@ func (r *EchoReader) commentEnd(start int, php bool) int {
 	if php {
 		return commentEnd(s, start, true)
 	}
-	if !bytes.HasPrefix(s[start:], []byte("{{--")) && !bytes.HasPrefix(s[start:], []byte("/*")) &&
-		!bytes.HasPrefix(s[start:], []byte("//")) {
+	if start+1 >= len(s) {
+		return start
+	}
+	b0, b1 := s[start], s[start+1]
+	isComment := (b0 == '/' && (b1 == '/' || b1 == '*')) ||
+		(b0 == '{' && start+3 < len(s) && b1 == '{' && s[start+2] == '-' && s[start+3] == '-')
+	if !isComment {
 		return start
 	}
 	if r.comments == nil {
@@ -336,21 +345,26 @@ func (r *EchoReader) commentEnd(start int, php bool) int {
 		blade, block, line := len(s), len(s), len(s)
 		for i := len(s) - 1; i >= 0; i-- {
 			// Closers start after the entire opener, not within it.
-			if i+8 <= len(s) && bytes.HasPrefix(s[i+4:], []byte("--}}")) {
+			if i+8 <= len(s) && s[i+4] == '-' && s[i+5] == '-' && s[i+6] == '}' && s[i+7] == '}' {
 				blade = i + 8
 			}
-			if i+4 <= len(s) && bytes.HasPrefix(s[i+2:], []byte("*/")) {
+			if i+4 <= len(s) && s[i+2] == '*' && s[i+3] == '/' {
 				block = i + 4
 			}
-			switch {
-			case bytes.HasPrefix(s[i:], []byte("{{--")):
-				r.comments[i] = blade
-			case bytes.HasPrefix(s[i:], []byte("/*")):
-				r.comments[i] = block
-			case bytes.HasPrefix(s[i:], []byte("//")):
-				r.comments[i] = line
-			}
-			if s[i] == '\n' || s[i] == '\r' {
+			switch s[i] {
+			case '{':
+				if i+3 < len(s) && s[i+1] == '{' && s[i+2] == '-' && s[i+3] == '-' {
+					r.comments[i] = blade
+				}
+			case '/':
+				if i+1 < len(s) {
+					if s[i+1] == '*' {
+						r.comments[i] = block
+					} else if s[i+1] == '/' {
+						r.comments[i] = line
+					}
+				}
+			case '\n', '\r':
 				line = i
 			}
 		}
