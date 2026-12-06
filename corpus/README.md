@@ -3,7 +3,7 @@
 This opt-in suite exercises Goblade's migration CLI and renderer on 7,003 Blade views from
 63 Laravel apps, packages, and starter kits. The [manifest](projects.toml) pins the same
 repositories, commits, and view counts as Oxblade's corpus. Git fetches only the pinned
-commits and checks out the selected view paths under the ignored `build/corpus/` directory.
+commits and checks out the selected view paths under the ignored `.build/corpus/` directory.
 The suite never installs or boots the upstream apps. Do not commit any third-party views.
 
 ## Run locally
@@ -13,8 +13,8 @@ repository root.
 
 ```sh
 mkdir -p build
-go build -o build/goblade ./cmd/goblade
-go build -o build/corpusworker ./tools/corpusworker
+go build -o .build/goblade ./cmd/goblade
+go build -o .build/corpusworker ./tools/corpusworker
 scripts/corpus fetch
 scripts/corpus test --go-only
 ```
@@ -54,7 +54,7 @@ The runner compares exact output bytes only when both engines render successfull
 
 ## Read and update the ratchet
 
-`build/corpus-results/observed.json` records per-project counts. The per-project JSON Lines
+`.build/corpus-results/observed.json` records per-project counts. The per-project JSON Lines
 files hold stage diagnostics and bounded excerpts around byte mismatches. A clean view
 migrated without pending markers and compiled. A pending view has at least one migration
 marker and is still compiled and measured when possible.
@@ -68,7 +68,7 @@ it. A baseline records observed coverage, not support for every view.
 
 ## Calibrate the work budget
 
-`build/corpus-results/work-calibration.json` records one row per upstream view and reports
+`.build/corpus-results/work-calibration.json` records one row per upstream view and reports
 p50, p95, p99, and max for each available metric. Original source size covers the entire
 corpus. The compile sample reports migrated source bytes, Go parse and IR compile time,
 and the source-byte work charge the engine applies on compile entry. That charge does not

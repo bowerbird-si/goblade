@@ -99,8 +99,8 @@ func Compile(t *ast.Template, settings Settings) (*Program, []ast.Diagnostic) {
 }
 
 type nesting struct {
-	loop, breakable, component, section bool
-	controlDepth                        int
+	loop, breakable, section bool
+	controlDepth             int
 }
 
 func (c *compiler) fail(at span.Span, msg string) {
@@ -127,12 +127,9 @@ func (c *compiler) lower(nodes []*ast.Node, n nesting) []Op {
 			op.Kind = Code
 		case ast.Component:
 			op.Kind = Component
-			body = nesting{component: true}
+			body = nesting{}
 		case ast.Slot:
 			op.Kind = Slot
-			if !n.component {
-				c.fail(op.Open, "slot outside a component")
-			}
 			body = nesting{}
 		case ast.Directive:
 			op.Kind = Directive
@@ -170,12 +167,9 @@ func (c *compiler) lower(nodes []*ast.Node, n nesting) []Op {
 						c.fail(op.Open, "@"+x.Name+" has no enclosing control construct")
 					}
 				case "component", "componentfirst":
-					body = nesting{component: true}
+					body = nesting{}
 				case "slot":
 					op.Kind = Slot
-					if !n.component {
-						c.fail(op.Open, "slot outside a component")
-					}
 					body = nesting{}
 				case "region":
 					op.Kind, body = Region, nesting{}

@@ -8,6 +8,7 @@ The core module (`github.com/bowerbird-si/goblade`) runs with zero framework dep
 
 - [Getting started](getting-started.md) — install Goblade, choose a loader, render views and inspect typed errors.
 - [Migrating from PHP](migrating-from-php.md) — map PHP Blade templates to Go-first expressions and review semantic differences.
+- [Migration CLI](migration.md) — convert PHP Blade trees and language files with `goblade migrate`, `goblade lang`, and `goblade report`.
 
 ## Core guide
 

@@ -194,3 +194,23 @@ func TestStaticRawPHPAndWhitespace(t *testing.T) {
 		t.Fatalf("got %q (%v), want %q; from %q", got, err, want, r.Template)
 	}
 }
+
+func TestRunSingleFile(t *testing.T) {
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+	srcFile := filepath.Join(srcDir, "welcome.blade.php")
+	if err := os.WriteFile(srcFile, []byte(`Hello {{ $name }}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Run(t.Context(), Options{Source: srcFile, Out: outDir})
+	if err != nil {
+		t.Fatalf("single-file migrate failed: %v", err)
+	}
+	if len(report.Files) != 1 || report.Files[0].Pending != 0 {
+		t.Fatalf("unexpected report: %+v", report)
+	}
+	got, err := os.ReadFile(filepath.Join(outDir, "welcome.blade.html"))
+	if err != nil || string(got) != `Hello {{ php.blade_echo(name) }}` {
+		t.Fatalf("got %q (%v), want Hello {{ php.blade_echo(name) }}", string(got), err)
+	}
+}

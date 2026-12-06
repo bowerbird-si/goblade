@@ -19,7 +19,7 @@ import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / "build"
+BUILD = ROOT / ".build"
 CHECKOUTS = BUILD / "corpus"
 MANIFEST = ROOT / "corpus/projects.toml"
 BASELINE = ROOT / "corpus/baseline.json"
@@ -541,6 +541,7 @@ def main():
     for command in (fetch_parser, test_parser):
         command.add_argument("--jobs", type=int, default=4, choices=range(1, 9), metavar="N")
     test_parser.add_argument("--update-baseline", action="store_true", help="record full-mode counts for review")
+    test_parser.add_argument("--observe", action="store_true", help="write observed counts without comparing to baseline.json")
     test_parser.add_argument("--go-only", action="store_true", help="skip the PHP oracle and check only Go counts")
     test_parser.add_argument("--oracle-dir", type=Path, help="Oxblade conformance directory containing php/")
     args = parser.parse_args()
@@ -552,10 +553,12 @@ def main():
             return 0
         if args.go_only and args.update_baseline:
             parser.error("--update-baseline requires a full PHP run")
+        if args.observe and args.update_baseline:
+            parser.error("--observe cannot be combined with --update-baseline")
         cli, worker = BUILD / "goblade", BUILD / "corpusworker"
         if not os.access(cli, os.X_OK) or not os.access(worker, os.X_OK):
-            parser.error("build build/goblade and build/corpusworker first (see corpus/README.md)")
-        before = None if args.update_baseline else load_baseline(BASELINE)
+            parser.error("build .build/goblade and .build/corpusworker first (see corpus/README.md)")
+        before = None if (args.update_baseline or args.observe) else load_baseline(BASELINE)
         runs = BUILD / "corpus-results"
         runs.mkdir(parents=True, exist_ok=True)
         oracle = None
@@ -587,6 +590,8 @@ def main():
     if args.update_baseline:
         write_json(BASELINE, observed)
         print("Recorded the full baseline. Review the pin and count changes before committing.")
+    elif args.observe:
+        print("Recorded observed counts without comparing to baseline.json.")
     else:
         problems = regressions(before, measurements, keys)
         if problems:

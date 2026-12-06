@@ -65,16 +65,16 @@ jobs:
           composer install --working-dir=../oxblade/conformance/php --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
       - uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
         with:
-          path: goblade/build/corpus
+          path: goblade/.build/corpus
           key: goblade-blade-corpus-v1-${{ hashFiles('goblade/corpus/projects.toml') }}
       - run: scripts/corpus fetch
       - name: Build the CLI and worker
         env:
           GOTOOLCHAIN: local
         run: |
-          mkdir -p build
-          go build -o build/goblade ./cmd/goblade
-          go build -o build/corpusworker ./tools/corpusworker
+          mkdir -p .build
+          go build -o .build/goblade ./cmd/goblade
+          go build -o .build/corpusworker ./tools/corpusworker
       - run: python3 -B -m unittest discover -s corpus
       - run: scripts/corpus test
       - name: Keep the observed counts and work calibration
@@ -83,7 +83,7 @@ jobs:
         with:
           name: corpus-observed
           path: |
-            goblade/build/corpus-results/observed.json
-            goblade/build/corpus-results/work-calibration.json
+            goblade/.build/corpus-results/observed.json
+            goblade/.build/corpus-results/work-calibration.json
           if-no-files-found: ignore
           retention-days: 14

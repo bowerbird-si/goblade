@@ -91,7 +91,7 @@ func (g gitRepo) tree(commit, prefix string) (tree, error) {
 		}
 		files[name] = f[2]
 		if len(files) > maxFiles {
-			return nil, fmt.Errorf("Git tree file limit exceeded")
+			return nil, fmt.Errorf("git tree file limit exceeded")
 		}
 	}
 	return files, nil
@@ -185,7 +185,7 @@ func replay(ctx context.Context, src, dst *os.Root, opts Options) (Report, error
 		}
 		total += len(b)
 		if total > maxTotalBytes {
-			return Result{}, fmt.Errorf("Git input total exceeds %d bytes", maxTotalBytes)
+			return Result{}, fmt.Errorf("git input total exceeds %d bytes", maxTotalBytes)
 		}
 		return Template(name, string(b), cfg)
 	}

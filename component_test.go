@@ -1,6 +1,7 @@
 package goblade
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -81,5 +82,15 @@ func TestRendererSlotContent(t *testing.T) {
 	out, err := e.RenderString(`<x-x><!-- hello --><x-slot:note> <!-- note --> <b>ok</b> </x-slot:note></x-x>`, nil)
 	if err != nil || out != "false|false|true|<!-- note --> <b>ok</b>" {
 		t.Fatalf("%q, %v", out, err)
+	}
+}
+
+func TestTopLevelSlotCompilesAndFailsAtRender(t *testing.T) {
+	e := New(WithLoader(MemoryLoader(map[string]string{
+		"page": `<x-slot:title>Admin</x-slot><p>Body</p>`,
+	})))
+	_, err := e.Render("page", nil)
+	if errors.Is(err, ErrSyntax) || !errors.Is(err, ErrRender) {
+		t.Fatalf("expected compile success and ErrRender outside a component invocation, got %v", err)
 	}
 }

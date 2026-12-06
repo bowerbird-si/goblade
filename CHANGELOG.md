@@ -6,6 +6,25 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- `goblade migrate`, `goblade lang`, and `goblade report` commands
+  (`cmd/goblade`, `internal/migrate`) with a bounded pure-Go PHP parser,
+  whole-construct inert `todo(...)` markers for unsupported PHP syntax,
+  `goblade-migrate.toml` configuration, `--preset livewire`, starter Go
+  view-model structs, `--diff OLD..NEW` Git replay, static PHP return-array
+  dictionary conversion, round-trip conformance verification, and `FuzzMigrate`.
+- Opt-in 63-project / 7,003-view real-world Blade corpus harness (`corpus/`,
+  `scripts/corpus`, `tools/corpusworker`, `.github/workflows/corpus.yml`) and
+  corpus work-cost calibration in `design/work-cost-table.md`.
+- Migration CLI guide (`docs/migration.md`).
+
+### Changed
+
+- Top-level `<x-slot>` and `@slot` declarations compile cleanly and report
+  `ErrRender` if rendered outside an active component invocation, matching
+  Laravel 13.39.0 and supporting layout-slot views and included slot partials.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

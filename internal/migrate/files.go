@@ -219,10 +219,25 @@ type Options struct {
 	Source, Out, Config, Preset, Diff string
 }
 
-// Run converts a view tree or replays a Git range onto previously migrated files.
+// Run converts a view file or tree, or replays a Git range onto previously migrated files.
 func Run(ctx context.Context, opts Options) (Report, error) {
 	report := newReport()
-	src, dst, skip, err := openRoots(opts.Source, opts.Out)
+	sourceDir := opts.Source
+	singleFile := ""
+	if opts.Diff == "" {
+		if info, err := os.Lstat(opts.Source); err == nil {
+			if info.Mode().IsRegular() {
+				if !strings.HasSuffix(opts.Source, ".blade.php") {
+					return report, fmt.Errorf("%s: expected a .blade.php file or directory", opts.Source)
+				}
+				sourceDir = filepath.Dir(opts.Source)
+				singleFile = filepath.Base(opts.Source)
+			} else if !info.IsDir() {
+				return report, fmt.Errorf("%s: not a regular file or directory", opts.Source)
+			}
+		}
+	}
+	src, dst, skip, err := openRoots(sourceDir, opts.Out)
 	if err != nil {
 		return report, err
 	}
@@ -236,7 +251,7 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		return report, err
 	}
 	total := 0
-	err = walk(ctx, src, skip, func(name string) error {
+	visit := func(name string) error {
 		if !strings.HasSuffix(name, ".blade.php") {
 			return nil
 		}
@@ -268,7 +283,11 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		}
 		report.add(res.Report)
 		return nil
-	})
+	}
+	if singleFile != "" {
+		return report, visit(singleFile)
+	}
+	err = walk(ctx, src, skip, visit)
 	return report, err
 }
 
