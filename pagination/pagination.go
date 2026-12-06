@@ -230,7 +230,7 @@ func NewSimple[T any](fetched []T, perPage, currentPage int, opts ...Option) *Si
 }
 
 func newSimple[T any](items []T, perPage, page int, more bool, url func(int) string, s settings) *SimpleView {
-	return &SimpleView{numbered{pageItems{collect(items), max(perPage, 1), s.view}, max(page, 1), url, more}}
+	return &SimpleView{numbered{pageItems{collect(items), max(perPage, 1), s.view}, max(page, 1), url, more && page < math.MaxInt}}
 }
 
 // FromSimplePaginator adapts a Laravel for Go simple page without inventing a total.

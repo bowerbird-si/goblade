@@ -8,7 +8,7 @@
                 </li>
             @else
                 <li>
-                    <a href="{{ paginator.PreviousPageURL() }}" rel="prev" aria-label="{{ pagination_label(__('pagination.previous')) }}">&lsaquo;</a>
+                    <a href="{{ pagination_href(paginator.PreviousPageURL()) }}" rel="prev" aria-label="{{ pagination_label(__('pagination.previous')) }}">&lsaquo;</a>
                 </li>
             @endif
 
@@ -25,7 +25,7 @@
                         @if (page == paginator.CurrentPage())
                             <li class="active" aria-current="page"><span>{{ page }}</span></li>
                         @else
-                            <li><a href="{{ url }}">{{ page }}</a></li>
+                            <li><a href="{{ pagination_href(url) }}">{{ page }}</a></li>
                         @endif
                     @endforeach
                 @endif
@@ -34,7 +34,7 @@
             {{-- Next Page Link --}}
             @if (paginator.HasMorePages())
                 <li>
-                    <a href="{{ paginator.NextPageURL() }}" rel="next" aria-label="{{ pagination_label(__('pagination.next')) }}">&rsaquo;</a>
+                    <a href="{{ pagination_href(paginator.NextPageURL()) }}" rel="next" aria-label="{{ pagination_label(__('pagination.next')) }}">&rsaquo;</a>
                 </li>
             @else
                 <li class="disabled" aria-disabled="true" aria-label="{{ pagination_label(__('pagination.next')) }}">

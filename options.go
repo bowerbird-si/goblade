@@ -59,6 +59,7 @@ func (c config) loadView(key string) (Source, error) {
 type renderConfig struct {
 	fragment          string
 	locale            string
+	localeShare       string
 	selectFragment    bool
 	ctx               context.Context
 	strictMissingKeys bool
@@ -86,6 +87,12 @@ func WithLocale(locale string) Option { return func(c *config) { c.locale = loca
 // as in Render("home", data, WithRenderLocale("nl")).
 func WithRenderLocale(locale string) RenderOption {
 	return func(c *renderConfig) { c.locale = locale }
+}
+
+// WithRenderLocaleShare exposes the selected translation locale in a render
+// binding, for example WithRenderLocaleShare("language") for an HTML layout.
+func WithRenderLocaleShare(name string) RenderOption {
+	return func(c *renderConfig) { c.localeShare = name }
 }
 
 // WithPrecompiler rewrites trusted source before parsing, including loaded

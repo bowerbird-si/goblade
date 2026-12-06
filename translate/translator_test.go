@@ -109,3 +109,65 @@ func TestDirectoryConfinementAndLimits(t *testing.T) {
 		t.Fatal("memory loader accepted traversal")
 	}
 }
+
+func TestStandaloneTranslationLimits(t *testing.T) {
+	// Each leaf fits individually but the third cannot fit the collection's
+	// remaining output allowance. Standalone Get and Choice also cap output.
+	const pattern = ":value:value:value"
+	pairs := []translate.Replacement{{Key: "value", Value: strings.Repeat("x", 1<<20)}}
+	var deep any = "leaf"
+	for range 150 {
+		deep = map[string]any{"child": []any{deep}}
+	}
+	large := make([]any, 100_001)
+	tr, err := translate.New("en", "", translate.MemoryLoader{
+		"en/messages.json": map[string]any{
+			"nested":   []any{pattern, map[string]any{"leaf": pattern}, pattern},
+			"deep":     deep,
+			"large":    large,
+			"expanded": strings.Repeat(":value", 9),
+			"choice":   "one|" + strings.Repeat(":value", 9),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := tr.Get(t.Context(), "messages.nested.0", pairs, ""); err != nil || len(got) != 3<<20 {
+		t.Fatalf("individual leaf: %d bytes, %v", len(got), err)
+	}
+	for _, tt := range []struct{ key, limit string }{
+		{"nested", "output bytes"}, {"deep", "data depth"}, {"large", "expansion"},
+	} {
+		got, err := tr.GetValue(t.Context(), "messages."+tt.key, pairs, "")
+		if got != nil || err == nil || !strings.Contains(err.Error(), tt.limit+" limit") {
+			t.Errorf("%s: got value of type %T and error %v, want nil and %s limit", tt.key, got, err, tt.limit)
+		}
+	}
+	got, err := tr.Get(t.Context(), "messages.expanded", pairs, "")
+	if got != "" || err == nil || !strings.Contains(err.Error(), "output bytes limit") {
+		t.Errorf("Get: got %d bytes and %v, want output byte limit", len(got), err)
+	}
+	got, err = tr.Choice(t.Context(), "messages.choice", 2, pairs, "")
+	if got != "" || err == nil || !strings.Contains(err.Error(), "output bytes limit") {
+		t.Errorf("Choice: got %d bytes and %v, want output byte limit", len(got), err)
+	}
+}
+
+func TestChoicePreservesNumericStringCount(t *testing.T) {
+	tr, err := translate.New("en", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		count any
+		want  string
+	}{
+		{"02", "02 items"},
+		{[]string{"a", "b"}, "2 items"},
+	} {
+		got, err := tr.Choice(t.Context(), "{1} :count item|{2} :count items|[3,*] many", tt.count, nil, "")
+		if err != nil || got != tt.want {
+			t.Errorf("Choice for %v = %q, %v; want %q", tt.count, got, err, tt.want)
+		}
+	}
+}

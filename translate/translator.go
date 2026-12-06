@@ -20,6 +20,15 @@ type Translator struct {
 	locale, fallback string
 }
 
+func lookupBudget(ctx context.Context) *budget.Budget {
+	if b := budget.FromContext(ctx); b != nil {
+		return b
+	}
+	limits := budget.DefaultLimits()
+	limits.MaxWork = 32 << 20
+	return budget.New(limits)
+}
+
 // Locale returns the translator's default locale, e.g. "nl".
 func (t *Translator) Locale() string { return t.locale }
 
@@ -30,7 +39,7 @@ func (t *Translator) Fallback() string { return t.fallback }
 // Missing and nonprintable collection lines display as the key. An empty locale
 // uses the request context, then the translator default.
 func (t *Translator) Get(ctx context.Context, key string, replace []Replacement, locale string) (string, error) {
-	b := budget.FromContext(ctx)
+	b := lookupBudget(ctx)
 	line, err := t.lookup(ctx, b, key, t.resolveLocale(ctx, locale), true, true)
 	if err != nil {
 		return "", err
@@ -41,7 +50,7 @@ func (t *Translator) Get(ctx context.Context, key string, replace []Replacement,
 // GetValue is Get without coercing JSON scalars or collections to template text.
 // A translated collection is copied and its string leaves receive replacements.
 func (t *Translator) GetValue(ctx context.Context, key string, replace []Replacement, locale string) (any, error) {
-	b := budget.FromContext(ctx)
+	b := lookupBudget(ctx)
 	line, err := t.lookup(ctx, b, key, t.resolveLocale(ctx, locale), true, true)
 	if err != nil {
 		return nil, err
@@ -49,18 +58,34 @@ func (t *Translator) GetValue(ctx context.Context, key string, replace []Replace
 	if !line.found || line.json && !truthy(line.v) {
 		return substitute(ctx, b, key, replace)
 	}
-	var copyValue func(any) (any, error)
-	copyValue = func(v any) (any, error) {
+	remaining := b.RemainingOutput()
+	var copyValue func(any, int) (any, error)
+	copyValue = func(v any, depth int) (any, error) {
 		if err := step(ctx, b, 1); err != nil {
+			return nil, err
+		}
+		if err := b.CheckDataDepth(depth); err != nil {
 			return nil, err
 		}
 		switch x := v.(type) {
 		case string:
-			return substitute(ctx, b, x, replace)
+			s, err := substituteWithin(ctx, b, x, replace, nil, remaining)
+			remaining -= len(s)
+			return s, err
 		case map[string]any:
+			if err := b.ChargeExpansion(len(x)); err != nil {
+				return nil, err
+			}
 			out := make(map[string]any, len(x))
 			for k, item := range x {
-				elem, err := copyValue(item)
+				if err := step(ctx, b, len(k)); err != nil {
+					return nil, err
+				}
+				if err := checkOutput(len(k), remaining); err != nil {
+					return nil, err
+				}
+				remaining -= len(k)
+				elem, err := copyValue(item, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -68,9 +93,12 @@ func (t *Translator) GetValue(ctx context.Context, key string, replace []Replace
 			}
 			return out, nil
 		case []any:
+			if err := b.ChargeExpansion(len(x)); err != nil {
+				return nil, err
+			}
 			out := make([]any, len(x))
 			for i, item := range x {
-				elem, err := copyValue(item)
+				elem, err := copyValue(item, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -90,14 +118,14 @@ func (t *Translator) GetValue(ctx context.Context, key string, replace []Replace
 	if line.json && len(replace) > 0 && collectionLen(line.v) == 0 {
 		return substitute(ctx, b, printable(line, key), replace)
 	}
-	return copyValue(line.v)
+	return copyValue(line.v, 0)
 }
 
 // Choice selects a plural translation, e.g. Choice(ctx, "one|:count items", 2, nil, "").
 // Numeric types and countable values are accepted. Missing or nil count
 // replacements receive the number automatically.
 func (t *Translator) Choice(ctx context.Context, key string, count any, replace []Replacement, locale string) (string, error) {
-	b := budget.FromContext(ctx)
+	b := lookupBudget(ctx)
 	if err := step(ctx, b, len(locale)); err != nil {
 		return "", err
 	}
@@ -143,18 +171,24 @@ func (t *Translator) Choice(ctx context.Context, key string, count any, replace 
 	if err := step(ctx, b, len(text)); err != nil {
 		return "", err
 	}
-	return substituteCount(ctx, b, choose(text, n, selector), replace, n)
+	var display any = n
+	if r := reflect.ValueOf(count); r.Kind() == reflect.String {
+		if _, countable := count.(interface{ Len() int }); !countable {
+			display = r.String()
+		}
+	}
+	return substituteWithin(ctx, b, choose(text, n, selector), replace, display, b.RemainingOutput())
 }
 
 // Has reports whether Get can find a line, including group fallbacks.
 func (t *Translator) Has(ctx context.Context, key, locale string) (bool, error) {
-	line, err := t.lookup(ctx, budget.FromContext(ctx), key, t.resolveLocale(ctx, locale), true, true)
+	line, err := t.lookup(ctx, lookupBudget(ctx), key, t.resolveLocale(ctx, locale), true, true)
 	return exists(line, key), err
 }
 
 // HasForLocale reports whether the exact locale has a line, without fallbacks.
 func (t *Translator) HasForLocale(ctx context.Context, key, locale string) (bool, error) {
-	line, err := t.lookup(ctx, budget.FromContext(ctx), key, t.resolveLocale(ctx, locale), false, false)
+	line, err := t.lookup(ctx, lookupBudget(ctx), key, t.resolveLocale(ctx, locale), false, false)
 	return exists(line, key), err
 }
 

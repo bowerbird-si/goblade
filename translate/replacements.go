@@ -19,20 +19,23 @@ type Replacement struct {
 	Value any
 }
 
-func substituteCount(ctx context.Context, b *budget.Budget, line string, pairs []Replacement, number format.PhpNumber) (string, error) {
-	return replace(ctx, b, line, pairs, &number)
-}
-
 func substitute(ctx context.Context, b *budget.Budget, line string, pairs []Replacement) (string, error) {
-	return replace(ctx, b, line, pairs, nil)
+	return substituteWithin(ctx, b, line, pairs, nil, b.RemainingOutput())
 }
 
-func replace(ctx context.Context, b *budget.Budget, line string, pairs []Replacement, count *format.PhpNumber) (string, error) {
+func checkOutput(size, limit int) error {
+	if size > limit {
+		return &budget.Error{Kind: budget.KindLimit, Resource: "output bytes"}
+	}
+	return nil
+}
+
+func substituteWithin(ctx context.Context, b *budget.Budget, line string, pairs []Replacement, count any, limit int) (string, error) {
 	if err := step(ctx, b, len(line)); err != nil {
 		return "", err
 	}
 	if len(pairs) == 0 && count == nil || !strings.Contains(line, ":") {
-		return line, b.CheckOutput(len(line))
+		return checkedLine(line, limit)
 	}
 	if err := b.ChargeExpansion(len(pairs)); err != nil {
 		return "", err
@@ -53,7 +56,7 @@ func replace(ctx context.Context, b *budget.Budget, line string, pairs []Replace
 		if _, ok := values["count"]; !ok {
 			order = append(order, "count")
 		}
-		values["count"] = *count
+		values["count"] = count
 	}
 	m := matcher{{}}
 	for _, key := range order {
@@ -76,7 +79,7 @@ func replace(ctx context.Context, b *budget.Budget, line string, pairs []Replace
 			}
 		}
 	}
-	return m.apply(ctx, b, line)
+	return m.apply(ctx, b, line, limit)
 }
 
 func replacementText(v any) (string, error) {
@@ -158,9 +161,9 @@ func (m matcher) advance(at int, ch byte) int {
 	}
 }
 
-func (m matcher) apply(ctx context.Context, b *budget.Budget, line string) (string, error) {
+func (m matcher) apply(ctx context.Context, b *budget.Budget, line string, limit int) (string, error) {
 	if len(m) == 1 {
-		return line, b.CheckOutput(len(line))
+		return checkedLine(line, limit)
 	}
 	queue := make([]int, 0, len(m)-1)
 	for _, state := range m[0].next {
@@ -194,12 +197,12 @@ func (m matcher) apply(ctx context.Context, b *budget.Budget, line string) (stri
 		}
 	}
 	if len(hits) == 0 {
-		return line, b.CheckOutput(len(line))
+		return checkedLine(line, limit)
 	}
 	var out strings.Builder
 	write := func(s string) error {
-		if len(s) > b.RemainingOutput()-out.Len() {
-			return &budget.Error{Kind: budget.KindLimit, Resource: "output bytes"}
+		if err := checkOutput(len(s), limit-out.Len()); err != nil {
+			return err
 		}
 		if err := b.ChargeWork(len(s)); err != nil {
 			return err
@@ -223,7 +226,7 @@ func (m matcher) apply(ctx context.Context, b *budget.Budget, line string) (stri
 			text = s.text
 			// A Unicode case mapping emits at least one byte per rune.
 			// Avoid casing values that cannot fit even with maximal contraction.
-			if len(text)/4 > b.RemainingOutput()-out.Len() {
+			if len(text)/4 > limit-out.Len() {
 				return "", &budget.Error{Kind: budget.KindLimit, Resource: "output bytes"}
 			}
 			switch s.casing {
@@ -243,4 +246,11 @@ func (m matcher) apply(ctx context.Context, b *budget.Budget, line string) (stri
 		return "", err
 	}
 	return out.String(), nil
+}
+
+func checkedLine(line string, limit int) (string, error) {
+	if err := checkOutput(len(line), limit); err != nil {
+		return "", err
+	}
+	return line, nil
 }

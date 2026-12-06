@@ -71,6 +71,9 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	if len(rc.shared) != 0 {
 		s = s.Overlay(rc.shared)
 	}
+	if rc.localeShare != "" {
+		s = s.Overlay(map[string]any{rc.localeShare: locale})
+	}
 	return preparedRender{budget: b, scope: s.Overlay(bindings), globals: s}, nil
 }
 

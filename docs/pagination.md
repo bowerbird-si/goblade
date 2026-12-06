@@ -38,6 +38,14 @@ Without a framework paginator, use `NewLengthAware(items, total, perPage, curren
 For `NewSimple`, fetch one extra item to signal a next page. It will not be returned
 by `Items()`. For standalone numbered URLs, use `WithPath`, `WithPageName`, and `WithQuery`.
 
+Stock views accept HTTP and HTTPS URLs with a host, and relative targets such
+as `/cities`, `cities/list`, `?cursor=abc`, and `#results`. Relative targets
+cannot contain a scheme before the first `/`, `?`, or `#`. Stock views render
+an empty `href` for other schemes, network-path references (`//host`), backslashes
+in the path, or control characters, including when HTML entities disguise an
+unsafe target. Accepted cursor links are HTML-escaped without decoding entities
+or rewriting the cursor bytes.
+
 ## Choose or override a view
 
 Length-aware pages default to `pagination::tailwind`. Other numbered views are
@@ -54,7 +62,7 @@ mount `pagination.Views()` as the `pagination` namespace fallback.
 ```blade
 <nav aria-label="Pagination">
 @if (paginator.HasMorePages())
-    <a rel="next" href="{{ paginator.NextPageURL() }}">More</a>
+    <a rel="next" href="{{ pagination_href(paginator.NextPageURL()) }}">More</a>
 @endif
 </nav>
 ```
@@ -62,7 +70,10 @@ mount `pagination.Views()` as the `pagination` namespace fallback.
 Use Go method names in custom templates. Length-aware views also receive
 `elements`, an ordered-by-key set of numbered windows and ellipses. Test
 `element.IsGap()` before iterating `@foreach(page, url in element.Pages())`.
-The original window indexes can be sparse. Use `pagination.Data(...)` to
+The original window indexes can be sparse. URL methods return the original
+targets. In a custom view rendered by `Links` or `Render`, call
+`{{ pagination_href(paginator.NextPageURL()) }}` inside a quoted `href` to apply
+the same check and escaping as the stock views. Use `pagination.Data(...)` to
 pass your own bindings. `paginator` is reserved for all three adapters and
 `elements` is reserved only for length-aware views.
 

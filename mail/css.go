@@ -247,24 +247,34 @@ func inlineCSS(ctx context.Context, html, css string) (string, error) {
 		}
 		return cmp.Compare(a.order, b.order)
 	})
+	if err := applyCSS(ctx, doc, rules, maxHTML); err != nil {
+		return "", err
+	}
+	if doc.root == nil {
+		return "", fmt.Errorf("goblade/mail: HTML document has no root")
+	}
+	return doc.render()
+}
+
+func applyCSS(ctx context.Context, doc document, rules []cssRule, retained int) error {
 	work := 4_000_000
 	for _, n := range doc.elements {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return err
 		}
 		var c cascade
 		for _, rule := range rules {
 			if rule.selector.matches(n, &work) {
 				work -= len(rule.declarations)
 				if work < 0 || len(c.list)+len(rule.declarations) > 4096 {
-					return "", goblade.ErrLimit
+					return goblade.ErrLimit
 				}
 				for _, d := range rule.declarations {
 					c.put(d, false)
 				}
 			}
 			if work < 0 {
-				return "", goblade.ErrLimit
+				return goblade.ErrLimit
 			}
 		}
 		if len(c.list) == 0 {
@@ -275,37 +285,46 @@ func inlineCSS(ctx context.Context, html, css string) (string, error) {
 		for _, d := range declarations(old) {
 			inline.put(d, true)
 		}
-		var merged boundedBuffer
-		merged.limit = maxCSS
-		add := func(d declaration) {
-			if merged.Len() != 0 {
-				merged.write(" ")
+		merged := func(yield func(declaration) bool) {
+			for _, d := range c.list {
+				if _, excluded := inline.index[d.name]; d.name != "" && !excluded && !yield(d) {
+					return
+				}
 			}
-			merged.write(d.name)
-			merged.write(": ")
-			merged.write(d.val)
-			merged.write(";")
-		}
-		for _, d := range c.list {
-			if d.name == "" {
-				continue
-			}
-			if _, excluded := inline.index[d.name]; !excluded {
-				add(d)
+			for _, d := range inline.list {
+				if !yield(d) {
+					return
+				}
 			}
 		}
-		for _, d := range inline.list {
-			add(d)
+		size := 0
+		limit := min(maxCSS, retained, work)
+		for d := range merged {
+			bytes := len(d.name) + len(d.val) + len(": ;")
+			if size != 0 {
+				bytes++ // Space between declarations.
+			}
+			if bytes > limit-size {
+				return goblade.ErrLimit
+			}
+			size += bytes
 		}
-		if merged.err != nil {
-			return "", merged.err
+		retained -= size
+		work -= size
+		var style strings.Builder
+		style.Grow(size)
+		for d := range merged {
+			if style.Len() != 0 {
+				style.WriteByte(' ')
+			}
+			style.WriteString(d.name)
+			style.WriteString(": ")
+			style.WriteString(d.val)
+			style.WriteByte(';')
 		}
-		setStyle(n, merged.String())
+		setStyle(n, style.String())
 	}
-	if doc.root == nil {
-		return "", fmt.Errorf("goblade/mail: HTML document has no root")
-	}
-	return doc.render()
+	return nil
 }
 
 func setStyle(n *xhtml.Node, val string) {

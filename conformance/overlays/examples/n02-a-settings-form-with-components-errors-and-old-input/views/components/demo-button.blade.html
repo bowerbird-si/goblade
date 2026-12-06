@@ -1,5 +1,5 @@
 @props({variant: 'primary', href: nil})
-@if (filled(href))
+@if (php.boolval(href))
 <a {{ attributes.Merge({ class: 'btn btn-' + variant }).Except('type') }} href="{{ href }}">{{ slot }}</a>
 @else
 <button {{ attributes.Merge({ type: 'button', class: 'btn btn-' + variant }) }}>{{ slot }}</button>

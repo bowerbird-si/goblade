@@ -8,14 +8,14 @@
                 </li>
             @else
                 <li class="page-item">
-                    <a class="page-link" href="{{ paginator.PreviousPageURL() }}" rel="prev">{{ pagination_label(__('pagination.previous')) }}</a>
+                    <a class="page-link" href="{{ pagination_href(paginator.PreviousPageURL()) }}" rel="prev">{{ pagination_label(__('pagination.previous')) }}</a>
                 </li>
             @endif
 
             {{-- Next Page Link --}}
             @if (paginator.HasMorePages())
                 <li class="page-item">
-                    <a class="page-link" href="{{ paginator.NextPageURL() }}" rel="next">{{ pagination_label(__('pagination.next')) }}</a>
+                    <a class="page-link" href="{{ pagination_href(paginator.NextPageURL()) }}" rel="next">{{ pagination_label(__('pagination.next')) }}</a>
                 </li>
             @else
                 <li class="page-item disabled" aria-disabled="true">

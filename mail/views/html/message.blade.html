@@ -21,7 +21,7 @@
 {{-- Footer --}}
 <x-slot:footer>
 <x-mail::footer>
-© {{ mail_year }} {{ mail_name }}. {{ mail_rights }}
+© {{ mail_year }} {{ mail_name }}. {{ mail_rights_set ? mail_rights : __('All rights reserved.') }}
 </x-mail::footer>
 </x-slot:footer>
 </x-mail::layout>

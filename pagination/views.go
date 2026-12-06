@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"html"
 	"io/fs"
 	"maps"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/bowerbird-si/goblade"
+	"github.com/bowerbird-si/goblade/internal/encode"
 )
 
 //go:embed views/*.blade.html
@@ -132,6 +134,7 @@ func render(ctx context.Context, env *goblade.Environment, paginator any, elemen
 	o.data["pagination_attribute"] = func(key string) string {
 		return fmt.Sprint(label(key))
 	}
+	o.data["pagination_href"] = navigationHref
 	o.data["pagination_item"] = func(item *int) string {
 		if item == nil {
 			return ""
@@ -140,6 +143,35 @@ func render(ctx context.Context, env *goblade.Environment, paginator any, elemen
 	}
 	out, err := env.Render(o.view, o.data, append(o.opts, goblade.WithContext(ctx))...)
 	return goblade.TrustedHTML(strings.TrimLeft(out, " \t\r\n\x00\v")), err
+}
+
+// Checking both spellings rejects ambiguous URLs. Only the original bytes
+// are escaped for output, so arbitrary cursor data never gets re-encoded as
+// URL syntax or interpreted as an HTML entity.
+func navigationHref(raw string) goblade.HTML {
+	if !navigationURL(raw) || !navigationURL(html.UnescapeString(raw)) {
+		return goblade.HTML{}
+	}
+	return goblade.TrustedHTML(encode.Escape(raw, true))
+}
+
+func navigationURL(s string) bool {
+	if strings.IndexFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0 {
+		return false
+	}
+	s = strings.Trim(s, " ")
+	path, _, _ := strings.Cut(s, "?")
+	path, _, _ = strings.Cut(path, "#")
+	if strings.ContainsRune(path, '\\') || strings.HasPrefix(path, "//") {
+		return false
+	}
+	first, _, _ := strings.Cut(path, "/")
+	if !strings.ContainsRune(first, ':') {
+		return true
+	}
+	scheme, host, ok := strings.Cut(path, "://")
+	host, _, _ = strings.Cut(host, "/")
+	return ok && host != "" && (strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https"))
 }
 
 // Translate in the template so the lookup uses the engine's normal locale,

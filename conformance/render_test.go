@@ -50,11 +50,6 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 			return weekend(ctx.Args[0].Value), nil
 		}),
 		goblade.WithShare("weekend", weekend),
-		// These fixture components call Laravel's filled() on optional strings.
-		goblade.WithShare("filled", func(v any) bool {
-			s, ok := v.(string)
-			return ok && strings.Trim(s, " \t\n\r\x00\v") != ""
-		}),
 		goblade.WithShare("pow", math.Pow),
 		goblade.WithShare("icon_tint", func(icon string) string {
 			if icon == "🌍" {

@@ -2,6 +2,7 @@ package pagination_test
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"reflect"
 	"strings"
@@ -149,5 +150,66 @@ func TestStockLabelsUseTranslator(t *testing.T) {
 		if !strings.Contains(plain.String(), want) {
 			t.Errorf("English view missing %q", want)
 		}
+	}
+}
+
+func TestStockNavigationValidatesURLsAndPreservesCursors(t *testing.T) {
+	type links interface {
+		Links(*goblade.Environment, ...pagination.RenderOption) (goblade.HTML, error)
+	}
+	for _, env := range []*goblade.Environment{
+		goblade.New(pagination.Register()),
+		goblade.New(pagination.Register(), goblade.WithoutDoubleEncoding()),
+	} {
+		for _, raw := range []string{"javascript:", "VBScript:", "data:", "javascript&colon;", "java&Tab;script:", "//example.test/path", "\x00javascript:", "vbscript&#58;"} {
+			views := []links{pagination.NewCursor([]int{1}, 1, raw, raw)}
+			// Numbered URLs insert their page query before a literal #.
+			// Only the cursor can preserve an entire numeric HTML entity.
+			if !strings.Contains(raw, "&#") {
+				views = append(views,
+					pagination.NewLengthAware([]int{1}, 4, 1, 2, pagination.WithPath(raw)),
+					pagination.NewSimple([]int{1, 2}, 1, 2, pagination.WithPath(raw)),
+				)
+			}
+			for _, p := range views {
+				got, err := p.Links(env)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, field := range strings.Split(got.String(), `href="`)[1:] {
+					if !strings.HasPrefix(field, `"`) {
+						href, _, _ := strings.Cut(field, `"`)
+						t.Errorf("%T: URL %q was not blanked: %q", p, raw, href)
+					}
+				}
+				if !strings.Contains(got.String(), `href=""`) {
+					t.Errorf("%T: expected blank navigation links for %q", p, raw)
+				}
+			}
+		}
+		for _, raw := range []string{
+			"/cities?cursor=%2f+%2B&amp;x=%3D#results",
+			"cities/list?cursor=abc%2Fdef+%25", "?cursor=abc%3d", "#page:2",
+			"https://example.test/cities?cursor=%2f+%2B&x=%3D", "http://example.test/?cursor=%2f",
+		} {
+			p := pagination.NewCursor([]int{1}, 1, raw, raw)
+			got, err := p.Links(env)
+			escaped := strings.ReplaceAll(raw, "&", "&amp;")
+			if err != nil || p.NextPageURL() != raw || strings.Count(got.String(), `href="`+escaped+`"`) != 2 {
+				t.Errorf("cursor %q not preserved in both links: %s (%v)", raw, got, err)
+			}
+		}
+	}
+}
+
+func TestSimpleMaxIntHasNoNextPage(t *testing.T) {
+	p := pagination.NewSimple([]int{1, 2}, 1, math.MaxInt)
+	if p.HasMorePages() || !p.OnLastPage() || p.NextPageURL() != "" {
+		t.Fatalf("has more %t, last %t, next %q", p.HasMorePages(), p.OnLastPage(), p.NextPageURL())
+	}
+	out, err := p.Links(goblade.New(pagination.Register()), pagination.Template("simple-default"))
+	if err != nil || strings.Contains(out.String(), `rel="next"`) ||
+		!strings.Contains(out.String(), `aria-disabled="true"><span>Next &raquo;</span>`) {
+		t.Fatalf("next must render as disabled at MaxInt: %s (%v)", out, err)
 	}
 }

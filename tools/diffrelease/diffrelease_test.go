@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -59,10 +61,12 @@ func TestCompareRejectsMissingOrMisalignedResults(t *testing.T) {
 }
 
 func TestCompareReportsNewlyEnabled(t *testing.T) {
-	base := report{Cases: []outcome{{ID: "existing"}}, Deferred: []string{"new", "still-deferred"}}
-	head := report{Cases: []outcome{{ID: "existing"}, {ID: "new"}}, Deferred: []string{"still-deferred"}}
+	oracle := oracleCase(t, "group/new", "ok", "")
+	newCase := outcome{ID: "group/new", Bytes: []byte("ok")}
+	base := report{Cases: []outcome{{ID: "existing"}}, Deferred: []string{newCase.ID, "still-deferred"}}
+	head := report{Cases: []outcome{{ID: "existing"}, newCase}, Deferred: []string{"still-deferred"}}
 	var out bytes.Buffer
-	if err := compareReports(&out, base, head, nil); err != nil {
+	if err := compareReports(&out, base, head, nil, oracle); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"1 newly enabled", "compared 1 cases (1 deferred): 0 unexpected diffs"} {
@@ -73,11 +77,52 @@ func TestCompareReportsNewlyEnabled(t *testing.T) {
 	for _, invalid := range []report{
 		{Cases: head.Cases, Deferred: []string{"existing", "still-deferred"}},
 		{Cases: base.Cases, Deferred: head.Deferred},
-		{Cases: []outcome{{ID: "existing"}, {ID: "extra"}, {ID: "new"}}, Deferred: head.Deferred},
-		{Cases: []outcome{{ID: "existing"}, {ID: "new"}}, Deferred: []string{"new", "still-deferred"}},
+		{Cases: []outcome{{ID: "existing"}, {ID: "extra"}, newCase}, Deferred: head.Deferred},
+		{Cases: head.Cases, Deferred: []string{newCase.ID, "still-deferred"}},
 	} {
-		if err := compareReports(&out, base, invalid, nil); err == nil {
+		if err := compareReports(&out, base, invalid, nil, oracle); err == nil {
 			t.Errorf("accepted mismatched report %+v", invalid)
 		}
 	}
+}
+
+func TestCompareReportsRejectsNewlyEnabledOracleMismatches(t *testing.T) {
+	const id = "group/new"
+	base := report{Cases: []outcome{{ID: "existing"}}, Deferred: []string{id}}
+	for _, tt := range []struct {
+		name, expected, setup, got, class, wantError string
+	}{
+		{"wrong bytes", "exact", "", "changed", "", "byte 0"},
+		{"unexpected error", "", "{}", "", "RenderError", `error class oracle="" head="RenderError"`},
+		{"wrong error class", "", `{"expected_error":"ParseError"}`, "", "RenderError", `error class oracle="ParseError" head="RenderError"`},
+		{"expected error", "", `{"expected_error":"ParseError"}`, "", "ParseError", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			oracle := oracleCase(t, id, tt.expected, tt.setup)
+			head := report{Cases: []outcome{{ID: "existing"}, {ID: id, Bytes: []byte(tt.got), Class: tt.class}}}
+			var out bytes.Buffer
+			err := compareReports(&out, base, head, nil, oracle)
+			if (err != nil) != (tt.wantError != "") || err != nil && !strings.Contains(err.Error(), tt.wantError) {
+				t.Fatalf("compareReports returned %v, want %q; output:\n%s", err, tt.wantError, &out)
+			}
+		})
+	}
+}
+
+func oracleCase(t *testing.T, id, expected, setup string) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, filepath.FromSlash(id))
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "expected.html"), []byte(expected), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if setup != "" {
+		if err := os.WriteFile(filepath.Join(dir, "setup.json"), []byte(setup), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
 }

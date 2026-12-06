@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -183,7 +184,7 @@ func run(ctx context.Context, baseRef, corpus, manifest string, out, stderr io.W
 	if reports[0].Identity.Build == reports[1].Identity.Build {
 		return errors.New("replay binaries have the same build identity")
 	}
-	return compareReports(out, reports[0], reports[1], allowed)
+	return compareReports(out, reports[0], reports[1], allowed, filepath.Join(oracle, "cases"))
 }
 
 func commit(ctx context.Context, repo, ref string) (string, error) {
@@ -352,7 +353,7 @@ func readAllow(path string) (map[string]bool, error) {
 
 // A case missing on one side is only expected when the base manifest deferred
 // it. Newly deferred cases would hide potential output regressions.
-func compareReports(out io.Writer, base, head report, allowed map[string]bool) error {
+func compareReports(out io.Writer, base, head report, allowed map[string]bool, oracleCases string) error {
 	deferred := make(map[string]bool, len(base.Deferred))
 	for _, id := range base.Deferred {
 		if id == "" || deferred[id] {
@@ -385,6 +386,9 @@ func compareReports(out io.Writer, base, head report, allowed map[string]bool) e
 		if seen[c.ID] {
 			return fmt.Errorf("HEAD both deferred and rendered %q", c.ID)
 		}
+		if err := verifyEnabled(c, oracleCases); err != nil {
+			return err
+		}
 		seen[c.ID] = true
 		enabled++
 	}
@@ -392,9 +396,41 @@ func compareReports(out io.Writer, base, head report, allowed map[string]bool) e
 		return errors.New("HEAD did not report all cases deferred at base")
 	}
 	if enabled != 0 {
-		fmt.Fprintf(out, "%d newly enabled cases ran only on HEAD (deferred by base)\n", enabled)
+		fmt.Fprintf(out, "%d newly enabled cases verified against the pinned oracle (deferred by base)\n", enabled)
 	}
 	return compare(out, base.Cases, shared, allowed, len(head.Deferred))
+}
+
+func verifyEnabled(c outcome, oracleCases string) error {
+	if !fs.ValidPath(c.ID) || strings.Count(c.ID, "/") != 1 {
+		return fmt.Errorf("invalid oracle case ID %q", c.ID)
+	}
+	dir := filepath.Join(oracleCases, filepath.FromSlash(c.ID))
+	want, err := os.ReadFile(filepath.Join(dir, "expected.html"))
+	if err != nil {
+		return err
+	}
+	var setup struct {
+		ExpectedError string `json:"expected_error"`
+	}
+	setupPath := filepath.Join(dir, "setup.json")
+	raw, err := os.ReadFile(setupPath)
+	if err == nil {
+		if err := json.Unmarshal(raw, &setup); err != nil {
+			return fmt.Errorf("%s: %w", setupPath, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if c.Class != setup.ExpectedError {
+		return fmt.Errorf("newly enabled %s: error class oracle=%q head=%q", c.ID, setup.ExpectedError, c.Class)
+	}
+	if !slices.Equal(c.Bytes, want) {
+		n := commonPrefix(want, c.Bytes)
+		return fmt.Errorf("newly enabled %s: byte %d oracle=%q (%d bytes) head=%q (%d bytes)", c.ID, n,
+			want[n:min(n+32, len(want))], len(want), c.Bytes[n:min(n+32, len(c.Bytes))], len(c.Bytes))
+	}
+	return nil
 }
 
 func compare(out io.Writer, base, head []outcome, allowed map[string]bool, deferred int) error {

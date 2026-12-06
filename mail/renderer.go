@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"github.com/bowerbird-si/goblade"
-	"github.com/bowerbird-si/goblade/translate"
+	"github.com/bowerbird-si/goblade/internal/encode"
 	lmail "go.laravel.com/mail"
+	xhtml "golang.org/x/net/html"
 )
 
 const (
@@ -44,6 +45,7 @@ type settings struct {
 	theme             string
 	clock             func() time.Time
 	rights            string
+	rightsSet         bool
 	opts              []goblade.Option
 }
 
@@ -57,7 +59,7 @@ func WithLoader(app goblade.Loader) Option { return func(s *settings) { s.app = 
 
 // WithApplication sets the header name, URL, and locale used by stock components.
 func WithApplication(name, url, locale string) Option {
-	return func(s *settings) { s.name, s.url, s.locale = name, url, strings.ReplaceAll(locale, "_", "-") }
+	return func(s *settings) { s.name, s.url, s.locale = name, url, locale }
 }
 
 // WithDefaultTheme sets the default CSS theme, for example WithDefaultTheme("brand").
@@ -67,7 +69,7 @@ func WithDefaultTheme(theme string) Option { return func(s *settings) { s.theme 
 func WithClock(clock func() time.Time) Option { return func(s *settings) { s.clock = clock } }
 
 // WithRights sets the stock footer line, for example WithRights("All rights reserved.").
-func WithRights(text string) Option { return func(s *settings) { s.rights = text } }
+func WithRights(text string) Option { return func(s *settings) { s.rights, s.rightsSet = text, true } }
 
 // WithBladeOptions installs Goblade extensions in both channels, for example
 // WithBladeOptions(goblade.WithStrictMissingKeys(true)). The renderer owns the loader.
@@ -102,7 +104,7 @@ type Renderer struct {
 // NewRenderer creates a renderer with embedded stock components.
 // For example, NewRenderer(WithFS(root.FS())).
 func NewRenderer(opts ...Option) *Renderer {
-	s := settings{name: "Laravel", url: "http://localhost", locale: "en", theme: "default", clock: time.Now, rights: "All rights reserved."}
+	s := settings{name: "Laravel", url: "http://localhost", locale: "en", theme: "default", clock: time.Now}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&s)
@@ -123,21 +125,17 @@ func NewRenderer(opts ...Option) *Renderer {
 		}
 		root := goblade.ChainLoader([]goblade.Loader{s.app, files}, nil)
 		loader := goblade.ChainLoader([]goblade.Loader{channelLoader{ch, root}}, map[string]goblade.Loader{"mail": goblade.FSLoader(builtins)})
-		engine := goblade.New(append(append([]goblade.Option(nil), s.opts...),
+		engine := goblade.New(append(append([]goblade.Option{goblade.WithLocale(s.locale)}, s.opts...),
 			goblade.WithLoader(loader),
 			goblade.MaxOutputBytes(maxHTML),
 			goblade.WithClock(s.clock),
 			goblade.WithShare("mail_name", s.name),
 			goblade.WithShare("mail_url", s.url),
 			goblade.WithShare("mail_rights", s.rights),
+			goblade.WithShare("mail_rights_set", s.rightsSet),
 			goblade.WithShare("mail_markdown", func(slot goblade.Slot) (goblade.HTML, error) { return Markdown(slot.String()) }),
 			goblade.WithShare("mail_strip", stripMarkup),
-			goblade.WithShare("mail_link", func(v string) string {
-				if safeURL(v, false) {
-					return v
-				}
-				return ""
-			}),
+			goblade.WithShare("mail_link", stockLink),
 		)...)
 		if ch == "html" {
 			r.html, r.htmlLoader = engine, loader
@@ -146,6 +144,41 @@ func NewRenderer(opts ...Option) *Renderer {
 		}
 	}
 	return r
+}
+
+// Decode before checking, then always escape ampersands (including any
+// remaining entity spellings). The inliner reads that exact canonical URL
+// and re-escapes it on serialization.
+func stockLink(raw string) goblade.HTML {
+	if len(raw) > maxHTML || !safeStockLink(raw) {
+		return goblade.HTML{}
+	}
+	canonical := raw
+	if strings.ContainsRune(raw, '&') {
+		// Attribute entity rules preserve ordinary query pairs such as
+		// &not=1. A literal quote must not end the synthetic attribute.
+		z := xhtml.NewTokenizer(strings.NewReader(`<a href="` + strings.ReplaceAll(raw, `"`, "&#34;") + `">`))
+		if z.Next() != xhtml.StartTagToken {
+			return goblade.HTML{}
+		}
+		_, hasAttr := z.TagName()
+		if !hasAttr {
+			return goblade.HTML{}
+		}
+		_, value, _ := z.TagAttr()
+		canonical = string(value)
+		if !safeStockLink(canonical) {
+			return goblade.HTML{}
+		}
+	}
+	// Always double-escape ampersands (even when WithoutDoubleEncoding is
+	// active) so the HTML parser and recipient receive the exact validated raw
+	// URL, never an entity-decoded scheme mutation.
+	return goblade.TrustedHTML(encode.Escape(escapeURI(raw), true))
+}
+
+func safeStockLink(url string) bool {
+	return strings.IndexFunc(url, func(r rune) bool { return r < ' ' || r == 0x7f }) < 0 && safeURL(url, false)
 }
 
 type channelLoader struct {
@@ -207,12 +240,8 @@ func (r *Renderer) options(ctx context.Context, opts []RenderOption) renderOptio
 			opt(&o)
 		}
 	}
-	locale := translate.LocaleFromContext(ctx)
-	if locale == "" || locale == "0" {
-		locale = r.settings.locale
-	}
 	o.blade = append(o.blade, goblade.WithContext(ctx),
-		goblade.WithRenderShare("mail_locale", strings.ReplaceAll(locale, "_", "-")),
+		goblade.WithRenderLocaleShare("mail_locale"),
 		goblade.WithRenderShare("mail_year", r.settings.clock().Year()))
 	return o
 }

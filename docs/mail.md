@@ -37,6 +37,13 @@ or a pointer to a struct. Use `RenderHTML` or `RenderText` to render only one ch
 The text channel keeps Markdown formatting, so a heading begins with `##`
 rather than becoming text extracted from an HTML heading.
 
+Set the application locale with `mail.WithApplication`. A request locale
+set by `translate.WithLocale` takes precedence, and
+`mail.BladeOptions(goblade.WithRenderLocale("nl"))` overrides both. The
+same locale controls translation in both channels and the HTML language tag.
+The stock footer translates `All rights reserved.` unless you set your own
+line with `mail.WithRights`. The override is not translated.
+
 ## Override components and themes
 
 Both channels include `message`, `layout`, `header`, `footer`, `button`,
@@ -95,6 +102,11 @@ renderer preserves raw HTML, so it is not an HTML sanitizer. Use escaped
 Blade bindings for ordinary values and never pass untrusted markup as
 `goblade.TrustedHTML`. Mail bounds input and output and returns
 `goblade.ErrLimit` for exceeded budgets.
+
+Stock HTML buttons and headers decode HTML entities in the supplied URL,
+reject unsafe schemes and control characters, and escape the resulting URL for
+the attribute. Unlike the Laravel fixture that double-escapes a literal
+`&amp;` in a button URL, the stock button emits a single escaped ampersand.
 
 The stock templates and default theme are adapted from Illuminate Mail.
 See the upstream MIT notice in [NOTICE](../NOTICE).
