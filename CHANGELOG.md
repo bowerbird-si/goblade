@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 ### Added
 
 - `goblade migrate`, `goblade lang`, and `goblade report` commands
@@ -15,8 +17,10 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
   view-model structs, `--diff OLD..NEW` Git replay, static PHP return-array
   dictionary conversion, round-trip conformance verification, and `FuzzMigrate`.
 - Opt-in 63-project / 7,003-view real-world Blade corpus harness (`corpus/`,
-  `scripts/corpus`, `tools/corpusworker`, `.github/workflows/corpus.yml`) and
-  corpus work-cost calibration in `design/work-cost-table.md`.
+  `scripts/corpus`, `tools/corpusworker`, `.github/workflows/corpus.yml`) with
+  a locked sandboxed PHP 8.4 + Go baseline (7,003 compiled views, 0 compile
+  failures, 0 panics, 1,331/1,466 byte-identical real-world renders) and
+  work-cost calibration in `design/work-cost-table.md`.
 - Migration CLI guide (`docs/migration.md`).
 
 ### Changed
@@ -24,6 +28,7 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 - Top-level `<x-slot>` and `@slot` declarations compile cleanly and report
   `ErrRender` if rendered outside an active component invocation, matching
   Laravel 13.39.0 and supporting layout-slot views and included slot partials.
+- Upgraded `package-kit` to `v0.3.3`.
 
 ## [0.3.0] - 2026-12-06
 
