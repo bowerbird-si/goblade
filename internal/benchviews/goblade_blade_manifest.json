@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "package": "benchviews",
+  "goos": "linux",
+  "goarch": "amd64",
+  "tags": null,
+  "config_sha256": "570e9a85b41eec11efa72f335a6eff91867c74475acc29fe5d45a434d6009fe9",
+  "files": {
+    "blade_1dc5ae5b68174891b6aa9850_blade_gen.go": {
+      "view": "layout",
+      "sha256": "dabe78bd64c3858dc64435454856a92e1289a6861a462c3a0c6ff98d617dac88",
+      "fingerprint": "23828414cc2ed23c1b3a58e943f0e86eccfe1f288763278ee0090dc94c3339c9"
+    },
+    "blade_254637f72efcddb6a545bccb_blade_gen.go": {
+      "view": "loop",
+      "sha256": "51bc50c93905ad23ee32f0c3098674c7453e833156a2c980e7654be4dabd85db",
+      "fingerprint": "3de62da3d44a35879aac38e3ba8042ec82b721d4fdb37f6daf6ddbd8f9388e54"
+    },
+    "blade_2ebbc91b03cc63e446d19aed_blade_gen.go": {
+      "view": "conditionals",
+      "sha256": "176f68ef818ddaf7da58997316d377d42e4ddaa5393ee52ce3b3202ce68fcaa2",
+      "fingerprint": "f6b77a2f3e1d0de5e7b36782a7c700f17b6834fb4d18b4c257f93b06a267cc8a"
+    },
+    "blade_31452c6365937965d455b282_blade_gen.go": {
+      "view": "interpolation",
+      "sha256": "75f62b81aead0f218de3a5a005fd3cab514a102934a6450f7eca0f2e2741cbb0",
+      "fingerprint": "1d3171ffe4305a3989fe43ac4500ff3648f1016e3a19f2f9060bb96450fbbb7c"
+    },
+    "blade_634768dae1474506e4bf7d34_blade_gen.go": {
+      "view": "row",
+      "sha256": "221d585d2b35c29879c6e003366a44c27c9f5d422cbd8b088bfefd18dbc8b2dd",
+      "fingerprint": "3678120ddb9b729b24116911f52067da73c700bb5a4dd3a458cb0290c506a3f3"
+    },
+    "blade_7587669ca42e19e8a9aa89df_blade_gen.go": {
+      "view": "fragment",
+      "sha256": "64fd2ef41c0e357c41972fcd90d7f0ac8b7f935588f150cd24ee176b5c814148",
+      "fingerprint": "5c937fdc5ad03030944919bb0fdb5602062909ab86126df25016738f21c7d2f8"
+    },
+    "blade_7b12be43febc6e18259dd77c_blade_gen.go": {
+      "view": "components",
+      "sha256": "f366a63468195b40fff63b7e0106428cdd1eafcfa20ca415b63703e0eeff41c7",
+      "fingerprint": "5d3d8d208af2f0571a9cd4baa57300b005b3100b1bab4ff85d7e7b67d9f2bfe3"
+    },
+    "blade_9472f22c1c3379de9ee6945a_blade_gen.go": {
+      "view": "includes",
+      "sha256": "6e8fdc2f7a9ab3be0c5db409b4f9c7d53225ea0991c829c5dcf65649a3df08de",
+      "fingerprint": "bfab8c712a5672e9edd0469613eb96b5423ebfedaed634545c0a595ad92c2c99"
+    },
+    "blade_9dff50df08c635815f4b19da_blade_gen.go": {
+      "view": "frame",
+      "sha256": "2a6e433d7ac8db82b92e78d550ffdcd3ca1400591f8d5452a24ee6ea6d5c821e",
+      "fingerprint": "914fd3e86698c196d0f9728a3a8aa565218a0ef725762a73a05d916609efefb5"
+    },
+    "blade_a116c9ed46d6207734a43317_blade_gen.go": {
+      "view": "plain",
+      "sha256": "233d6e0221bf1e5f88915689fe22d5240eded50e2014c2989623dde9c2d6138f",
+      "fingerprint": "279ba2b256cb50e2bef641f961537c52286a79381f89e6b8ac6161e5fabbe5a6"
+    },
+    "blade_b1b271743fd2660a265d287a_blade_gen.go": {
+      "view": "components.row",
+      "sha256": "21bce9ca31d5c250752232666c3500306977a6b6f77925455866ad7fcf033a72",
+      "fingerprint": "92df888ab31f5db2f5645ad81c304efb6b57c90c870dc609e7bb0fce4a03cbfe"
+    },
+    "blade_c697d2981bf416569a16cfbc_blade_gen.go": {
+      "view": "region",
+      "sha256": "d005df572bb134d4bfafdac4ef12c07adc991693a15ef34bae51656a53025f30",
+      "fingerprint": "6abe9778ebdc8cf210a9e7edeb028fb92fc409c49ea2583baec98a768aeb7461"
+    },
+    "blade_d1913e95df863f7ebb37c98d_blade_gen.go": {
+      "view": "components.panel",
+      "sha256": "c1fa368e51c8bc3cdf950e8d7f92f4546ced22ec5622aa2b51a5b051a7849d56",
+      "fingerprint": "2664d1235d0851a9b906d1a54cabab2e933f6a8321b247c6361021f5ed3ac3b4"
+    },
+    "blade_f52a4192131c2699e0c65a84_blade_gen.go": {
+      "view": "named-slots",
+      "sha256": "8d0146f1303d0bc94a231ee5de8d377731e8bdfe1e992cf4ac484308c25624a1",
+      "fingerprint": "db35e4fd6c65c96876c21545681754892ced013f8c823901f84a934d1c5982ba"
+    },
+    "blade_fa7496e4ae840306df41bd65_blade_gen.go": {
+      "view": "collection",
+      "sha256": "aa0fd100d785ac1046896786eb5c2b89846544a002532b8e3f9dc63de79ff117",
+      "fingerprint": "84348927880d12372cf865c4d158275edd381483f8d3be88cd71f10d9cf61d4e"
+    },
+    "blade_fe9dd7c3c2723c5d8d7b0cc0_blade_gen.go": {
+      "view": "struct-to-html",
+      "sha256": "1c3534104d341aac5c26f166e7d4041569d19b6db9ad4a885b73685fa0d2a73b",
+      "fingerprint": "b13bfbb8a0e05cbb64c0365f023a2686e5c2810e8ca6523096b9c802a45b0d7f"
+    },
+    "registry_blade_gen.go": {
+      "sha256": "43a72c693cc644261f30b2cedced0a6fd59ff144119a5aea91083ed9f942e794"
+    }
+  }
+}

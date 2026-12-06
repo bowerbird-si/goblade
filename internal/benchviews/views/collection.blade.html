@@ -1,0 +1,1 @@
+@foreach(group, items in collect(Rows).filter(func(r) => r.Active).sort_by('Rank').group_by('Group'))<section><h2>{{ group }}</h2>@foreach(row in items)<li>{{ row.Name }}:{{ row.Rank }}</li>@endforeach</section>@endforeach

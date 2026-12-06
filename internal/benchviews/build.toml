@@ -1,0 +1,8 @@
+[Directives]
+finish = ""
+
+[Regions]
+island = "endisland"
+
+[Models.struct-to-html]
+row = "github.com/bowerbird-si/goblade/internal/benchviews.Row"

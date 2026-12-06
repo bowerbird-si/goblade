@@ -1,0 +1,1 @@
+@foreach(row in Rows)<x-panel :rank="row.Rank"><x-slot:heading><h2>{{ row.Name }}</h2></x-slot:heading><p>{{ row.Group }}</p></x-panel>@endforeach
