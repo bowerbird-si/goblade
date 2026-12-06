@@ -1,0 +1,330 @@
+package check
+
+import (
+	"bytes"
+	"html"
+	"sort"
+	"strings"
+
+	"github.com/bowerbird-si/goblade/internal/ast"
+	"github.com/bowerbird-si/goblade/internal/span"
+	xhtml "golang.org/x/net/html"
+)
+
+func urlAttribute(name string) bool {
+	switch strings.ToLower(name) {
+	case "href", "src", "xlink:href", "action", "formaction", "poster", "background":
+		return true
+	}
+	return false
+}
+
+func normalizedURL(raw string) string {
+	s := html.UnescapeString(raw)
+	s = strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\r' || r == '\n' {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.ToLower(strings.TrimLeftFunc(s, func(r rune) bool { return r <= 0x20 }))
+}
+
+func unsafeScheme(raw string) bool {
+	s := normalizedURL(raw)
+	return strings.HasPrefix(s, "javascript:") || strings.HasPrefix(s, "vbscript:")
+}
+
+func (w *walker) url(at span.Span, name, raw string, dynamicValue bool) {
+	prefix := normalizedURL(raw)
+	if unsafeScheme(raw) {
+		w.note(at, OutcomeInvalid, "url-scheme", "unsafe URL scheme in "+name, "Use an application-validated URL.")
+		return
+	}
+	if !dynamicValue {
+		return
+	}
+	if i := strings.IndexAny(prefix, "/:?#"); i >= 0 && prefix[i] != ':' {
+		return
+	}
+	if strings.HasPrefix(prefix, "https://") || strings.HasPrefix(prefix, "http://") {
+		return
+	}
+	w.note(at, OutcomeDynamic, "url-dynamic", "cannot prove the URL scheme in "+name, "Allow-list URL schemes in Go before rendering. HTML escaping alone does not validate URLs.")
+}
+func (w *walker) attributeEcho(name string, at span.Span, style string, value term, quoted bool) {
+	if !quoted {
+		example := "{{ value }}"
+		if raw := at.Slice(w.source.text); len(raw) <= 80 && !strings.ContainsAny(raw, "\"\n\r") {
+			example = raw
+		}
+		w.note(at, OutcomeInvalid, "unquoted-attribute", "echo in unquoted "+name+" attribute", "Quote the full attribute value, for example "+name+"=\""+example+"\".")
+	}
+	if style == "raw" {
+		w.note(at, OutcomeInvalid, "raw-attribute", "raw echo inside "+name+" attribute", "Use an escaped echo in a quoted attribute.")
+	} else if kind := special(value); kind == "html" || kind == "slot" || kind == "attributes" {
+		w.note(at, OutcomeInvalid, "trusted-attribute", "trusted markup inside "+name+" bypasses attribute escaping", "Pass a plain string as the quoted attribute value.")
+	}
+}
+
+// A zero insertion context is ordinary HTML body output.
+type htmlContext struct {
+	attr, rawTag string
+	quote        byte
+}
+
+type htmlRange struct {
+	start, end int
+	context    htmlContext
+}
+
+type htmlPlan struct {
+	ranges []htmlRange
+	output []*ast.Node
+}
+
+func (w *walker) insertion(n *ast.Node) htmlContext {
+	if w.htmlInput != (htmlContext{}) {
+		return w.htmlInput
+	}
+	ranges := w.source.html.ranges
+	i := sort.Search(len(ranges), func(i int) bool { return ranges[i].end > n.Open.Start })
+	if i < len(ranges) && ranges[i].start <= n.Open.Start {
+		return ranges[i].context
+	}
+	return htmlContext{}
+}
+
+func staticInsertion(name string) bool {
+	switch name {
+	case "include", "includeif", "includeisolated", "includefirst", "includewhen", "includeunless", "each":
+		return true
+	}
+	return false
+}
+
+// These directives may emit arbitrary markup, or output intended for a
+// different HTML context. Unknown extensions are diagnosed by directive().
+func opaqueInsertion(name string) bool {
+	switch name {
+	case "yield", "parent", "stack", "extends", "extendsfirst", "component", "componentfirst",
+		"csrf", "method", "vite", "vitereactrefresh", "json", "js", "class", "style",
+		"checked", "selected", "disabled", "readonly", "required", "bool":
+		return true
+	}
+	return false
+}
+
+// Mask template syntax with equal-length bytes before tokenizing HTML. Output
+// markers are non-space so an include can itself be an unquoted value.
+func planHTML(src string, nodes []*ast.Node) htmlPlan {
+	var p htmlPlan
+	masked := []byte(src)
+	mask := func(a span.Span, c byte) {
+		for i := a.Start; i < a.End; i++ {
+			masked[i] = c
+		}
+	}
+	var visit func([]*ast.Node)
+	visit = func(nodes []*ast.Node) {
+		for _, n := range nodes {
+			switch n.Kind {
+			case ast.Text:
+				continue
+			case ast.Echo:
+				mask(n.Span, 'x')
+				p.output = append(p.output, n)
+			case ast.Comment, ast.Code:
+				mask(n.Span, ' ')
+			case ast.Component, ast.Slot, ast.Directive:
+				if n.Kind == ast.Directive && (staticInsertion(n.Name) || opaqueInsertion(n.Name)) {
+					mask(n.Open, 'x')
+					p.output = append(p.output, n)
+				} else {
+					mask(n.Open, ' ')
+					if n.Kind == ast.Component {
+						p.output = append(p.output, n)
+					}
+				}
+				for _, b := range n.Branches {
+					mask(b.Span, ' ')
+					visit(b.Body)
+				}
+				visit(n.Body)
+			}
+		}
+	}
+	visit(nodes)
+	sort.Slice(p.output, func(i, j int) bool { return p.output[i].Open.Start < p.output[j].Open.Start })
+	z := xhtml.NewTokenizer(bytes.NewReader(masked))
+	pos := 0
+	rawTag := ""
+	for {
+		k := z.Next()
+		raw := z.Raw()
+		at := pos
+		pos += len(raw)
+		switch k {
+		case xhtml.ErrorToken:
+			return p
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			htmlAttrs(raw, func(n string, lo, hi int, quote byte) {
+				p.ranges = append(p.ranges, htmlRange{at + lo, at + hi, htmlContext{attr: n, quote: quote}})
+			})
+			name, _ := z.TagName()
+			switch string(name) {
+			case "iframe", "noembed", "noframes", "noscript", "plaintext", "script", "style", "textarea", "title", "xmp":
+				rawTag = string(name)
+			}
+		case xhtml.TextToken:
+			if rawTag != "" {
+				p.ranges = append(p.ranges, htmlRange{at, pos, htmlContext{rawTag: rawTag}})
+			}
+		case xhtml.EndTagToken:
+			rawTag = ""
+		}
+	}
+}
+
+func (w *walker) checkInheritedText(at span.Span, text string, input htmlContext) {
+	if input == (htmlContext{}) {
+		return
+	}
+	var changes bool
+	switch {
+	case input.rawTag != "":
+		changes = strings.Contains(strings.ToLower(text), "</"+input.rawTag)
+	case input.quote != 0:
+		changes = strings.IndexByte(text, input.quote) >= 0
+	default:
+		changes = text == "" || strings.ContainsAny(text, " \t\r\n\f>\"'=<`")
+	}
+	if changes {
+		w.deferSite(at, "html-context-dynamic", "included text can change the surrounding HTML context")
+	}
+}
+
+func (w *walker) htmlOutput() {
+	p := w.source.html
+	if input := w.htmlInput; input != (htmlContext{}) {
+		// In an inherited attribute or raw-text context, the child's literal
+		// content is not standalone HTML. Warn if it can end that context.
+		var checkText func([]*ast.Node)
+		checkText = func(nodes []*ast.Node) {
+			for _, n := range nodes {
+				if n.Kind == ast.Text {
+					w.checkInheritedText(n.Span, n.Text, input)
+				}
+				checkText(n.Body)
+				for _, b := range n.Branches {
+					checkText(b.Body)
+				}
+			}
+		}
+		checkText(w.source.tree.Nodes)
+	}
+	for _, n := range p.output {
+		ctx := w.insertion(n)
+		if n.Kind == ast.Echo {
+			v := w.echoValues[n.Span.Start]
+			if ctx.attr != "" {
+				w.attributeEcho(ctx.attr, n.Span, n.Name, v, ctx.quote != 0)
+			} else if ctx.rawTag != "" && (n.Name == "raw" || special(v) == "html" || special(v) == "slot" || special(v) == "attributes") {
+				w.deferSite(n.Open, "html-context-dynamic", "trusted output can change the surrounding raw-text context")
+			}
+		} else if ctx != (htmlContext{}) && (n.Kind == ast.Component || opaqueInsertion(n.Name)) {
+			w.deferSite(n.Open, "html-context-dynamic", "cannot establish how this output changes the surrounding HTML context")
+		}
+	}
+	if w.htmlInput != (htmlContext{}) {
+		return // An attribute's URL is checked at its insertion site.
+	}
+	src := w.source.text
+	for _, r := range p.ranges {
+		name := r.context.attr
+		if !urlAttribute(name) {
+			continue
+		}
+		var prefix strings.Builder
+		prev := r.start
+		dynamicValue := false
+		i := sort.Search(len(p.output), func(i int) bool { return p.output[i].Open.Start >= r.start })
+		for ; i < len(p.output) && p.output[i].Open.Start < r.end; i++ {
+			n := p.output[i]
+			prefix.WriteString(src[prev:n.Open.Start])
+			if s, ok := w.echoValues[n.Span.Start].str(); n.Kind == ast.Echo && ok {
+				prefix.WriteString(s)
+			} else {
+				dynamicValue = true
+				break
+			}
+			prev = min(n.Span.End, r.end)
+		}
+		if !dynamicValue {
+			prefix.WriteString(src[prev:r.end])
+		}
+		w.url(span.Span{File: 1, Start: r.start, End: r.end}, name, prefix.String(), dynamicValue)
+	}
+}
+
+func htmlSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
+
+// htmlAttrs reads attribute spans from a token already identified as a start tag.
+func htmlAttrs(raw []byte, visit func(string, int, int, byte)) {
+	i := 1
+	for i < len(raw) && !htmlSpace(raw[i]) && raw[i] != '>' && raw[i] != '/' {
+		i++
+	}
+	spaces := func() {
+		for i < len(raw) && htmlSpace(raw[i]) {
+			i++
+		}
+	}
+	for i < len(raw) {
+		spaces()
+		if i >= len(raw) || raw[i] == '>' {
+			break
+		}
+		if raw[i] == '/' {
+			i++
+			continue
+		}
+		start := i
+		for i < len(raw) && !htmlSpace(raw[i]) && raw[i] != '=' && raw[i] != '>' && raw[i] != '/' {
+			i++
+		}
+		if start == i {
+			i++
+			continue
+		}
+		name := strings.ToLower(string(raw[start:i]))
+		spaces()
+		if i >= len(raw) || raw[i] != '=' {
+			continue
+		}
+		i++
+		spaces()
+		if i >= len(raw) {
+			break
+		}
+		quoted := raw[i] == '"' || raw[i] == '\''
+		if quoted {
+			delimiter := raw[i]
+			i++
+			start = i
+			for i < len(raw) && raw[i] != delimiter {
+				i++
+			}
+			visit(name, start, i, delimiter)
+			if i < len(raw) {
+				i++
+			}
+		} else {
+			start = i
+			for i < len(raw) && !htmlSpace(raw[i]) && raw[i] != '>' {
+				i++
+			}
+			visit(name, start, i, 0)
+		}
+	}
+}

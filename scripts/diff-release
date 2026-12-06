@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+# The driver and replay runners clean their own workspaces. Keep the driver's
+# build here so a normal run or a signal to this wrapper also removes it.
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/goblade-diff-driver-XXXXXXXX")
+scratch=$(CDPATH= cd -- "$scratch" && pwd)
+pid=
+cleanup() {
+    rm -rf -- "$scratch"
+}
+stop() {
+    trap '' INT TERM HUP
+    if [ -n "$pid" ]; then
+        kill -TERM "$pid" 2>/dev/null || true
+        wait "$pid" || true
+    fi
+    exit "$1"
+}
+trap cleanup EXIT
+trap 'stop 130' INT
+trap 'stop 143' TERM
+trap 'stop 129' HUP
+
+GOWORK=off GOFLAGS= go -C "$repo" build -mod=readonly -o "$scratch/diffrelease" ./tools/diffrelease &
+pid=$!
+wait "$pid"
+GOBLADE_DIFFRELEASE_REPO="$repo" "$scratch/diffrelease" "$@" &
+pid=$!
+wait "$pid"

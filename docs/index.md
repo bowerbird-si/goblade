@@ -19,6 +19,7 @@ The core module (`github.com/bowerbird-si/goblade`) runs with zero framework dep
 ## Laravel and testing
 
 - [Laravel for Go](laravel.md) — `blade.Package(...)`, request-scoped directives (`@csrf`, `@error`, `@auth`, `@can`, `@vite`), fragments and `bladetest`.
+- [Static checking](checker.md) — run `goblade check` to type-check templates against Go view models, catch unsafe HTML output and enforce CI policies.
 
 ## Recipes and reference
 

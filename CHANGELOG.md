@@ -6,6 +6,18 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- `goblade check` CLI (`cmd/goblade`) and static type checker (`internal/check`)
+  built on `go/packages` and `go/types` with three-outcome classification
+  (`valid`, `invalid`, `dynamic`), `warn`/`strict`/`ignore` CI policies, text
+  and JSON diagnostics with exact source spans, HTML insertion-context and URL
+  scheme checks across static includes, and host-method signature checks.
+- Separate-build-directory differential release harness (`scripts/diff-release`,
+  `tools/diffrelease`) comparing release tags against `HEAD` on raw output bytes
+  and error classes.
+- Static checking guide (`docs/checker.md`).
+
 ## [0.1.0] - 2026-12-06
 
 ### Added

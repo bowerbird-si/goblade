@@ -1,0 +1,45 @@
+# Static checking
+
+Run `goblade check` to check view names, template expressions and unsafe HTML output before rendering a view.
+
+From a Goblade checkout, build the command with `go build ./cmd/goblade`. Run the resulting binary from your application's Go module:
+
+```shellscript
+goblade check
+goblade check --policy strict --format json
+```
+
+The checker reads `.blade.html` files under `resources/blade` by default. It loads Go types from the current module and looks for Goblade render calls and the Laravel adapter's `View` and `Render` calls. It does not run handlers, render views or call registered functions. The package pattern follows Go's build selection, including its build tags and target platform.
+
+For example, when a handler passes `map[string]any{"user": user}` directly to a render call with a constant view name, the checker uses the Go type of `user` to check `{{ user.Name }}`. A `map[string]any` variable does not reveal the types of its entries. A `map[string]T` gives the checker the element type but cannot prove a particular key is present. For checks inside this repository, `internal/check.Config` also accepts explicit per-view `ViewTypes` and `Bindings` without Go call sites. `ViewTypes` can describe a struct, a pointer to a struct, or a string-keyed map.
+
+## Outcomes and CI
+
+| Outcome | Meaning |
+| --- | --- |
+| `valid` | The site is consistent with the types and sources available to the checker. For example, an exported Go method accepts the supplied arguments. |
+| `invalid` | The checker found a syntax or type error, a missing static target, or an unsafe output pattern. For example, `{{ "a" + 1 }}` cannot be evaluated. |
+| `dynamic` | The checker needs runtime information. Examples include an untyped model, `@include(target)`, and a registered directive with an opaque callback. |
+
+Use `warn` to report dynamic sites without failing, `strict` to fail on them, or `ignore` to hide them. Invalid sites always fail. Exit status `0` means the selected policy passed, `1` means it failed, and `2` means the command could not run, such as when a flag is invalid or a Go package cannot be loaded.
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `--views` | `resources/blade` | Directory to scan. Use one directory containing your views and any `vendor/<namespace>/` overrides. |
+| `--pkg` | `./...` | Go package pattern. Use `--pkg=` to check templates without loading Go code. |
+| `--policy` | `warn` | Treatment of dynamic sites. |
+| `--format` | `text` | Use `json` for machine-readable output. |
+| `--max-source-bytes` | `4194304` | Maximum bytes read per source, excluding the byte used to detect an oversized file. |
+| `--max-parse-depth` | `256` | Maximum parse nesting per source. |
+
+Text mode reports findings as `file:line:column: outcome [code]: message` and may print a suggested fix. JSON includes `outcome`, `failed` and a `diagnostics` array. Each diagnostic has an outcome, code, message, file, line, column, and half-open byte offsets `start` and `end`. The logical `view` and suggested `help` are present when available. JSON also includes valid sites. Under `ignore`, the overall outcome can still be `dynamic` even though those diagnostics are omitted.
+
+## HTML and host calls
+
+Quote interpolated attribute values. Change `<a href={{ url }}>` to `<a href="{{ url }}">`. Use escaped echoes for data. The checker rejects raw echoes of values not known to be `goblade.HTML` and rejects raw echoes inside attributes even when the value is trusted HTML. Pass plain strings into quoted attributes. Trusted markup bypasses normal escaping even in an ordinary echo.
+
+HTML escaping does not make a URL safe. The checker rejects statically unsafe schemes such as `javascript:` and `vbscript:`, and reports interpolated URL schemes it cannot establish as dynamic. Validate and allow-list schemes in Go. See [Security and limits](security.md) for what the runtime does and does not escape.
+
+Template-facing Go methods must be exported. A pointer-receiver method needs a pointer or a genuinely addressable receiver. Map elements and copied struct values do not qualify. A method can take an optional leading `context.Context`, which the renderer supplies, and must return `T` or `(T, error)`. Channel and unsafe-pointer parameters and results are unsupported. The checker does not prove that a method is read-only or that a call will succeed with every runtime value.
+
+A valid result is not a render test. It does not prove that a map key exists, an index is in bounds for runtime data, a pointer is non-nil, or a custom loader, hook or precompiler will produce the expected result. The checker also compares both ternary arms, even though the renderer evaluates only the selected arm. Use render tests alongside static checks.

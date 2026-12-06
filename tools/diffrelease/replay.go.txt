@@ -1,0 +1,193 @@
+// This source is embedded in the driver and compiled into each archive, beside
+// the same candidate conformance host. It must not import the driver.
+package conformance
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/bowerbird-si/goblade"
+)
+
+var (
+	buildStamp string // Linker-set for this one build.
+	oracleRoot = flag.String("diffrelease-oracle", "", "pinned conformance root")
+	resultPath = flag.String("diffrelease-result", "", "replay report path")
+)
+
+type replayIdentity struct {
+	Build, Role, Ref, Commit, Module string
+}
+
+type replayOutcome struct {
+	ID    string
+	Bytes []byte
+	Class string
+}
+
+func TestDiffReleaseReplay(t *testing.T) {
+	var report struct {
+		Identity replayIdentity
+		Cases    []replayOutcome
+		Deferred int
+	}
+	stamp, err := hex.DecodeString(buildStamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(stamp, &report.Identity); err != nil {
+		t.Fatal(err)
+	}
+	// Report the package path from the engine actually linked into the runner.
+	report.Identity.Module = reflect.TypeFor[goblade.Error]().PkgPath()
+	cases := discoverCases(t, filepath.Join(*oracleRoot, "cases"))
+	exceptions := readManifest(t, "divergences.toml")
+	for id := range exceptions {
+		if _, ok := cases[id]; !ok {
+			t.Errorf("manifest entry %q has no oracle case", id)
+		}
+	}
+	overlays := findOverlays(t, cases, exceptions)
+	if t.Failed() {
+		return
+	}
+	for id, c := range sortedCases(cases) {
+		if exceptions[id].status == "deferred" {
+			report.Deferred++
+			continue
+		}
+		t.Run(id, func(t *testing.T) {
+			views := make(map[string]string, len(c.sources))
+			for rel, key := range c.sources {
+				name := overlays[id][rel]
+				if name == "" {
+					name = filepath.Join(c.dir, rel)
+				}
+				source := readFile(t, name)
+				if _, exists := views[key]; exists || !utf8.Valid(source) {
+					t.Fatalf("invalid fixture source %q resolving to %q", name, key)
+				}
+				views[key] = string(source)
+			}
+			setup := readSetup(t, c.dir)
+			data := readData(t, c, setup)
+			var rendered string
+			var err error
+			if laravelCase(id) {
+				rendered, err = renderLaravelFixture(t, c, views, data, setup)
+			} else {
+				rendered, err = renderFixture(views, data, setup)
+			}
+			report.Cases = append(report.Cases, replayOutcome{id, []byte(rendered), replayClass(err)})
+		})
+	}
+	for _, probe := range probes {
+		t.Run(probe.id, func(t *testing.T) {
+			rendered, err := probe.run()
+			report.Cases = append(report.Cases, replayOutcome{probe.id, []byte(rendered), replayClass(err)})
+		})
+	}
+	if t.Failed() {
+		return
+	}
+	slices.SortFunc(report.Cases, func(a, b replayOutcome) int { return strings.Compare(a.ID, b.ID) })
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(*resultPath, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func replayClass(err error) string {
+	if err == nil {
+		return ""
+	}
+	if class := errorClass(err); class != "" {
+		return class
+	}
+	for _, entry := range []struct {
+		kind error
+		name string
+	}{
+		{goblade.ErrType, "TypeError"},
+		{goblade.ErrLimit, "LimitError"},
+		{goblade.ErrDebugAbort, "DebugAbort"},
+		{goblade.ErrRender, "RenderError"},
+	} {
+		if errors.Is(err, entry.kind) {
+			return entry.name
+		}
+	}
+	return fmt.Sprintf("%T", err)
+}
+
+func renderProbe(src string, views map[string]string, data map[string]any, setup fixtureSetup) func() (string, error) {
+	return func() (string, error) {
+		all := map[string]string{"template": src}
+		for name, source := range views {
+			all[name] = source
+		}
+		return renderFixture(all, data, setup)
+	}
+}
+
+var fragmentName = "picked"
+
+var probes = []struct {
+	id  string
+	run func() (string, error)
+}{
+	{"synthetic/echo-and-escaping", renderProbe(
+		`{{ value }}|{!! value !!}|{{ safe }}|@{{ value }}|{{ missing ?? 'fallback' }}`, nil,
+		map[string]any{"value": "<&\"'\\\r\n🌍&amp;", "safe": goblade.TrustedHTML("<em>safe</em>")}, fixtureSetup{})},
+	{"synthetic/w6-slot-bytes-and-attributes", renderProbe(
+		"<x-pill class=\"active\" :data-count=\"2\"><x-slot:title>\x00\v\r\n\t Title \t\r\n\v\x00</x-slot:title>\x00\v\r\n\t \u00a0Body\u00a0 \t\r\n\v\x00</x-pill>",
+		map[string]string{"components.pill": `<b {{ attributes.Merge({class: 'base'}) }}>[{{ title }}]|[{{ slot }}]</b>`}, nil, fixtureSetup{})},
+	{"synthetic/w9-view-bytes", renderProbe(
+		"{{ prefix }}\r\n\t\x00\v\u00a0start|@include('part')|end",
+		map[string]string{"part": "\x00\r\n\v\t included\r\n"},
+		map[string]any{"prefix": "\x00\t\v"}, fixtureSetup{})},
+	{"synthetic/nested-loops", renderProbe(
+		`@foreach(i, row in rows){{ loop.Index }}:{{ i }}[@forelse(v in row){{ loop.Parent.Iteration }}/{{ loop.Last }}={{ v }};@empty empty @endforelse]@endforeach`,
+		nil, map[string]any{"rows": [][]int{{0, -1}, {}, {42}}}, fixtureSetup{})},
+	{"synthetic/sections-and-stacks", renderProbe(
+		`@extends('layout')@section('body')child @parent @endsection @push('scripts')last @endpush @prepend('scripts')first @endprepend`,
+		map[string]string{"layout": `@section('body')parent @show|@stack('scripts')`}, nil, fixtureSetup{})},
+	{"synthetic/fragment", renderProbe(
+		`before @fragment('picked'){{ value }}@endfragment middle @fragment('other')NO @endfragment after`,
+		nil, map[string]any{"value": "<chosen>"}, fixtureSetup{Fragment: &fragmentName})},
+	{"synthetic/region", func() (string, error) {
+		e := goblade.New(goblade.WithLoader(goblade.MemoryLoader(map[string]string{
+			"page": `{{ absent }}@island('cart')<p>{{ item }}</p>@endisland{{ absent }}`,
+		})), goblade.WithRegionView("page"), goblade.WithRegion("island", "endisland", true))
+		view, err := e.TrustedView("page")
+		if err != nil {
+			return "", err
+		}
+		return e.RenderRegion(view, "cart", map[string]any{"item": "<one>"}, goblade.StrictMissingKeys(true))
+	}},
+	{"synthetic/json-and-js", renderProbe(
+		`<script>let a = @json(value); let b = @js(value);</script>`,
+		nil, map[string]any{"value": []string{"</script>", "\"'&", "\u2028\u2029🌍"}}, fixtureSetup{})},
+	{"synthetic/ordered-collection", renderProbe(
+		`{{ php.json_encode(collect({[5]: 'five', x: 'literal', [0]: 'zero'}).map(func(v) => str.upper(v))) }}`,
+		nil, nil, fixtureSetup{})},
+	{"synthetic/formatting-edges", renderProbe(
+		`{{ str.upper('straße') }}|{{ php.number_format(-12.125, 2, ',', '.') }}|{{ number.fileSize(1024, 1) }}|{{ carbon.format(carbon.parse('2024-02-29 23:59:59'), 'Y-m-d H:i:s') }}`,
+		nil, nil, fixtureSetup{})},
+	{"synthetic/missing-view-error", renderProbe(`@include('not-found')`, nil, nil, fixtureSetup{})},
+	{"synthetic/syntax-error", renderProbe(`@if(true) {{ 'unclosed' }}`, nil, nil, fixtureSetup{})},
+	{"synthetic/missing-key-error", renderProbe(`{{ absent.deep }}`, nil, nil, fixtureSetup{ExpectedError: "ErrorException"})},
+}
