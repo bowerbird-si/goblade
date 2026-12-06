@@ -3,7 +3,7 @@
 
 tagline = "Blade templates for Go and Laravel for Go, with Go-first expressions."
 lead = "Render Laravel Blade layouts, components, slots, directives and fragments in Go 1.27+ using a compiled IR and pooled interpreter. Use the standalone engine in any Go program or install the Laravel for Go adapter for request-scoped helpers and bladetest assertions."
-install = "go get github.com/bowerbird-si/goblade@v0.2.0"
+install = "go get github.com/bowerbird-si/goblade@v0.3.0"
 
 [[feature]]
 title = "Blade syntax, Go-first expressions"

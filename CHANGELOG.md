@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Added
 
 - `goblade/translate` loads JSON dictionaries and renders translation helpers
@@ -21,6 +23,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 - The main Laravel byte-oracle suite now runs all 22 previously deferred cases.
   Four documented Go-first divergences remain.
+- Upgraded `package-kit` to `v0.3.2` and added `oxblade` twin and related
+  package links.
 
 ## [0.2.0] - 2026-12-06
 
