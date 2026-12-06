@@ -4,12 +4,12 @@ Date: 2026-12-06
 
 ## Context
 
-The spec leaves choices open. Choices made in chat or review get lost.
+The spec defines observable behavior, but tradeoffs and rejected alternatives are easy to lose.
 
 ## Decision
 
-Each open choice is decided in a numbered file in `design/decisions/`: context, decision, consequences.
+Use one numbered decision file for an open choice. Record the context, decision and consequences. Update the spec when a choice affects behavior.
 
 ## Consequences
 
-Later contributors can see why the package is the way it is, and revisit a decision deliberately.
+The spec remains an operational contract, and decisions can be revisited without reconstructing the original discussion.
