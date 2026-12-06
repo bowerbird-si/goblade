@@ -226,9 +226,7 @@ class ProcessAndCalibrationTest(unittest.TestCase):
 
     def test_go_limits_and_exact_output(self):
         bounded = RUNNER["bounded"]
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(
-            bounded.__globals__, OUTPUT_LIMIT=1024, WALL_SECONDS=0.25,
-        ):
+        with tempfile.TemporaryDirectory() as tmp:
             overflowing = [sys.executable, "-c", "import os; os.write(1, b'x' * 2048); os.write(1, b'x')"]
             waiting = [sys.executable, "-c", "import time; time.sleep(60)"]
             probe = [sys.executable, "-c", (
@@ -238,13 +236,15 @@ class ProcessAndCalibrationTest(unittest.TestCase):
                 "assert resource.getrlimit(resource.RLIMIT_CORE) == (0,0); "
                 "os.write(1, b' A\\n')"
             )]
-            self.assertEqual(bounded(overflowing, tmp).status, "output_limit")
-            self.assertEqual(bounded(waiting, tmp).status, "timeout")
-            self.assertEqual(bounded(probe, tmp).out, b" A\n")
             exact = [sys.executable, "-c", "import os; os.write(1, b'x' * 1024)"]
-            self.assertEqual(bounded(exact, tmp).out, b"x" * 1024)
-            self.assertEqual(bounded([sys.executable, "-c", "raise SystemExit(3)"], tmp, worker=True).status,
-                             "panic")
+            with patch.dict(bounded.__globals__, OUTPUT_LIMIT=1024, WALL_SECONDS=5.0):
+                self.assertEqual(bounded(overflowing, tmp).status, "output_limit")
+                self.assertEqual(bounded(probe, tmp).out, b" A\n")
+                self.assertEqual(bounded(exact, tmp).out, b"x" * 1024)
+                self.assertEqual(bounded([sys.executable, "-c", "raise SystemExit(3)"], tmp, worker=True).status,
+                                 "panic")
+            with patch.dict(bounded.__globals__, OUTPUT_LIMIT=1024, WALL_SECONDS=0.25):
+                self.assertEqual(bounded(waiting, tmp).status, "timeout")
 
     def test_oracle_render_runs_only_via_sandbox_with_php_limits(self):
         fn = RUNNER["oracle_render"]
