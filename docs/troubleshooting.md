@@ -119,9 +119,26 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Fix:** Replace dynamic expressions in the source PHP file with static strings or convert that locale file to JSON directly.
 
+## Generated views fall back to the interpreter at runtime
+
+**Symptom:** Views compiled by `goblade build` render through the interpreter (`stats.InterpreterFallbacks > 0` under `goblade.WithCompiledStats(&stats)`).
+
+**Cause:** The engine falls back to interpreting a view whenever runtime grammar (custom directives, conditions, regions, or namespaces) differs from the build-time config, or when a non-nil runtime precompiler is installed without `verify_transforms = true`.
+
+**Fix:** Match build-time grammar in `blade-build.toml` to your runtime engine registrations, set `Laravel = true` with `verify_transforms = true` when using `goblade/laravel`'s default lowering passes, and inspect `WithCompiledStats(&stats)` in a smoke test. See [Ahead-of-time view generation](codegen.md#transforms-and-custom-grammar).
+
+## `goblade build` fails on `.goblade-build.lock` or a missing manifest
+
+**Symptom:** `goblade build` exits nonzero reporting an active build lock or a missing/corrupt `goblade_blade_manifest.json`.
+
+**Cause:** Writers hold `.goblade-build.lock` for exclusive control of `--out`, and the build refuses to overwrite or prune Go files without both a manifest entry and the generated header line.
+
+**Fix:** Confirm no other build is running before removing a stale `.goblade-build.lock` (or run `--check` only when no writer is active). If the manifest is missing or corrupt, do not delete only the manifest and rebuild in place — regenerate into a fresh `--out` directory and update your import path. See [Regeneration and CI](codegen.md#regeneration-and-ci).
+
 ## Next steps
 
 - [Getting started](getting-started.md) — install Goblade, configure a loader, and inspect `*goblade.Error`.
+- [Ahead-of-time view generation](codegen.md) — compile Blade views to Go with `goblade build` and verify with `--check`.
 - [Migration CLI](migration.md) — convert PHP Blade trees, replay Git diffs, and read the corpus baseline.
 - [Migrating from PHP](migrating-from-php.md) — Go-first expression equivalents and semantic differences.
 - [Security and limits](security.md) — trust boundaries, `TrustedHTML`, and resource budgets.

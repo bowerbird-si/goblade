@@ -306,3 +306,11 @@ func main() {
 	fmt.Println("See laravel/cookbook_test.go for the runnable test.")
 }
 ```
+
+## Next steps
+
+- [Getting started](getting-started.md) — loaders, render entry points, and typed errors.
+- [Ahead-of-time view generation](codegen.md) — compile views into Go with `goblade build`.
+- [Laravel for Go](laravel.md) — `blade.Package(...)`, fragments, and `bladetest` assertions.
+- [Migration CLI](migration.md) — convert PHP Blade views and language files.
+- [Troubleshooting](troubleshooting.md) — `goblade.Err*` reference table and common fixes.

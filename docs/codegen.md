@@ -6,7 +6,7 @@ Generate Go code from Blade views before building your application. Generated an
 
 Put `Hello {{ name }}` in `resources/blade/welcome.blade.html`, then run this from your application module.
 
-```shellscript
+```sh
 goblade build
 goblade build --check
 ```
@@ -66,3 +66,35 @@ Give the build exclusive control of its output directory. Writers hold `.goblade
 If the manifest is missing or corrupt, regenerate into a fresh `--out` directory and update your application's import. If type discovery scans the old directory or imports its registry, move the whole old directory out of the scanned module or update those imports first. Do not delete just the manifest and rebuild in place. Without it, the build cannot replace conflicting files or recognize obsolete generated files for pruning.
 
 For a smoke test, pass `goblade.WithCompiledStats(&stats)` to a render. `CompiledViews` counts generated view entries, `FastOps` counts generated operations that took a specialized path, `FallbackOps` counts generated operations using the shared evaluator or generic operation handler, and `InterpreterFallbacks` counts fully interpreted views, including inline component templates.
+
+## Performance and when to use codegen
+
+Both execution paths share the same conformance suite, resource limits, and escaping rules. In the M7 benchmark suite (10 warm string workloads on Linux/amd64, AMD Ryzen 5 3600, Go 1.27.4, `benchstat` across 6 samples), generated code was **1.36× faster** overall (geometric mean `-26.64%` time, `-12.06%` allocations) than the cached-IR interpreter:
+
+| Workload | Goblade interpreter | Goblade compiled | Speedup vs. interpreter | Speedup vs. `html/template` |
+| --- | ---: | ---: | ---: | ---: |
+| `Includes1000` (1,000 partials) | 4.63 ms | 2.19 ms | 2.12× (`-52.8%`) | 1.37× (`-26.8%`) |
+| `Loop1000` (1,000 dynamic rows) | 2.50 ms | 1.35 ms | 1.84× (`-45.7%`) | 1.83× (`-45.3%`) |
+| `PlainText` | 2.51 µs | 1.37 µs | 1.82× (`-45.2%`) | 0.19× |
+| `Layout` (inheritance + stack) | 16.6 µs | 10.8 µs | 1.53× (`-34.9%`) | 0.47× |
+| `Interpolation` | 4.04 µs | 2.67 µs | 1.51× (`-33.8%`) | ~ (`0.99×`) |
+| `ComponentsNamedSlots1000` | 16.5 ms | 13.0 ms | 1.27× (`-21.0%`) | 0.38× |
+| `StructToHTML1000` (1,000 Go structs) | 2.38 ms | 2.17 ms | ~ (`1.10×`) | 1.55× (`-35.5%`) |
+| **10-workload geometric mean** | — | — | **1.36× (`-26.6%`)** | **0.64×** |
+
+A tilde (`~`) means `benchstat` did not detect a statistically significant difference at the 5% level. Compiled views did not beat the interpreter on anonymous components (`Components1000`) or collection pipelines (`CollectionPipeline1000`), where shared scope, iterator, and `AttributeBag` work still dominates, and cold startup on tiny templates favors the interpreter when you construct a fresh engine per render (always reuse one `*goblade.Engine`). Against `html/template`, compiled Goblade was faster on `Loop1000`, `StructToHTML1000`, and `Includes1000`, while `html/template` remained faster on plain text, layouts, components, and pipelines because stdlib templates do not model Blade's dynamic layout, slot, and attribute-bag semantics.
+
+**Choosing a mode:**
+
+- Start with the **cached-IR interpreter** (`DirLoader` with reload during development, `FSLoader` with `embed.FS` in production) when you want zero codegen steps.
+- Add **`goblade build`** when you want faster warm loops, partials, and layouts, self-contained generated packages that do not need `.blade.html` files at runtime, or CI drift checks via `goblade build --check`.
+
+See [design/PERFORMANCE.md](https://github.com/bowerbird-si/goblade/blob/main/design/PERFORMANCE.md) in the repository for all 10 warm, cold, writer, fragment/region, and `pprof` tables plus exact reproduction commands.
+
+## Next steps
+
+- [Getting started](getting-started.md) — install Goblade, choose a loader, and inspect `*goblade.Error`.
+- [Static checking](checker.md) — run `goblade check` alongside `goblade build --check` in CI.
+- [Laravel for Go](laravel.md) — combine `Laravel = true` and `verify_transforms = true` with `goblade/laravel`.
+- [Migration CLI](migration.md) — convert PHP Blade trees before running `goblade build`.
+- [Troubleshooting](troubleshooting.md) — diagnose interpreter fallbacks, `.goblade-build.lock`, and manifest issues.

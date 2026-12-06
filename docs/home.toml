@@ -2,8 +2,8 @@
 # docs/index.md. Keep the claims in step with the README; every example here is checked against it.
 
 tagline = "Blade templates for Go and Laravel for Go, with Go-first expressions."
-lead = "Render Laravel Blade layouts, components, slots, directives and fragments in Go 1.27+ using a compiled IR and pooled interpreter. Use the standalone engine in any Go program or install the Laravel for Go adapter for request-scoped helpers and bladetest assertions."
-install = "go get github.com/bowerbird-si/goblade@v0.5.0"
+lead = "Render Laravel Blade layouts, components, slots, directives and fragments in Go 1.27+ using a compiled IR, pooled interpreter, or ahead-of-time Go code generation (`goblade build`). Use the standalone engine in any Go program or install the Laravel for Go adapter for request-scoped helpers and bladetest assertions."
+install = "go get github.com/bowerbird-si/goblade"
 
 [[feature]]
 title = "Blade syntax, Go-first expressions"
@@ -28,6 +28,10 @@ text = "Depend on `github.com/bowerbird-si/goblade` directly with `MemoryLoader`
 [[feature]]
 title = "Blade migration CLI and corpus baseline"
 text = "Convert `*.blade.php` trees and PHP language files without running PHP using `goblade migrate`, `goblade lang` and `goblade report` — exercised across 7,003 views from 63 real-world Laravel projects with zero panics or compile failures."
+
+[[feature]]
+title = "Ahead-of-time Go code generation"
+text = "Compile `.blade.html` trees into Go with `goblade build` (1.36× faster geomean across 10 warm workloads, up to 2.12× on partials and 1.84× on loops vs. the interpreter), verify in CI with `--check`, and mix compiled and interpreted views via `viewsgen.Option()`."
 
 [[example]]
 title = "Render a Blade template in Go"
@@ -89,4 +93,16 @@ goblade migrate resources/views --out resources/blade --report migration.json
 goblade report migration.json
 goblade lang lang --out resources/lang-json
 goblade check --views resources/blade --pkg ''
+"""
+
+[[example]]
+title = "Compile Blade views ahead of time into Go"
+text = "Run `goblade build` (and `goblade build --check` in CI) to generate a `viewsgen` package, then register it with `viewsgen.Option()`."
+lang = "go"
+code = """
+// Generate viewsgen/ from resources/blade/*.blade.html:
+//   goblade build && goblade build --check
+
+engine := goblade.New(viewsgen.Option())
+html, err := engine.Render("welcome", map[string]any{"name": "Ada"})
 """

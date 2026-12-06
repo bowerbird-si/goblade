@@ -4,7 +4,7 @@ Run `goblade check` to check view names, template expressions and unsafe HTML ou
 
 From a Goblade checkout, build the command with `go build ./cmd/goblade`. Run the resulting binary from your application's Go module:
 
-```shellscript
+```sh
 goblade check
 goblade check --policy strict --format json
 ```
@@ -43,3 +43,10 @@ HTML escaping does not make a URL safe. The checker rejects statically unsafe sc
 Template-facing Go methods must be exported. A pointer-receiver method needs a pointer or a genuinely addressable receiver. Map elements and copied struct values do not qualify. A method can take an optional leading `context.Context`, which the renderer supplies, and must return `T` or `(T, error)`. Channel and unsafe-pointer parameters and results are unsupported. The checker does not prove that a method is read-only or that a call will succeed with every runtime value.
 
 A valid result is not a render test. It does not prove that a map key exists, an index is in bounds for runtime data, a pointer is non-nil, or a custom loader, hook or precompiler will produce the expected result. The checker also compares both ternary arms, even though the renderer evaluates only the selected arm. Use render tests alongside static checks.
+
+## Next steps
+
+- [Ahead-of-time view generation](codegen.md) — generate Go code with `goblade build` and verify in CI with `--check`.
+- [Migration CLI](migration.md) — convert PHP Blade views and run `goblade check` over the output.
+- [Security and limits](security.md) — runtime escaping rules, `TrustedHTML`, and resource budgets.
+- [Troubleshooting](troubleshooting.md) — error sentinels and common template fixes.

@@ -1,6 +1,6 @@
 # Translations
 
-Load JSON dictionaries or use literal messages in Goblade templates. The engine can select plural forms, fill placeholders, and use a different locale for each request.
+Load JSON dictionaries or literal messages in Goblade templates to select plural forms, fill placeholders, and switch locales per request.
 
 ## Add a dictionary
 

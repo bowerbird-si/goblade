@@ -3,7 +3,7 @@
 Install Goblade in Go 1.27 or later, configure a view loader, reuse one Engine across requests and inspect structured render errors.
 
 ```sh
-go get github.com/bowerbird-si/goblade@v0.5.0
+go get github.com/bowerbird-si/goblade
 ```
 
 ## Quick example
@@ -73,6 +73,7 @@ Unwrap `*goblade.Error` with `errors.As(err, &bladeErr)` to log `View`, `File`, 
 - [Expressions and syntax](syntax.md) — Go-first expressions, collections and formatting helpers.
 - [Components and slots](components.md) — anonymous and Go components, `@props`, `@aware` and `AttributeBag`.
 - [Directives](directives.md) — layouts, stacks, fragments, regions and engine extensions.
+- [Ahead-of-time view generation](codegen.md) — compile `.blade.html` trees into Go with `goblade build`, inspect benchmarks, and choose between codegen and the interpreter.
 - [Laravel for Go](laravel.md) — `goblade/laravel` adapter and `bladetest` assertions.
 - [Cookbook](cookbook.md) — compiled recipes covering standalone and Laravel workflows.
 - [Troubleshooting](troubleshooting.md) — common Go-first, fragment, Laravel and limit fixes.
