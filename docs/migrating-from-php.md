@@ -1,6 +1,38 @@
 # Migrating from PHP
 
-Port Blade markup and directive structure first, then replace PHP expressions with Go-first equivalents. For a first pass over a view tree, use [the migration CLI](migration.md).
+Port Blade markup and directives first, then replace PHP expressions with Go-first equivalents or run the migration CLI for a first pass.
+
+For an existing Laravel view tree and `lang/` directory, start with `goblade migrate` and `goblade lang` in [the migration CLI guide](migration.md). The migrator has been exercised across 7,003 views from 63 real-world Laravel projects with zero panics or compile failures; see [the corpus results](migration.md#real-world-corpus-results) for clean vs. pending counts and byte-comparison coverage.
+
+## Before and after
+
+PHP Blade (`resources/views/account.blade.php`):
+
+```blade
+<h1>{{ $user?->name ?? 'Guest' }}</h1>
+@if($orderCount)
+    <ul>
+    @foreach($orders as $index => $order)
+        <li>{{ $index . ': ' . Str::slug($order->title) }}</li>
+    @endforeach
+    </ul>
+@endif
+```
+
+Goblade (`resources/blade/account.blade.html`):
+
+```blade
+<h1>{{ user?.Name ?? 'Guest' }}</h1>
+@if(orderCount > 0)
+    <ul>
+    @foreach(index, order in orders)
+        <li>{{ index }}: {{ str.slug(order.Title) }}</li>
+    @endforeach
+    </ul>
+@endif
+```
+
+## Expression and directive mapping
 
 | PHP Blade | Goblade |
 | --- | --- |
@@ -14,6 +46,9 @@ Port Blade markup and directive structure first, then replace PHP expressions wi
 | `{{ $a . $b }}` | `{{ a + b }}` for strings. |
 | `@props(['tone' => 'neutral'])` | `@props({tone: 'neutral'})` |
 | PHP component class | A Go component registered with `WithComponent`, or an anonymous view. |
+| `lang/en/messages.php` | Export static PHP arrays to JSON with `goblade lang`. |
+
+## Key semantic differences
 
 There is no PHP execution, loose equality, implicit PHP scalar coercion,
 or application-wide PHP service lookup. Go maps do not preserve caller
@@ -25,3 +60,11 @@ Compare rendered bytes with representative inputs before replacing a view,
 including blank lines, missing fields, attribute entity handling, and nested slots.
 Goblade checks supported behavior against Laravel 13.39.0 fixtures. That coverage
 does not extend to all PHP Blade templates or application-specific directives.
+
+## Next steps
+
+- [Migration CLI](migration.md) — batch-convert `.blade.php` trees, replay Git diffs, export PHP language files, and inspect corpus coverage.
+- [Expressions and syntax](syntax.md) — full Go-first expression grammar, collections, and formatting helpers.
+- [Laravel for Go](laravel.md) — request-scoped directives, fragments, and `bladetest`.
+- [Static checking](checker.md) — type-check converted views against your Go structs in CI.
+- [Troubleshooting](troubleshooting.md) — fixes for `ErrType`, `ErrMissingKey`, `??`, and migration CLI pitfalls.

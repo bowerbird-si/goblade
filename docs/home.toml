@@ -25,6 +25,10 @@ text = "Configure explicit budgets for source bytes, parse depth, render depth, 
 title = "Core without the framework"
 text = "Depend on `github.com/bowerbird-si/goblade` directly with `MemoryLoader`, `DirLoader`, `FSLoader` or `ChainLoader` and zero Laravel dependency."
 
+[[feature]]
+title = "Blade migration CLI and corpus baseline"
+text = "Convert `*.blade.php` trees and PHP language files without running PHP using `goblade migrate`, `goblade lang` and `goblade report` — exercised across 7,003 views from 63 real-world Laravel projects with zero panics or compile failures."
+
 [[example]]
 title = "Render a Blade template in Go"
 text = "Create one engine with a loader and reuse it across renders; `{{ expr }}` escapes HTML automatically."
@@ -74,4 +78,15 @@ bladetest.Assert(t, &recorder, res).
 	AssertViewHas("title", "Account").
 	AssertFragment("form").
 	AssertSee("Save")
+"""
+
+[[example]]
+title = "Migrate a Laravel Blade tree and language files"
+text = "Convert PHP Blade views into `.blade.html`, review flagged PHP-only constructs in a report, export static PHP translation arrays to JSON, and type-check the result."
+lang = "sh"
+code = """
+goblade migrate resources/views --out resources/blade --report migration.json
+goblade report migration.json
+goblade lang lang --out resources/lang-json
+goblade check --views resources/blade --pkg ''
 """

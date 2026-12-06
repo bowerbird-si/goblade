@@ -2,6 +2,25 @@
 
 Common fixes for Go-first booleans, ErrMissingKey, null coalescing, unknown directives, RenderFragment fallbacks, resources/blade paths and limits.
 
+## Error reference
+
+Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Error` with `errors.As(err, &bladeErr)` for `View`, `File`, `Line`, `Col`, `Snippet`, and `Stack` (log internally; never expose raw template diagnostics to HTTP clients).
+
+| Sentinel | Cause | Typical fix |
+| --- | --- | --- |
+| `goblade.ErrSyntax` | Invalid template or expression syntax (e.g. PHP `.` concatenation or unclosed directive). | Switch to Go-first expression syntax and run `goblade check`. |
+| `goblade.ErrType` | Statically invalid expression or binding (e.g. non-boolean `@if(count)`). | Use explicit boolean comparisons (`@if(count > 0)`) or compatible types. |
+| `goblade.ErrRender` | Runtime evaluation error, helper error, nil engine/writer, or recovered panic. | Inspect `bladeErr.Message`, `Line`, and `Stack` in server logs. |
+| `goblade.ErrLimit` | Resource budget exceeded (`MaxSourceBytes`, `MaxParseDepth`, `MaxDepth`, `MaxOutputBytes`, `MaxIterations`, `MaxExpansion`, `MaxDataDepth`, or `MaxWork`). | Check for recursive includes or loops first, then raise the specific engine limit if needed. |
+| `goblade.ErrMissingView` | No configured loader found the requested view, include, or component. | Check view spelling and loader root (`resources/blade` by default in `goblade/laravel`). |
+| `goblade.ErrMissingKey` | Absent field or key while `WithStrictMissingKeys(true)` is enabled. | Match the exported Go field name, add a `blade:"alias"` struct tag, or supply a fallback with `??`. |
+| `goblade.ErrJSONEncoding` | `@json` / `@js` serialization error (depth violation, cycle, non-finite float, invalid UTF-8). | Break cycles, avoid `NaN`/`Inf`, or inspect the data passed to `@json`. |
+| `goblade.ErrDebugAbort` | Template hit a deliberate debug stop (`@dd`). | Remove debugging directives before production renders. |
+| `goblade.ErrInvalidAttributeName` | `AttributeBag` received a name that cannot appear in HTML syntax. | Validate attribute names before calling `InsertBound`, `InsertLiteral`, or `Merge`. |
+| `goblade.ErrAttributeArrayAsText` | Attempted to print an array directly as an HTML attribute value. | Format or join the slice into a string before binding it to an attribute. |
+| `goblade.ErrInvalidAttributeValue` | Unsupported, cyclic, or excessively nested value passed to `AttributeBag`. | Pass plain scalar, `bool`, or shallow slice values. |
+| `goblade.ErrUntrustedHTML` | `json.Unmarshal` or `UnmarshalText` attempted to populate `goblade.HTML` directly. | Decode into a `string` and wrap only trusted or sanitized markup with `goblade.TrustedHTML`. |
+
 ## `ErrType` on `@if(count)` or string concatenation
 
 **Symptom:** `@if(count)` or `{{ a . b }}` fails with `goblade.ErrType` or `goblade.ErrSyntax`.
@@ -75,3 +94,35 @@ Common fixes for Go-first booleans, ErrMissingKey, null coalescing, unknown dire
 **Cause:** `AttributeBag.HTML()` returns empty markup when serialization fails (for example, an array value or invalid attribute name), whereas `bag.RenderHTML()` returns the underlying error. `TrustedHTML` bypasses HTML escaping and should never wrap untrusted user input.
 
 **Fix:** Call `bag.RenderHTML()` in Go when you want to handle serialization errors explicitly, use `InsertBound` for dynamic attribute values, and reserve `goblade.TrustedHTML` for application-owned or independently sanitized HTML.
+
+## `goblade migrate` exits 0 even though views contain `todo(...)` markers
+
+**Symptom:** `goblade migrate` returns exit status `0`, yet converted `.blade.html` files still contain `{{-- todo(...) --}}` comments.
+
+**Cause:** Normal conversion exits `0` whenever all outputs write cleanly, even when PHP-only constructs were flagged as pending markers. Exit status `1` is reserved for `--diff` merge conflicts (conflicted destination files are preserved untouched), and exit status `2` indicates usage, config, or I/O errors.
+
+**Fix:** Always pass `--report migration.json` and run `goblade report migration.json` (or inspect `pending_markers` in the JSON) before treating converted views as ready to ship.
+
+## `goblade migrate` rejects `--report` path or source symlinks
+
+**Symptom:** `goblade migrate` or `goblade lang` fails with exit status `2` mentioning the report path, symlinks, file size, or nesting depth.
+
+**Cause:** To avoid re-reading its own output or traversing outside the project tree, the CLI requires `--report` to live outside both the source and output directories (for single-file input, the source directory is the file's parent). Both commands also reject source symlinks, cap each input file at 4 MiB, and limit PHP nesting to 96.
+
+**Fix:** Write `--report` to a sibling path outside source and `--out` (or use `--report -` for JSON on stdout), replace symlinks with regular files, and split oversized inputs.
+
+## `goblade lang` fails on a PHP language file
+
+**Symptom:** `goblade lang` exits `2` with a file and line diagnostic on a `lang/<locale>/*.php` file.
+
+**Cause:** `goblade lang` converts static PHP arrays (literal strings including heredoc/nowdoc, static string concatenation, numbers, booleans, null, and nested arrays) without executing PHP. Variable interpolation, function calls, and `require`/`include` statements are rejected.
+
+**Fix:** Replace dynamic expressions in the source PHP file with static strings or convert that locale file to JSON directly.
+
+## Next steps
+
+- [Getting started](getting-started.md) — install Goblade, configure a loader, and inspect `*goblade.Error`.
+- [Migration CLI](migration.md) — convert PHP Blade trees, replay Git diffs, and read the corpus baseline.
+- [Migrating from PHP](migrating-from-php.md) — Go-first expression equivalents and semantic differences.
+- [Security and limits](security.md) — trust boundaries, `TrustedHTML`, and resource budgets.
+- [Static checking](checker.md) — catch missing views, type errors, and unsafe HTML in CI with `goblade check`.

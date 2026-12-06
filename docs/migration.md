@@ -1,8 +1,8 @@
 # Migrate Laravel Blade views
 
-Use Goblade to convert Laravel Blade templates and translation files without running PHP, then review the flagged constructs before connecting them to your Go app.
+Convert Laravel Blade templates and PHP language files to Goblade without running PHP, then review flagged constructs in a JSON report.
 
-```shellscript
+```sh
 goblade migrate resources/views --out resources/blade --report migration.json
 goblade report migration.json
 goblade check --views resources/blade --pkg ''
@@ -107,20 +107,9 @@ are recognized without a hint. Arbitrary properties with those names are
 not trusted. A Laravel adapter is still needed for features such
 as route lookup, authorization, session data and CSRF.
 
-The migrator uses a bounded PHP lexer and expression parser written in Go.
-The evaluated MIT parser `github.com/VKCOM/php-parser@v0.8.2` built on Go 1.27
-and an isolated binary scan with `govulncheck` reported no vulnerabilities.
-The parser accepts PHP 8.0 but rejects PHP 8.4 as out of range, so Goblade
-uses a restricted grammar
-with an explicit rejection path instead of depending on PHP parser
-recovery for PHP 8.4 input. Property hooks, asymmetric visibility,
-unparenthesized object creation with chaining, dynamic variables and other
-unhandled constructs become markers. No PHP parser module is linked into
-the renderer, and the migration never executes PHP.
-
 ## Replay a Git range
 
-```shellscript
+```sh
 goblade migrate resources/views --out resources/blade --diff OLD..NEW --report replay.json
 ```
 
@@ -135,7 +124,7 @@ and resolve conflicted files before choosing a new replay base.
 
 ## Export language files
 
-```shellscript
+```sh
 goblade lang lang --out resources/lang-json
 ```
 
@@ -153,3 +142,46 @@ If output is under the source, it is skipped on subsequent runs. The tools
 reject source symlinks, cap each input
 at 4 MiB and limit PHP nesting to 96. Check and render representative
 views before replacing the original templates.
+
+## Real-world corpus results
+
+Goblade ships an opt-in corpus suite that runs `goblade migrate`, compiles every
+generated view, and compares bounded renders against a sandboxed Laravel 13.39.0
+PHP oracle across **7,003 Blade views from 63 real-world Laravel apps, packages,
+and starter kits** (pinned to the same commits as Oxblade's corpus).
+
+| Metric | Observed baseline (`v0.4.0`) | What it means |
+| --- | --- | --- |
+| Corpus size | 63 projects / 7,003 `.blade.php` views | Pinned third-party apps, packages, and starter kits. |
+| Migration errors & compile failures | 0 errors, 0 compile failures, 0 panics | Every migrated `.blade.html` file parses and compiles cleanly. |
+| Timeouts & output-limit hits | 0 timeouts, 0 output limits | Bounded worker limits hold across the full tree. |
+| Clean views (no markers) | 2,917 views (41.7%) | Migrated and compiled with zero `todo(...)` markers. |
+| Pending views | 4,086 views (18,032 `todo(...)` markers) | Compiled with inert markers flagging PHP services, models, or helpers to port to Go. |
+| Oracle skipped (needs app state) | 5,484 views | Sandboxed PHP oracle has no routes, database, or app bindings. |
+| Go render failures | 53 views | Views the PHP oracle rendered that failed Go evaluation without app bindings. |
+| Byte-compared renders | 1,466 views -> **1,331 matched (90.8%)**, 135 mismatches | Exact byte comparison where both engines rendered without app state. |
+
+Treat these counts as observed migration coverage rather than guaranteed parity
+for every application template: views with `todo(...)` markers still need manual
+porting of PHP business logic and service calls into Go, and views skipped by
+the stateless oracle still need testing against your real application data. See
+[corpus/README.md](https://github.com/bowerbird-si/goblade/blob/main/corpus/README.md)
+and [corpus/baseline.json](https://github.com/bowerbird-si/goblade/blob/main/corpus/baseline.json)
+in the repository for instructions on running the suite locally.
+
+## Parser scope
+
+The migrator uses a bounded PHP lexer and expression parser written in Go with
+an explicit rejection path for unhandled syntax rather than linking an external
+PHP parser or executing PHP. Constructs outside that subset — including PHP 8.4
+property hooks, asymmetric visibility, unparenthesized `new` chaining, and
+dynamic variables — become `todo(...)` markers in the output and entries in the
+JSON report. No PHP parser module is linked into the runtime renderer.
+
+## Next steps
+
+- [Migrating from PHP](migrating-from-php.md) — expression mapping table and semantic differences from PHP Blade.
+- [Static checking](checker.md) — run `goblade check` against your Go view models and CI policies.
+- [Translations](translations.md) — load the JSON dictionaries exported by `goblade lang`.
+- [Laravel for Go](laravel.md) — wire request-scoped directives (`@csrf`, `@error`, `@auth`, `@can`, `@vite`).
+- [Troubleshooting](troubleshooting.md) — fix common migration CLI, type, and error issues.
