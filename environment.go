@@ -295,7 +295,7 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 	}
 	var mapped *artifact
 	if a := e.artifacts[view]; a != nil && a.compatible && e.cfg.hasPrecompilers && a.metadata.VerifyTransforms && a.view.key.hash == key.hash && a.metadata.Text == src.Text {
-		if a.metadata.ParseDepth <= l.maxParseDepth {
+		if a.canReuse(l.maxParseDepth) {
 			if a.view.programErr != nil {
 				return nil, a.view.programErr
 			}

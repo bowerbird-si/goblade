@@ -112,7 +112,7 @@ func (s *Scope) targets(q *ast.Stmt, declare bool) ([]target, error) {
 	if declare {
 		names = make(map[string]bool, len(t))
 	}
-	fresh := false
+	fresh, lazyLoop := false, -1
 	for i, x := range q.Left {
 		if x == nil {
 			return nil, typeError("missing assignment target")
@@ -136,6 +136,13 @@ func (s *Scope) targets(q *ast.Stmt, declare bool) ([]target, error) {
 			}
 			names[x.Value] = true
 			t[i].cell = s.locals[x.Value]
+			if x.Value == "loop" && s.loopCount != 0 {
+				t[i].cell = s.loopBinding
+				if t[i].cell == nil {
+					lazyLoop = i
+					continue // Declared, but don't materialize it just to reject :=.
+				}
+			}
 			if t[i].cell != nil && t[i].cell.unset {
 				t[i].cell = nil
 			}
@@ -153,6 +160,9 @@ func (s *Scope) targets(q *ast.Stmt, declare bool) ([]target, error) {
 	}
 	if declare && !fresh {
 		return nil, typeError("short declaration requires a new binding")
+	}
+	if lazyLoop >= 0 {
+		t[lazyLoop].cell, t[lazyLoop].v = s.loopValue()
 	}
 	return t, nil
 }

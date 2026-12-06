@@ -155,6 +155,25 @@ func (v Value) Unwrap() any {
 	return v.raw
 }
 
+// Probe returns a Go value only if boxing it does not copy an addressable
+// aggregate. The evaluator can still inspect a declined value by reflection.
+func (v Value) Probe() (any, bool) {
+	if v.raw == nil && v.kind != KindNil && v.ref.CanAddr() {
+		return nil, false
+	}
+	return v.Unwrap(), true
+}
+
+// ProbeFieldReceiver borrows an addressable aggregate by pointer so generated
+// Go can select a field without copying the receiver. The pointer is read-only
+// for the duration of the render.
+func (v Value) ProbeFieldReceiver() (any, bool) {
+	if v.raw == nil && v.kind != KindNil && v.ref.CanAddr() {
+		return v.ref.Addr().Interface(), true
+	}
+	return v.Unwrap(), false
+}
+
 // Snapshot detaches an addressable reflected struct or array into an owned
 // copy so host mutations cannot alter a stored template binding, while field
 // selections on the original aggregate remain copy-free.

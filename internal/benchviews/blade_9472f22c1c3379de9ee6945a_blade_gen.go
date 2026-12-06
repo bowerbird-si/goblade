@@ -10,14 +10,14 @@ type blade_9472f22c1c3379de9ee6945a struct{}
 
 func (blade_9472f22c1c3379de9ee6945a) View() string { return "includes" }
 func (blade_9472f22c1c3379de9ee6945a) Fingerprint() string {
-	return "bfab8c712a5672e9edd0469613eb96b5423ebfedaed634545c0a595ad92c2c99"
+	return "8ce37554c9e37457f36067381bd8fec51e4898e3323a571aa77736b0fb3a46ee"
 }
 func (blade_9472f22c1c3379de9ee6945a) RenderCompiled(r *goblade.CompiledRuntime) error {
 	return blade_9472f22c1c3379de9ee6945a_0(r)
 }
 func (blade_9472f22c1c3379de9ee6945a) CompiledSource() goblade.CompiledSource {
 	return goblade.CompiledSource{
-		Schema: 1, ParseDepth: 256, File: "includes.blade.html", Grammar: "", VerifyTransforms: false,
+		Schema: 2, ParseDepth: 256, File: "includes.blade.html", Grammar: "", VerifyTransforms: false,
 		Original: "<table>@foreach(row in Rows)@include('row')@endforeach</table>\n",
 		Text:     "", SameText: true,
 		Program: "{\"Span\":{\"File\":1,\"Start\":0,\"End\":63},\"Nodes\":[{\"Span\":{\"File\":1,\"Start\":0,\"End\":7},\"Open\":{\"File\":1,\"Start\":0,\"End\":7},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003ctable\\u003e\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":7,\"End\":54},\"Open\":{\"File\":1,\"Start\":7,\"End\":28},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"directive\",\"Name\":\"foreach\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":16,\"End\":27},\"Args\":[{\"Span\":{\"File\":1,\"Start\":23,\"End\":27},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"Rows\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":[\"row\"],\"Attributes\":null,\"Body\":[{\"Span\":{\"File\":1,\"Start\":28,\"End\":43},\"Open\":{\"File\":1,\"Start\":28,\"End\":43},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"directive\",\"Name\":\"include\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":37,\"End\":42},\"Args\":[{\"Span\":{\"File\":1,\"Start\":37,\"End\":42},\"Kind\":\"literal\",\"Op\":\"\",\"Value\":\"'row'\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false}],\"Branches\":null,\"Close\":\"endforeach\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":54,\"End\":63},\"Open\":{\"File\":1,\"Start\":54,\"End\":63},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003c/table\\u003e\\n\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false}]}",

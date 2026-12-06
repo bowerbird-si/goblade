@@ -45,7 +45,7 @@ func relative(dir, p string) string {
 }
 
 // Build generates a deterministic catalog, or verifies it without writing.
-func Build(ctx context.Context, c Config) error {
+func Build(ctx context.Context, c Config) (err error) {
 	c.defaults()
 	if c.Views == "" || c.Out == "" || c.MaxSourceBytes < 0 || c.MaxParseDepth < 0 {
 		return fmt.Errorf("invalid build paths or limits")
@@ -89,23 +89,35 @@ func Build(ctx context.Context, c Config) error {
 	if err != nil {
 		return err
 	}
-	out, _, err := rootfs.Open(outPath, false)
+	out, _, err := rootfs.Open(outPath, !c.Check)
 	if c.Check && errors.Is(err, fs.ErrNotExist) {
 		return ErrStale
 	}
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil {
 		return err
 	}
-	var old manifest
-	var oldRaw []byte
-	if out != nil {
-		defer out.Close()
-		old, oldRaw, err = readManifest(out)
-		if err != nil {
+	defer out.Close()
+	if !c.Check {
+		if err := lockOutput(out); err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, out.Remove(outputLock)) }()
+	}
+	old, oldRaw, err := readManifest(out)
+	if err != nil {
+		return fmt.Errorf("%w; build into a fresh --out directory", err)
+	}
+	names := keys(views)
+	// Give actionable ownership errors before discovery attempts to compile
+	// unowned Go files with a generated-looking name or header.
+	for _, key := range names {
+		if _, err := ownedTarget(out, old, fileName(key)); err != nil {
 			return err
 		}
 	}
-	names := keys(views)
+	if _, err := ownedTarget(out, old, registryName); err != nil {
+		return err
+	}
 	m, err := loadModels(ctx, c, &rules, out, abs, old, names)
 	if err != nil {
 		return err
@@ -193,13 +205,6 @@ func Build(ctx context.Context, c Config) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if out == nil {
-		out, _, err = rootfs.Open(outPath, true)
-		if err != nil {
-			return err
-		}
-		defer out.Close()
-	}
 	return publish(out, c, old, oldRaw, want, files)
 }
 
@@ -222,20 +227,23 @@ func closure(root string, views map[string]*view) []string {
 
 func dependencies(program *ir.Program, components map[string]string) []string {
 	out := map[string]bool{}
-	var scan func(*ast.Expr)
-	scan = func(x *ast.Expr) {
+	var scan func(*ast.Expr, bool)
+	scan = func(x *ast.Expr, allowList bool) {
+		for x != nil && x.Kind == ast.Group {
+			x = x.X
+		}
 		if x == nil {
 			return
 		}
 		if s, ok := eval.LiteralString(x); ok {
-			if goblade.ValidateViewName(s) == nil {
+			if !strings.HasPrefix(s, "raw|") && goblade.ValidateViewName(s) == nil {
 				out[s] = true
 			}
 			return
 		}
-		if x.Kind == ast.List {
+		if allowList && x.Kind == ast.List {
 			for _, a := range x.Args {
-				scan(a)
+				scan(a, true)
 			}
 		}
 	}
@@ -255,16 +263,14 @@ func dependencies(program *ir.Program, components map[string]string) []string {
 			switch op.Name {
 			case "extends", "extendsfirst", "include", "includeif", "includeisolated", "includefirst", "each", "component", "componentfirst":
 				if len(op.Args) > 0 {
-					scan(op.Args[0])
+					scan(op.Args[0], true)
 				}
 				if op.Name == "each" && len(op.Args) == 4 {
-					if s, ok := eval.LiteralString(op.Args[3]); ok && !strings.HasPrefix(s, "raw|") {
-						scan(op.Args[3])
-					}
+					scan(op.Args[3], false)
 				}
 			case "includewhen", "includeunless":
 				if len(op.Args) > 1 {
-					scan(op.Args[1])
+					scan(op.Args[1], true)
 				}
 			}
 		}

@@ -275,13 +275,15 @@ func (a *analyzer) discoverRegistration(info *types.Info, fn string, args []goas
 		d := a.codegen
 		switch fn {
 		case "WithShare", "WithComponent", "WithCondition", "WithDirective", "WithDirectiveFunc", "WithBlockDirective", "WithLazyBlockDirective", "WithRegion", "WithRegionHandler", "WithTagNamespace":
-			d.Registrations = append(d.Registrations, fn+":"+name)
+			r := Registration{Kind: fn, Name: name}
 			for _, arg := range args[1:] {
-				d.Signatures = append(d.Signatures, info.TypeOf(arg))
+				param := RegistrationArg{Type: info.TypeOf(arg)}
 				if x, ok := constString(arg); ok {
-					d.Registrations = append(d.Registrations, fn+":"+name+":"+x)
+					param.String = &x
 				}
+				r.Args = append(r.Args, param)
 			}
+			d.Registrations = append(d.Registrations, r)
 		}
 		switch fn {
 		case "WithCondition":

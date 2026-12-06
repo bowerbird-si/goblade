@@ -5,6 +5,7 @@ package migrate
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -33,5 +34,27 @@ func TestWalkRejectsDirectoryReplacedByFIFO(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("walk accepted a FIFO as a directory")
+	}
+}
+
+func TestRunRejectsNestedDestinationSymlink(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "alias", "nested"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeTest(t, filepath.Join(src, "alias", "nested", "page.blade.php"), "{{ $value }}")
+	real := filepath.Join(dst, "real")
+	if err := os.Mkdir(real, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", filepath.Join(dst, "alias")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Run(t.Context(), Options{Source: src, Out: dst}); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("migration accepted nested destination symlink: %v", err)
+	}
+	if got, err := os.ReadDir(real); err != nil || len(got) != 0 {
+		t.Fatalf("migration wrote through the symlink: %v %v", got, err)
 	}
 }

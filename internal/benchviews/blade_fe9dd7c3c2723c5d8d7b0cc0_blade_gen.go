@@ -10,14 +10,14 @@ type blade_fe9dd7c3c2723c5d8d7b0cc0 struct{}
 
 func (blade_fe9dd7c3c2723c5d8d7b0cc0) View() string { return "struct-to-html" }
 func (blade_fe9dd7c3c2723c5d8d7b0cc0) Fingerprint() string {
-	return "b13bfbb8a0e05cbb64c0365f023a2686e5c2810e8ca6523096b9c802a45b0d7f"
+	return "f5cb35cc56b833810b00691768ad4fe9f16f9ac7b5a485f8cb4ed60d59d9a742"
 }
 func (blade_fe9dd7c3c2723c5d8d7b0cc0) RenderCompiled(r *goblade.CompiledRuntime) error {
 	return blade_fe9dd7c3c2723c5d8d7b0cc0_0(r)
 }
 func (blade_fe9dd7c3c2723c5d8d7b0cc0) CompiledSource() goblade.CompiledSource {
 	return goblade.CompiledSource{
-		Schema: 1, ParseDepth: 256, File: "struct-to-html.blade.html", Grammar: "", VerifyTransforms: false,
+		Schema: 2, ParseDepth: 256, File: "struct-to-html.blade.html", Grammar: "", VerifyTransforms: false,
 		Original: "<table>@foreach(row in Rows)<tr><td>{{ row.Name }}</td><td>{{ row.Rank }}</td></tr>@endforeach</table>\n",
 		Text:     "", SameText: true,
 		Program: "{\"Span\":{\"File\":1,\"Start\":0,\"End\":103},\"Nodes\":[{\"Span\":{\"File\":1,\"Start\":0,\"End\":7},\"Open\":{\"File\":1,\"Start\":0,\"End\":7},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003ctable\\u003e\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":7,\"End\":94},\"Open\":{\"File\":1,\"Start\":7,\"End\":28},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"directive\",\"Name\":\"foreach\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":16,\"End\":27},\"Args\":[{\"Span\":{\"File\":1,\"Start\":23,\"End\":27},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"Rows\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":[\"row\"],\"Attributes\":null,\"Body\":[{\"Span\":{\"File\":1,\"Start\":28,\"End\":36},\"Open\":{\"File\":1,\"Start\":28,\"End\":36},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003ctr\\u003e\\u003ctd\\u003e\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":36,\"End\":50},\"Open\":{\"File\":1,\"Start\":36,\"End\":50},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"echo\",\"Name\":\"escaped\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":38,\"End\":48},\"Args\":[{\"Span\":{\"File\":1,\"Start\":39,\"End\":47},\"Kind\":\"select\",\"Op\":\".\",\"Value\":\"Name\",\"X\":{\"Span\":{\"File\":1,\"Start\":39,\"End\":42},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"row\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null},\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":50,\"End\":59},\"Open\":{\"File\":1,\"Start\":50,\"End\":59},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003c/td\\u003e\\u003ctd\\u003e\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":59,\"End\":73},\"Open\":{\"File\":1,\"Start\":59,\"End\":73},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"echo\",\"Name\":\"escaped\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":61,\"End\":71},\"Args\":[{\"Span\":{\"File\":1,\"Start\":62,\"End\":70},\"Kind\":\"select\",\"Op\":\".\",\"Value\":\"Rank\",\"X\":{\"Span\":{\"File\":1,\"Start\":62,\"End\":65},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"row\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null},\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":73,\"End\":83},\"Open\":{\"File\":1,\"Start\":73,\"End\":83},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003c/td\\u003e\\u003c/tr\\u003e\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false}],\"Branches\":null,\"Close\":\"endforeach\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":94,\"End\":103},\"Open\":{\"File\":1,\"Start\":94,\"End\":103},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003c/table\\u003e\\n\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false}]}",
@@ -43,13 +43,22 @@ func blade_fe9dd7c3c2723c5d8d7b0cc0_1(r *goblade.CompiledRuntime) error {
 		return err
 	}
 	if err := r.EchoOp(1, func(r *goblade.CompiledRuntime) (any, bool, error) {
-		v1, ok := r.Lookup("row")
+		v1, v2, ok := r.LookupFieldReceiver("row")
 		if !ok {
 			return nil, false, nil
 		}
-		v2, ok := v1.(Row)
-		if !ok {
-			return nil, false, nil
+		var v3 *Row
+		if v2 {
+			v3, ok = v1.(*Row)
+			if !ok {
+				return nil, false, nil
+			}
+		} else {
+			v4, ok := v1.(Row)
+			if !ok {
+				return nil, false, nil
+			}
+			v3 = &v4
 		}
 		if err := r.ExprStep(39, 0); err != nil {
 			return nil, false, err
@@ -61,7 +70,7 @@ func blade_fe9dd7c3c2723c5d8d7b0cc0_1(r *goblade.CompiledRuntime) error {
 		if err := goblade.ChargeField[Row](r, "Name", false); err != nil {
 			return nil, false, err
 		}
-		return v2.Name, true, nil
+		return v3.Name, true, nil
 	}); err != nil || r.Done() {
 		return err
 	}
@@ -69,13 +78,22 @@ func blade_fe9dd7c3c2723c5d8d7b0cc0_1(r *goblade.CompiledRuntime) error {
 		return err
 	}
 	if err := r.EchoOp(3, func(r *goblade.CompiledRuntime) (any, bool, error) {
-		v1, ok := r.Lookup("row")
+		v1, v2, ok := r.LookupFieldReceiver("row")
 		if !ok {
 			return nil, false, nil
 		}
-		v2, ok := v1.(Row)
-		if !ok {
-			return nil, false, nil
+		var v3 *Row
+		if v2 {
+			v3, ok = v1.(*Row)
+			if !ok {
+				return nil, false, nil
+			}
+		} else {
+			v4, ok := v1.(Row)
+			if !ok {
+				return nil, false, nil
+			}
+			v3 = &v4
 		}
 		if err := r.ExprStep(62, 0); err != nil {
 			return nil, false, err
@@ -87,7 +105,7 @@ func blade_fe9dd7c3c2723c5d8d7b0cc0_1(r *goblade.CompiledRuntime) error {
 		if err := goblade.ChargeField[Row](r, "Rank", false); err != nil {
 			return nil, false, err
 		}
-		return v2.Rank, true, nil
+		return v3.Rank, true, nil
 	}); err != nil || r.Done() {
 		return err
 	}

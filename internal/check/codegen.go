@@ -6,6 +6,18 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
+// Registration ties a literal name and kind to the ordered argument signatures.
+type Registration struct {
+	Kind, Name string
+	Args       []RegistrationArg
+}
+
+// RegistrationArg records a static type and, if present, a literal string value.
+type RegistrationArg struct {
+	Type   types.Type
+	String *string
+}
+
 // Discovery is the statically discoverable host surface shared with goblade build.
 type Discovery struct {
 	Packages                                    []*packages.Package
@@ -13,8 +25,7 @@ type Discovery struct {
 	Types                                       []types.Type
 	Directives, Components, Regions, Namespaces map[string]string
 	Conditions                                  map[string]bool
-	Registrations                               []string
-	Signatures                                  []types.Type
+	Registrations                               []Registration
 }
 
 // Discover finds registered directives and render data without running host code.

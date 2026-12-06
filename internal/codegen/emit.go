@@ -173,13 +173,17 @@ func encodeProgram(v *view) ([]byte, error) {
 }
 
 func (e *emitter) typeString(t types.Type) (string, bool) {
-	isSafe := spellable(t, e.models.outPath)
+	if !spellable(t, e.models.outPath) {
+		return "", false
+	}
+	isSafe := true
+	imports := map[string]string{}
 	s := types.TypeString(t, func(p *types.Package) string {
 		k := p.Path()
 		if k == e.models.outPath {
 			return ""
 		}
-		if e.models.unsafe[k] || p.Name() == "main" || !importable(e.models.outPath, k) {
+		if e.models.unsafe[k] || p.Name() == "main" || !importable(k) {
 			isSafe = false
 			return "invalid"
 		}
@@ -187,25 +191,45 @@ func (e *emitter) typeString(t types.Type) (string, bool) {
 			return a
 		}
 		a := "model_" + sum([]byte(k))[:12]
-		e.imports[k] = a
+		imports[k] = a
 		return a
 	})
+	if isSafe {
+		for path, alias := range imports {
+			e.imports[path] = alias
+		}
+	}
 	return s, isSafe
 }
 
+func scopeType(obj *types.TypeName, out string) bool {
+	if p := obj.Pkg(); p != nil {
+		return p.Scope().Lookup(obj.Name()) == obj && (obj.Exported() || p.Path() == out)
+	}
+	return obj.Parent() == types.Universe
+}
+
 func spellable(t types.Type, out string) bool {
-	switch x := t.(type) {
-	case *types.Named:
-		if x.Obj().Pkg() != nil && !x.Obj().Exported() && x.Obj().Pkg().Path() != out {
+	argsOK := func(args *types.TypeList, params *types.TypeParamList) bool {
+		// A generic declaration itself is not a usable type.
+		if args.Len() != params.Len() {
 			return false
 		}
-		for i := 0; i < x.TypeArgs().Len(); i++ {
-			if !spellable(x.TypeArgs().At(i), out) {
+		for i := 0; i < args.Len(); i++ {
+			if !spellable(args.At(i), out) {
 				return false
 			}
 		}
+		return true
+	}
+	switch x := t.(type) {
+	case *types.Named:
+		return scopeType(x.Obj(), out) && argsOK(x.TypeArgs(), x.TypeParams())
 	case *types.Alias:
-		return spellable(types.Unalias(x), out) && (x.Obj().Pkg() == nil || x.Obj().Exported() || x.Obj().Pkg().Path() == out)
+		if x.Obj() == types.Universe.Lookup("any") {
+			return true
+		}
+		return scopeType(x.Obj(), out) && argsOK(x.TypeArgs(), x.TypeParams()) && spellable(types.Unalias(x), out)
 	case *types.Pointer:
 		return spellable(x.Elem(), out)
 	case *types.Slice:
@@ -214,32 +238,21 @@ func spellable(t types.Type, out string) bool {
 		return spellable(x.Elem(), out)
 	case *types.Map:
 		return spellable(x.Key(), out) && spellable(x.Elem(), out)
-	case *types.Struct, *types.Interface, *types.Signature:
+	case *types.Chan:
+		return spellable(x.Elem(), out)
+	case *types.Basic:
+		// unsafe.Pointer is spelled with a package qualifier, but TypeString
+		// doesn't call our qualifier for basic types.
+		return x.Kind() != types.UnsafePointer && x.Kind() != types.Invalid && x.Info()&types.IsUntyped == 0
+	default:
+		// Reject free type parameters and anonymous struct, interface, and
+		// function types rather than attempting to spell them.
 		return false
 	}
-	return true
 }
 
-func importable(out, p string) bool {
-	if strings.HasPrefix(p, importCore+"/internal/") {
-		return false
-	}
-	for dir := p; dir != ""; {
-		i := strings.LastIndexByte(dir, '/')
-		base := dir[i+1:]
-		if base == "internal" {
-			if i == -1 {
-				return false
-			}
-			prefix := dir[:i]
-			return out == prefix || strings.HasPrefix(out, prefix+"/")
-		}
-		if i < 0 {
-			break
-		}
-		dir = dir[:i]
-	}
-	return true
+func importable(p string) bool {
+	return !strings.Contains("/"+p+"/", "/internal/")
 }
 
 type expression struct {
@@ -292,6 +305,26 @@ func (p *expression) lookup(x *ast.Expr) string {
 	p.step(x, len(x.Value))
 	return v
 }
+
+// fieldReceiver guards the runtime type without copying an addressable struct.
+func (p *expression) fieldReceiver(x *ast.Expr, named, spelling string, ptr bool) string {
+	if ptr {
+		v := p.typed(p.lookup(x), spelling)
+		p.guard("%s==nil", v)
+		return v
+	}
+	raw, borrowed, v, copy := p.temp(), p.temp(), p.temp(), p.temp()
+	fmt.Fprintf(&p.probe, "%s,%s,ok:=r.LookupFieldReceiver(%q)\n", raw, borrowed, x.Value)
+	p.guard("!ok")
+	fmt.Fprintf(&p.probe, "var %s *%s\nif %s {\n%s,ok=%s.(*%s)\n", v, named, borrowed, v, raw, named)
+	p.guard("!ok")
+	fmt.Fprintf(&p.probe, "} else {\n%s,ok:=%s.(%s)\n", copy, raw, named)
+	p.guard("!ok")
+	fmt.Fprintf(&p.probe, "%s=&%s\n}\n", v, copy)
+	p.step(x, len(x.Value))
+	return v
+}
+
 func literal(x *ast.Expr) (operand, bool) {
 	if x == nil || x.Kind != ast.Literal {
 		return operand{}, false
@@ -376,7 +409,7 @@ func (p *expression) lower(x *ast.Expr, want string) (operand, bool) {
 			return operand{}, false
 		}
 		p.step(x, 0)
-		fmt.Fprintf(&p.probe, "if _,ok:=r.Lookup(%q);ok {return nil,false,nil}\n", x.X.Value)
+		fmt.Fprintf(&p.probe, "if r.HasBinding(%q) {return nil,false,nil}\n", x.X.Value)
 		p.step(x.X, len(x.X.Value))
 		p.charge(x, "r.ChargeWork(1)") // s.slots(1, 128)
 		a, ok := p.lower(x.Args[0], "string")
@@ -480,6 +513,12 @@ func (p *expression) binary(x *ast.Expr, want string) (operand, bool) {
 		if !atomicOperand(x.X) || !atomicOperand(x.Y) {
 			return operand{}, false
 		}
+		// A Go runtime guard cannot make a constant zero divisor compile.
+		// lower has already normalized grouped integer literals. Other
+		// constant forms (such as unary or floating point zero) decline.
+		if (x.Op == "/" || x.Op == "%") && b.constant && b.value == "0" {
+			return operand{}, false
+		}
 		p.guard("!goblade.ValidIntOp(%s,%s,%q)", a.value, b.value, []rune(x.Op)[0])
 	}
 	if !comparison && k == "string" {
@@ -537,21 +576,18 @@ func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
 		return operand{}, false
 	}
 	p.step(x, 0)
-	root := p.lookup(x.X)
 	t := p.bindings[x.X.Value]
 	var access, actual string
 	switch x.Kind {
 	case ast.Select:
 		if field, named, spelling, ptr, ok := p.field(t, x.Value); ok {
-			v := p.typed(root, spelling)
-			if ptr {
-				p.guard("%s==nil", v)
-			}
+			v := p.fieldReceiver(x.X, named, spelling, ptr)
 			access = v + "." + field.Name()
 			actual = basic(field.Type())
 			p.charge(x, fmt.Sprintf("goblade.ChargeField[%s](r,%q,%t)", named, x.Value, ptr))
 			break
 		}
+		root := p.lookup(x.X)
 		container := "map[string]any"
 		if t != nil {
 			if mt, ok := t.Underlying().(*types.Map); ok && basic(mt.Key()) == "string" {
@@ -571,6 +607,7 @@ func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
 		p.charge(x, fmt.Sprintf("r.ChargeWork(%d)", len(x.Value)))
 		access = n
 	case ast.Index:
+		root := p.lookup(x.X)
 		key, ok := literal(x.Y)
 		if !ok {
 			return operand{}, false
@@ -638,13 +675,12 @@ func basic(t types.Type) string {
 
 func (p *expression) field(t types.Type, key string) (*types.Var, string, string, bool, bool) {
 	ptr := false
-	original := t
 	if x, ok := t.(*types.Pointer); ok {
 		t = x.Elem()
 		ptr = true
 	}
 	n, ok := t.(*types.Named)
-	if !ok || n.TypeArgs().Len() != 0 || n.TypeParams().Len() != 0 || !n.Obj().Exported() && n.Obj().Pkg().Path() != p.models.outPath {
+	if !ok || n.TypeParams().Len() != 0 || !scopeType(n.Obj(), p.models.outPath) {
 		return nil, "", "", false, false
 	}
 	st, ok := n.Underlying().(*types.Struct)
@@ -676,6 +712,9 @@ func (p *expression) field(t types.Type, key string) (*types.Var, string, string
 		return nil, "", "", false, false
 	}
 	named, safe := p.typeString(n)
-	full, ok := p.typeString(original)
-	return field, named, full, ptr, safe && ok
+	full := named
+	if ptr {
+		full = "*" + named
+	}
+	return field, named, full, ptr, safe
 }

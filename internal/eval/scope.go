@@ -182,23 +182,53 @@ func (s *Scope) AliasNamespace(name, alias string) error {
 	return typeError("unknown helper namespace %q", name)
 }
 
-// CompiledLookup borrows a plain host binding without classification. It does
-// not classify top-level map bindings or expose a settable reflected value.
+// CompiledLookup borrows a plain host binding without classification, declining
+// reflected aggregates that would need a copy before metered evaluation.
 func (s *Scope) CompiledLookup(name string) (any, bool) {
+	local, scope, host, ok := s.compiledBinding(name)
+	if !ok || scope == nil {
+		return host, ok
+	}
+	if local == nil {
+		local, _ = scope.loopValue()
+	}
+	return local.v.Probe()
+}
+
+// CompiledFieldReceiver borrows addressable aggregate bindings for read-only
+// generated field access, distinguishing the borrowed address from a Go pointer
+// value supplied by the caller.
+func (s *Scope) CompiledFieldReceiver(name string) (host any, borrowed, ok bool) {
+	local, scope, host, ok := s.compiledBinding(name)
+	if !ok || scope == nil {
+		return host, false, ok
+	}
+	if local == nil {
+		local, _ = scope.loopValue()
+	}
+	host, borrowed = local.v.ProbeFieldReceiver()
+	return host, borrowed, true
+}
+
+// HasBinding tests lexical presence without boxing values or creating loop metadata.
+func (s *Scope) HasBinding(name string) bool {
+	_, _, _, ok := s.compiledBinding(name)
+	return ok
+}
+
+// compiledBinding returns the owning scope for a local binding. A nil cell
+// with an owning scope represents a lazy loop value.
+func (s *Scope) compiledBinding(name string) (*binding, *Scope, any, bool) {
 	for p := s; p != nil; p = p.parent {
 		if b := p.locals[name]; b != nil {
-			if b.unset {
-				return nil, false
-			}
-			return b.v.Unwrap(), true
+			return b, p, nil, !b.unset
 		}
 		if name == "loop" && p.loopCount != 0 {
-			x, _, ok := p.lookup("loop")
-			return x.Unwrap(), ok
+			return p.loopBinding, p, nil, p.loopBinding == nil || !p.loopBinding.unset
 		}
 		if x, ok := p.data[name]; ok {
-			return x, true
+			return nil, nil, x, true
 		}
 	}
-	return nil, false
+	return nil, nil, nil, false
 }

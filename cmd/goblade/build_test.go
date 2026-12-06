@@ -278,7 +278,7 @@ type User struct { New string `+"\x60blade:\"old\"\x60"+` }
 
 func TestBuildFingerprintAndOwnership(t *testing.T) {
 	d := newBuildTest(t)
-	d.write("resources/blade/a.blade.html", `@include('b') <x-c />`)
+	d.write("resources/blade/a.blade.html", `@include(('b')) <x-c />`)
 	d.write("resources/blade/b.blade.html", `@extends('a')`)
 	d.write("resources/blade/components/c.blade.html", `@include('d')`)
 	d.write("resources/blade/d.blade.html", "awake")
@@ -293,6 +293,12 @@ func TestBuildFingerprintAndOwnership(t *testing.T) {
 		}
 		return ""
 	}
+	d.write("resources/blade/b.blade.html", "@extends('a') changed")
+	d.run(0)
+	if first[filepath.Base(d.generated("viewsgen", "a"))].Fingerprint == fp("a") {
+		t.Fatal("editing b did not invalidate grouped include in a")
+	}
+	first = d.records("viewsgen")
 	d.write("resources/blade/d.blade.html", "changed")
 	d.run(1, "--check")
 	d.run(0)

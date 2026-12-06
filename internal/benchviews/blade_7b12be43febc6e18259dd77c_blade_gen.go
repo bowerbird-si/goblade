@@ -10,14 +10,14 @@ type blade_7b12be43febc6e18259dd77c struct{}
 
 func (blade_7b12be43febc6e18259dd77c) View() string { return "components" }
 func (blade_7b12be43febc6e18259dd77c) Fingerprint() string {
-	return "5d3d8d208af2f0571a9cd4baa57300b005b3100b1bab4ff85d7e7b67d9f2bfe3"
+	return "d1033fdce8f4efcf7c20576ffa9e48a22b3393d9b33bd0f0303d826baab61767"
 }
 func (blade_7b12be43febc6e18259dd77c) RenderCompiled(r *goblade.CompiledRuntime) error {
 	return blade_7b12be43febc6e18259dd77c_0(r)
 }
 func (blade_7b12be43febc6e18259dd77c) CompiledSource() goblade.CompiledSource {
 	return goblade.CompiledSource{
-		Schema: 1, ParseDepth: 256, File: "components.blade.html", Grammar: "", VerifyTransforms: false,
+		Schema: 2, ParseDepth: 256, File: "components.blade.html", Grammar: "", VerifyTransforms: false,
 		Original: "@foreach(row in Rows)<x-row :name=\"row.Name\" :rank=\"row.Rank\" :class=\"Class\" />@endforeach\n",
 		Text:     "", SameText: true,
 		Program: "{\"Span\":{\"File\":1,\"Start\":0,\"End\":91},\"Nodes\":[{\"Span\":{\"File\":1,\"Start\":0,\"End\":90},\"Open\":{\"File\":1,\"Start\":0,\"End\":21},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"directive\",\"Name\":\"foreach\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":9,\"End\":20},\"Args\":[{\"Span\":{\"File\":1,\"Start\":16,\"End\":20},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"Rows\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":[\"row\"],\"Attributes\":null,\"Body\":[{\"Span\":{\"File\":1,\"Start\":21,\"End\":79},\"Open\":{\"File\":1,\"Start\":21,\"End\":79},\"TagKey\":\"x:row\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"component\",\"Name\":\"row\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":27,\"End\":77},\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":[{\"Span\":{\"File\":1,\"Start\":28,\"End\":44},\"Name\":\"name\",\"Raw\":{\"File\":1,\"Start\":35,\"End\":43},\"Bound\":true,\"Expr\":{\"Span\":{\"File\":1,\"Start\":35,\"End\":43},\"Kind\":\"select\",\"Op\":\".\",\"Value\":\"Name\",\"X\":{\"Span\":{\"File\":1,\"Start\":35,\"End\":38},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"row\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null},\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null},\"Parts\":null},{\"Span\":{\"File\":1,\"Start\":45,\"End\":61},\"Name\":\"rank\",\"Raw\":{\"File\":1,\"Start\":52,\"End\":60},\"Bound\":true,\"Expr\":{\"Span\":{\"File\":1,\"Start\":52,\"End\":60},\"Kind\":\"select\",\"Op\":\".\",\"Value\":\"Rank\",\"X\":{\"Span\":{\"File\":1,\"Start\":52,\"End\":55},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"row\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null},\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null},\"Parts\":null},{\"Span\":{\"File\":1,\"Start\":62,\"End\":76},\"Name\":\"class\",\"Raw\":{\"File\":1,\"Start\":70,\"End\":75},\"Bound\":true,\"Expr\":{\"Span\":{\"File\":1,\"Start\":70,\"End\":75},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"Class\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null},\"Parts\":null}],\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":true}],\"Branches\":null,\"Close\":\"endforeach\",\"SelfClosing\":false}]}",

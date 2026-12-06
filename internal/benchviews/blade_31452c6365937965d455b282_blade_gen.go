@@ -10,14 +10,14 @@ type blade_31452c6365937965d455b282 struct{}
 
 func (blade_31452c6365937965d455b282) View() string { return "interpolation" }
 func (blade_31452c6365937965d455b282) Fingerprint() string {
-	return "1d3171ffe4305a3989fe43ac4500ff3648f1016e3a19f2f9060bb96450fbbb7c"
+	return "303d27afbae5ef4f3ad281ebd8e58e3ed9484895c9cb2ed31be6e44899e025ac"
 }
 func (blade_31452c6365937965d455b282) RenderCompiled(r *goblade.CompiledRuntime) error {
 	return blade_31452c6365937965d455b282_0(r)
 }
 func (blade_31452c6365937965d455b282) CompiledSource() goblade.CompiledSource {
 	return goblade.CompiledSource{
-		Schema: 1, ParseDepth: 256, File: "interpolation.blade.html", Grammar: "", VerifyTransforms: false,
+		Schema: 2, ParseDepth: 256, File: "interpolation.blade.html", Grammar: "", VerifyTransforms: false,
 		Original: "<h1>{{ Title }}</h1><p>{{ Subtitle }}</p>\n",
 		Text:     "", SameText: true,
 		Program: "{\"Span\":{\"File\":1,\"Start\":0,\"End\":42},\"Nodes\":[{\"Span\":{\"File\":1,\"Start\":0,\"End\":4},\"Open\":{\"File\":1,\"Start\":0,\"End\":4},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003ch1\\u003e\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":4,\"End\":15},\"Open\":{\"File\":1,\"Start\":4,\"End\":15},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"echo\",\"Name\":\"escaped\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":6,\"End\":13},\"Args\":[{\"Span\":{\"File\":1,\"Start\":7,\"End\":12},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"Title\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":15,\"End\":23},\"Open\":{\"File\":1,\"Start\":15,\"End\":23},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003c/h1\\u003e\\u003cp\\u003e\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":23,\"End\":37},\"Open\":{\"File\":1,\"Start\":23,\"End\":37},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"echo\",\"Name\":\"escaped\",\"Text\":\"\",\"Raw\":{\"File\":1,\"Start\":25,\"End\":35},\"Args\":[{\"Span\":{\"File\":1,\"Start\":26,\"End\":34},\"Kind\":\"ident\",\"Op\":\"\",\"Value\":\"Subtitle\",\"X\":null,\"Y\":null,\"Z\":null,\"Args\":null,\"Entries\":null,\"Params\":null,\"Body\":null}],\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false},{\"Span\":{\"File\":1,\"Start\":37,\"End\":42},\"Open\":{\"File\":1,\"Start\":37,\"End\":42},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003c/p\\u003e\\n\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false}]}",

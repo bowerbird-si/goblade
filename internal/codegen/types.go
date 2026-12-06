@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/types"
@@ -67,7 +68,7 @@ func loadModels(ctx context.Context, c Config, r *buildRules, out *os.Root, abs 
 		}
 		for _, entry := range dir {
 			name := entry.Name()
-			if !validOwnedName(name) || !entry.Type().IsRegular() {
+			if _, owned := old.Files[name]; !owned || !entry.Type().IsRegular() {
 				continue
 			}
 			owned, err := generated(out, name)
@@ -195,6 +196,7 @@ func registryStub(pkg string) string {
 
 func (m models) signature() []string {
 	var out []string
+	q := func(p *types.Package) string { return p.Path() }
 	visited := map[types.Type]bool{}
 	var walk func(types.Type)
 	walk = func(t types.Type) {
@@ -202,7 +204,6 @@ func (m models) signature() []string {
 			return
 		}
 		visited[t] = true
-		q := func(p *types.Package) string { return p.Path() }
 		out = append(out, types.TypeString(t, q))
 		switch x := t.(type) {
 		case *types.Named:
@@ -239,7 +240,7 @@ func (m models) signature() []string {
 	for view, bs := range m.bindings {
 		for key, t := range bs {
 			if t != nil {
-				out = append(out, view+":"+key+":"+types.TypeString(t, func(p *types.Package) string { return p.Path() }))
+				out = append(out, view+":"+key+":"+types.TypeString(t, q))
 				walk(t)
 			}
 		}
@@ -247,10 +248,22 @@ func (m models) signature() []string {
 	for _, t := range m.discovery.Types {
 		walk(t)
 	}
-	for _, t := range m.discovery.Signatures {
-		walk(t)
+	for _, r := range m.discovery.Registrations {
+		type argument struct {
+			Type   string
+			String *string
+		}
+		args := make([]argument, len(r.Args))
+		for i, a := range r.Args {
+			walk(a.Type)
+			if a.Type != nil {
+				args[i].Type = types.TypeString(a.Type, q)
+			}
+			args[i].String = a.String
+		}
+		tuple, _ := json.Marshal([]any{r.Kind, r.Name, args})
+		out = append(out, "registration:"+string(tuple))
 	}
-	out = append(out, m.discovery.Registrations...)
 	for k := range maps.Keys(m.unsafe) {
 		out = append(out, "unsafe-import:"+k)
 	}

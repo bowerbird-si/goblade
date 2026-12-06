@@ -91,12 +91,19 @@ func WithCompiled(templates ...CompiledTemplate) Option {
 }
 
 // CompiledSchema is the generated catalog format accepted by this runtime.
-const CompiledSchema = 1
+const CompiledSchema = 2
 
 type artifact struct {
 	metadata   CompiledSource
 	view       *compiledView
 	compatible bool
+}
+
+// canReuse reparses limit diagnostics under the active limits rather than
+// treating a build-time failure as proof that the runtime source is invalid.
+func (a *artifact) canReuse(maxParseDepth int) bool {
+	return a.compatible && a.metadata.ParseDepth <= maxParseDepth &&
+		(a.metadata.Diagnostic == nil || !a.metadata.Diagnostic.Limit)
 }
 
 type compiledBlock struct {
@@ -260,6 +267,7 @@ func (r *CompiledRuntime) EchoOp(index int, fast func(*CompiledRuntime) (any, bo
 	}
 	if direct {
 		r.fast()
+		r.at = x.Span
 		err = r.writeValue(data, op.Name == "raw", op.Name == "triple", true)
 		return r.v.locate(r.at, err)
 	}
@@ -310,21 +318,36 @@ func (r *CompiledRuntime) ExprStep(offset, work int) error {
 // WriteText writes a literal template chunk.
 func (r *CompiledRuntime) WriteText(s string) error { return r.frame.Output.WriteText(s) }
 
-// Lookup reads a binding without applying expression fallback or metering.
+// Lookup probes a binding without metering. It declines values that would
+// require copying an addressable aggregate. Use HasBinding for presence alone.
 func (r *CompiledRuntime) Lookup(key string) (any, bool) {
 	return r.frame.Scope.CompiledLookup(key)
 }
 
+// LookupFieldReceiver is a read-only probe for generated field access. If
+// borrowed is true, the returned pointer is the address of a value binding,
+// not a pointer binding. Generated code must not mutate through it.
+func (r *CompiledRuntime) LookupFieldReceiver(key string) (data any, borrowed, ok bool) {
+	return r.frame.Scope.CompiledFieldReceiver(key)
+}
+
+// HasBinding reports whether a name is bound, even if Lookup would decline it.
+// For example, generated builtin calls use it to detect lexical shadowing.
+func (r *CompiledRuntime) HasBinding(key string) bool { return r.frame.Scope.HasBinding(key) }
+
 // Data reads a binding, returning nil if it does not exist.
-func (r *CompiledRuntime) Data(key string) any { x, _ := r.Lookup(key); return x }
+func (r *CompiledRuntime) Data(key string) any {
+	x, _ := r.frame.Scope.Lookup(key)
+	return x.Unwrap()
+}
 
 // LookupStrict returns a missing-key error when a binding is absent.
 func (r *CompiledRuntime) LookupStrict(key string) (any, error) {
-	x, ok := r.Lookup(key)
+	x, ok := r.frame.Scope.Lookup(key)
 	if !ok {
 		return nil, fmt.Errorf("%w: identifier %q", ErrMissingKey, key)
 	}
-	return x, nil
+	return x.Unwrap(), nil
 }
 
 // PushScope creates a lexical scope and returns a function to restore it.
@@ -379,7 +402,7 @@ func (e *Engine) resolveView(key string, b *budget.Budget) (*compiledView, error
 		if err := b.ChargeWork(len(a.metadata.Original)); err != nil {
 			return nil, err
 		}
-		if a.compatible && a.metadata.ParseDepth <= e.cfg.limits.maxParseDepth {
+		if a.canReuse(e.cfg.limits.maxParseDepth) {
 			return a.view, a.view.programErr
 		}
 		src := Source{Name: a.metadata.File, Text: a.metadata.Text, Revision: a.view.key.revision}

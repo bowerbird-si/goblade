@@ -29,29 +29,11 @@ func read(root *os.Root, name string, limit int64) ([]byte, error) {
 	if !safeName(name) {
 		return nil, fmt.Errorf("non-local path %q", name)
 	}
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", name)
-	}
-	if info.Size() > limit {
-		return nil, fmt.Errorf("%s exceeds %d bytes", name, limit)
-	}
-	// Nonblock prevents a concurrent replacement with a FIFO from hanging.
-	f, err := root.OpenFile(name, os.O_RDONLY|nonblock, 0)
+	f, err := rootfs.OpenRegular(root, name)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s changed while opening", name)
-	}
 	b, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if int64(len(b)) > limit {
 		return nil, fmt.Errorf("%s exceeds %d bytes", name, limit)
@@ -64,10 +46,7 @@ func atomicWrite(root *os.Root, name string, data []byte) error {
 		return fmt.Errorf("non-local destination %q", name)
 	}
 	parent := filepath.Dir(name)
-	if err := root.MkdirAll(parent, 0755); err != nil {
-		return err
-	}
-	dest, err := root.OpenRoot(parent)
+	dest, err := rootfs.EnsureDir(root, parent)
 	if err != nil {
 		return err
 	}
@@ -235,7 +214,7 @@ func openDir(root *os.Root, path string) (*os.File, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("%s is not a directory", path)
 	}
-	f, err := root.OpenFile(path, os.O_RDONLY|directoryOnly|nonblock, 0)
+	f, err := root.OpenFile(path, os.O_RDONLY|directoryOnly|rootfs.Nonblock, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +412,13 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		}
 		if res.Model != "" {
 			// Never silently replace a model the application may have filled in.
-			f, e := dst.OpenFile(res.Report.Model, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+			model := res.Report.Model
+			parent, e := rootfs.EnsureDir(dst, filepath.Dir(model))
+			if e != nil {
+				return e
+			}
+			f, e := parent.OpenFile(filepath.Base(model), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+			parent.Close()
 			if e == nil {
 				used[typeName] = true
 				_, e = f.WriteString(res.Model)

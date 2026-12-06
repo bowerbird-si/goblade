@@ -10,14 +10,14 @@ type blade_a116c9ed46d6207734a43317 struct{}
 
 func (blade_a116c9ed46d6207734a43317) View() string { return "plain" }
 func (blade_a116c9ed46d6207734a43317) Fingerprint() string {
-	return "279ba2b256cb50e2bef641f961537c52286a79381f89e6b8ac6161e5fabbe5a6"
+	return "391cc91189e582ea8ae176008b8d4089943cca561aa3fd201f3e81c6216e2925"
 }
 func (blade_a116c9ed46d6207734a43317) RenderCompiled(r *goblade.CompiledRuntime) error {
 	return blade_a116c9ed46d6207734a43317_0(r)
 }
 func (blade_a116c9ed46d6207734a43317) CompiledSource() goblade.CompiledSource {
 	return goblade.CompiledSource{
-		Schema: 1, ParseDepth: 256, File: "plain.blade.html", Grammar: "", VerifyTransforms: false,
+		Schema: 2, ParseDepth: 256, File: "plain.blade.html", Grammar: "", VerifyTransforms: false,
 		Original: "<!doctype html><main><h1>Cities</h1><p>Browse the directory.</p></main>\n",
 		Text:     "", SameText: true,
 		Program: "{\"Span\":{\"File\":1,\"Start\":0,\"End\":72},\"Nodes\":[{\"Span\":{\"File\":1,\"Start\":0,\"End\":72},\"Open\":{\"File\":1,\"Start\":0,\"End\":72},\"TagKey\":\"\",\"Labels\":null,\"ArgSpans\":null,\"Kind\":\"text\",\"Name\":\"\",\"Text\":\"\\u003c!doctype html\\u003e\\u003cmain\\u003e\\u003ch1\\u003eCities\\u003c/h1\\u003e\\u003cp\\u003eBrowse the directory.\\u003c/p\\u003e\\u003c/main\\u003e\\n\",\"Raw\":null,\"Args\":null,\"Steps\":null,\"Bindings\":null,\"Attributes\":null,\"Body\":null,\"Branches\":null,\"Close\":\"\",\"SelfClosing\":false}]}",
