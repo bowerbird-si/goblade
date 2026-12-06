@@ -14,6 +14,7 @@ import (
 
 	"github.com/bowerbird-si/goblade"
 	"github.com/bowerbird-si/goblade/internal/testfixture"
+	"github.com/bowerbird-si/goblade/translate"
 )
 
 type fixture struct {
@@ -289,6 +290,8 @@ type fixtureSetup struct {
 	Environment  string
 	URL          string
 	Vite         string
+	Translation  *struct{ Locale, Fallback string }
+	translator   *translate.Translator
 }
 
 func readSetup(t *testing.T, dir string) (out fixtureSetup) {
@@ -315,5 +318,22 @@ func readSetup(t *testing.T, dir string) (out fixtureSetup) {
 	if len(out.ExpectedWarnings) > 0 && out.ExpectedError != "ErrorException" {
 		t.Fatal("no Goblade equivalent for expected PHP warnings")
 	}
+	// The PHP fixture runner substitutes the case's lang/ directory.
+	// Missing and nested translation fixtures intentionally have no dictionary.
+	if out.Translation != nil {
+		lang := filepath.Join(dir, "lang")
+		tr, err := translate.LoadDir(lang, defaultLocale(out.Translation.Locale), defaultLocale(out.Translation.Fallback))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.translator = tr
+	}
 	return out
+}
+
+func defaultLocale(locale string) string {
+	if locale == "" {
+		return "en"
+	}
+	return locale
 }

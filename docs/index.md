@@ -14,11 +14,14 @@ The core module (`github.com/bowerbird-si/goblade`) runs with zero framework dep
 - [Expressions and syntax](syntax.md) — echoes, escaping, `?.` / `??`, structs, collections, `@let` / `@code`, and `str`/`number`/`carbon` helpers.
 - [Components and slots](components.md) — anonymous and Go components, `@props`, `@aware`, named slots, `AttributeBag` and dynamic components.
 - [Directives](directives.md) — control flow, layouts, stacks, fragments, regions and custom directive/composer hooks.
+- [Translations](translations.md) — JSON dictionaries, plural forms, placeholders and request locales.
 - [Security and limits](security.md) — trust boundaries, `TrustedHTML`, `AttributeBag` safety, resource limits and panic recovery.
 
 ## Laravel and testing
 
 - [Laravel for Go](laravel.md) — `blade.Package(...)`, request-scoped directives (`@csrf`, `@error`, `@auth`, `@can`, `@vite`), fragments and `bladetest`.
+- [Pagination views](pagination.md) — length-aware, simple and cursor links with translated stock views.
+- [Markdown mail](mail.md) — independent HTML and text bodies with component and theme overrides.
 - [Static checking](checker.md) — run `goblade check` to type-check templates against Go view models, catch unsafe HTML output and enforce CI policies.
 
 ## Recipes and reference

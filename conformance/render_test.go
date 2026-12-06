@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bowerbird-si/goblade"
+	"github.com/bowerbird-si/goblade/pagination"
 	format "github.com/bowerbird-si/laravel-go-format"
 	"github.com/bowerbird-si/laravel-go-format/php"
 )
@@ -33,8 +35,12 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 			namespaced[local] = source
 		}
 	}
-	loader := goblade.ChainLoader([]goblade.Loader{goblade.MemoryLoader(views)},
-		map[string]goblade.Loader{"fixture": goblade.MemoryLoader(namespaced)})
+	root := goblade.MemoryLoader(views)
+	loader := goblade.ChainLoader([]goblade.Loader{root}, map[string]goblade.Loader{
+		"fixture":      goblade.MemoryLoader(namespaced),
+		"fixtureviews": root,
+		"pagination":   pagination.Views(),
+	})
 	options := []goblade.Option{goblade.WithLoader(loader),
 		goblade.WithClock(func() time.Time { return oracleTime }),
 		goblade.WithCondition("weekend", func(ctx *goblade.DirectiveContext) (bool, error) {
@@ -44,6 +50,11 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 			return weekend(ctx.Args[0].Value), nil
 		}),
 		goblade.WithShare("weekend", weekend),
+		// These fixture components call Laravel's filled() on optional strings.
+		goblade.WithShare("filled", func(v any) bool {
+			s, ok := v.(string)
+			return ok && strings.Trim(s, " \t\n\r\x00\v") != ""
+		}),
 		goblade.WithShare("pow", math.Pow),
 		goblade.WithShare("icon_tint", func(icon string) string {
 			if icon == "🌍" {
@@ -91,6 +102,9 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 			}),
 		)
 	}
+	if setup.translator != nil {
+		options = append(options, goblade.WithTranslator(setup.translator))
+	}
 	if setup.DoubleEncode != nil && !*setup.DoubleEncode {
 		options = append(options, goblade.WithoutDoubleEncoding())
 	}
@@ -99,6 +113,7 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 
 func renderFixture(views map[string]string, data map[string]any, setup fixtureSetup) (string, error) {
 	e := goblade.New(fixtureOptions(views, setup)...)
+	bindPaginators(context.Background(), data, e)
 	opts := []goblade.RenderOption{goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException")}
 	if setup.Sections {
 		sections, err := e.RenderSectionList("template", data, opts...)

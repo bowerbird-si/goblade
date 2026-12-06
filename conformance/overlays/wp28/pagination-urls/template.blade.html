@@ -1,0 +1,4 @@
+@let(page := cities.Appends({q:'hello world', x:'a&b'})){{ page.URL(2) }}
+@let(page = page.Appends('q', 'changed').Fragment('top')){{ page.URL(3) }}
+{{ page.FragmentValue() }}
+{{ page.Links('links', {tag:'A&B'}) }}

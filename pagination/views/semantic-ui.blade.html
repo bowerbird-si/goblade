@@ -2,9 +2,9 @@
     <div class="ui pagination menu" role="navigation">
         {{-- Previous Page Link --}}
         @if (paginator.OnFirstPage())
-            <a class="icon item disabled" aria-disabled="true" aria-label="{{ pagination_label('pagination.previous') }}"> <i class="left chevron icon"></i> </a>
+            <a class="icon item disabled" aria-disabled="true" aria-label="{{ pagination_label(__('pagination.previous')) }}"> <i class="left chevron icon"></i> </a>
         @else
-            <a class="icon item" href="{{ paginator.PreviousPageURL() }}" rel="prev" aria-label="{{ pagination_label('pagination.previous') }}"> <i class="left chevron icon"></i> </a>
+            <a class="icon item" href="{{ paginator.PreviousPageURL() }}" rel="prev" aria-label="{{ pagination_label(__('pagination.previous')) }}"> <i class="left chevron icon"></i> </a>
         @endif
 
         {{-- Pagination Elements --}}
@@ -28,9 +28,9 @@
 
         {{-- Next Page Link --}}
         @if (paginator.HasMorePages())
-            <a class="icon item" href="{{ paginator.NextPageURL() }}" rel="next" aria-label="{{ pagination_label('pagination.next') }}"> <i class="right chevron icon"></i> </a>
+            <a class="icon item" href="{{ paginator.NextPageURL() }}" rel="next" aria-label="{{ pagination_label(__('pagination.next')) }}"> <i class="right chevron icon"></i> </a>
         @else
-            <a class="icon item disabled" aria-disabled="true" aria-label="{{ pagination_label('pagination.next') }}"> <i class="right chevron icon"></i> </a>
+            <a class="icon item disabled" aria-disabled="true" aria-label="{{ pagination_label(__('pagination.next')) }}"> <i class="right chevron icon"></i> </a>
         @endif
     </div>
 @endif

@@ -1,5 +1,5 @@
 // This source is embedded in the driver and compiled into each archive, beside
-// the same candidate conformance host. It must not import the driver.
+// that revision's conformance host. It must not import the driver.
 package conformance
 
 import (
@@ -20,9 +20,10 @@ import (
 )
 
 var (
-	buildStamp string // Linker-set for this one build.
-	oracleRoot = flag.String("diffrelease-oracle", "", "pinned conformance root")
-	resultPath = flag.String("diffrelease-result", "", "replay report path")
+	buildStamp   string // Linker-set for this one build.
+	oracleRoot   = flag.String("diffrelease-oracle", "", "pinned conformance root")
+	manifestPath = flag.String("diffrelease-manifest", "", "revision manifest path")
+	resultPath   = flag.String("diffrelease-result", "", "replay report path")
 )
 
 type replayIdentity struct {
@@ -39,7 +40,7 @@ func TestDiffReleaseReplay(t *testing.T) {
 	var report struct {
 		Identity replayIdentity
 		Cases    []replayOutcome
-		Deferred int
+		Deferred []string
 	}
 	stamp, err := hex.DecodeString(buildStamp)
 	if err != nil {
@@ -51,19 +52,21 @@ func TestDiffReleaseReplay(t *testing.T) {
 	// Report the package path from the engine actually linked into the runner.
 	report.Identity.Module = reflect.TypeFor[goblade.Error]().PkgPath()
 	cases := discoverCases(t, filepath.Join(*oracleRoot, "cases"))
-	exceptions := readManifest(t, "divergences.toml")
+	exceptions := readManifest(t, *manifestPath)
+	// Validate the shared overlays against the candidate policy, not the
+	// historical policy that may have deferred cases now using overlays.
+	overlays := findOverlays(t, cases, readManifest(t, "divergences.toml"))
 	for id := range exceptions {
 		if _, ok := cases[id]; !ok {
 			t.Errorf("manifest entry %q has no oracle case", id)
 		}
 	}
-	overlays := findOverlays(t, cases, exceptions)
 	if t.Failed() {
 		return
 	}
 	for id, c := range sortedCases(cases) {
 		if exceptions[id].status == "deferred" {
-			report.Deferred++
+			report.Deferred = append(report.Deferred, id)
 			continue
 		}
 		t.Run(id, func(t *testing.T) {

@@ -6,6 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/bowerbird-si/laravel-go-format v0.1.0
+	github.com/yuin/goldmark v1.7.17
 	go.laravel.com v0.2.0
 	golang.org/x/net v0.63.0
 	golang.org/x/tools v0.53.0
@@ -24,7 +25,6 @@ require (
 	github.com/joho/godotenv v1.5.1 // indirect
 	github.com/redis/go-redis/v9 v9.23.0 // indirect
 	github.com/rs/cors v1.11.1 // indirect
-	github.com/yuin/goldmark v1.7.17 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect

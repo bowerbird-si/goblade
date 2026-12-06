@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bowerbird-si/goblade"
+	"github.com/bowerbird-si/goblade/translate"
 	lmail "go.laravel.com/mail"
 )
 
@@ -126,7 +127,6 @@ func NewRenderer(opts ...Option) *Renderer {
 			goblade.WithLoader(loader),
 			goblade.MaxOutputBytes(maxHTML),
 			goblade.WithClock(s.clock),
-			goblade.WithShare("mail_locale", s.locale),
 			goblade.WithShare("mail_name", s.name),
 			goblade.WithShare("mail_url", s.url),
 			goblade.WithShare("mail_rights", s.rights),
@@ -207,7 +207,13 @@ func (r *Renderer) options(ctx context.Context, opts []RenderOption) renderOptio
 			opt(&o)
 		}
 	}
-	o.blade = append(o.blade, goblade.WithContext(ctx), goblade.WithRenderShare("mail_year", r.settings.clock().Year()))
+	locale := translate.LocaleFromContext(ctx)
+	if locale == "" || locale == "0" {
+		locale = r.settings.locale
+	}
+	o.blade = append(o.blade, goblade.WithContext(ctx),
+		goblade.WithRenderShare("mail_locale", strings.ReplaceAll(locale, "_", "-")),
+		goblade.WithRenderShare("mail_year", r.settings.clock().Year()))
 	return o
 }
 

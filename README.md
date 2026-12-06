@@ -54,11 +54,18 @@ See the [guide](docs/index.md).
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-183 tests · 11 fuzz targets (counted by `kit readme`)
+208 tests · 11 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 The [conformance suite](conformance/README.md) compares Go-first Blade renders
 against the shared Laravel 13.39.0 byte oracle.
+
+<!-- kit:related -->
+## Related packages
+
+- [`oxblade`](https://github.com/bowerbird-si/oxblade) ([docs](https://oss.bowerbird.si/oxblade/)): the Rust version of this package.
+- [`laravel-go-format`](https://github.com/bowerbird-si/laravel-go-format) ([docs](https://oss.bowerbird.si/go-format/)): laravel Str, Number and Carbon formatting helpers for Go views.
+<!-- /kit:related -->
 
 ## Contributing
 

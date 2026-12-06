@@ -1,5 +1,5 @@
 // Command diffrelease compares the committed candidate and a previous release
-// using the same pinned fixture host, oracle inputs, and synthetic templates.
+// using the same pinned oracle inputs, Go overlays, and synthetic templates.
 package main
 
 import (
@@ -28,9 +28,8 @@ const runnerDir = "internal/diffreleasereplay"
 //go:embed replay.go.txt
 var replaySource []byte
 
-// Only these files comprise the existing conformance host. The identical
-// candidate host is compiled against each revision, with no expectations used
-// as comparison results and no fixture policy read from the previous release.
+// These files comprise each revision's conformance host. Using the versioned
+// host lets the baseline build without imports or APIs added after its tag.
 var hostFiles = []string{
 	"conformance_test.go", "data_test.go", "laravel_cases_test.go",
 	"laravel_test.go", "manifest_test.go", "render_test.go",
@@ -49,7 +48,7 @@ type outcome struct {
 type report struct {
 	Identity identity
 	Cases    []outcome
-	Deferred int
+	Deferred []string
 }
 
 func main() {
@@ -184,10 +183,7 @@ func run(ctx context.Context, baseRef, corpus, manifest string, out, stderr io.W
 	if reports[0].Identity.Build == reports[1].Identity.Build {
 		return errors.New("replay binaries have the same build identity")
 	}
-	if reports[0].Deferred != reports[1].Deferred {
-		return errors.New("replay binaries enumerated different deferred corpora")
-	}
-	return compare(out, reports[0].Cases, reports[1].Cases, allowed, reports[1].Deferred)
+	return compareReports(out, reports[0], reports[1], allowed)
 }
 
 func commit(ctx context.Context, repo, ref string) (string, error) {
@@ -258,7 +254,7 @@ func replay(ctx context.Context, temp, src, host, oracle string, id identity, st
 		return got, err
 	}
 	for _, name := range hostFiles {
-		data, err := os.ReadFile(filepath.Join(host, name))
+		data, err := os.ReadFile(filepath.Join(src, "conformance", name))
 		if err != nil {
 			return got, err
 		}
@@ -298,7 +294,8 @@ func replay(ctx context.Context, temp, src, host, oracle string, id identity, st
 
 	result := filepath.Join(bin, "report.json")
 	child := exec.CommandContext(ctx, exe, "-test.run=^TestDiffReleaseReplay$", "-test.count=1",
-		"-diffrelease-oracle="+oracle, "-diffrelease-result="+result)
+		"-diffrelease-oracle="+oracle, "-diffrelease-result="+result,
+		"-diffrelease-manifest="+filepath.Join(src, "conformance", "divergences.toml"))
 	child.Dir = host
 	child.Env = append(child.Environ(), "TMPDIR="+scratch, "TZ=UTC")
 	if log, err := child.CombinedOutput(); err != nil {
@@ -351,6 +348,53 @@ func readAllow(path string) (map[string]bool, error) {
 		out[fields[0]] = true
 	}
 	return out, scanner.Err()
+}
+
+// A case missing on one side is only expected when the base manifest deferred
+// it. Newly deferred cases would hide potential output regressions.
+func compareReports(out io.Writer, base, head report, allowed map[string]bool) error {
+	deferred := make(map[string]bool, len(base.Deferred))
+	for _, id := range base.Deferred {
+		if id == "" || deferred[id] {
+			return fmt.Errorf("invalid base deferred case %q", id)
+		}
+		deferred[id] = true
+	}
+	seen := make(map[string]bool, len(deferred))
+	for _, id := range head.Deferred {
+		if !deferred[id] || seen[id] {
+			return fmt.Errorf("invalid or newly deferred HEAD case %q", id)
+		}
+		seen[id] = true
+	}
+	for _, c := range base.Cases {
+		if deferred[c.ID] {
+			return fmt.Errorf("base both deferred and rendered %q", c.ID)
+		}
+	}
+	shared := make([]outcome, 0, len(head.Cases))
+	enabled := 0
+	for i, c := range head.Cases {
+		if c.ID == "" || i > 0 && head.Cases[i-1].ID >= c.ID {
+			return fmt.Errorf("invalid HEAD case sequence at %d: %q", i, c.ID)
+		}
+		if !deferred[c.ID] {
+			shared = append(shared, c)
+			continue
+		}
+		if seen[c.ID] {
+			return fmt.Errorf("HEAD both deferred and rendered %q", c.ID)
+		}
+		seen[c.ID] = true
+		enabled++
+	}
+	if len(seen) != len(deferred) {
+		return errors.New("HEAD did not report all cases deferred at base")
+	}
+	if enabled != 0 {
+		fmt.Fprintf(out, "%d newly enabled cases ran only on HEAD (deferred by base)\n", enabled)
+	}
+	return compare(out, base.Cases, shared, allowed, len(head.Deferred))
 }
 
 func compare(out io.Writer, base, head []outcome, allowed map[string]bool, deferred int) error {

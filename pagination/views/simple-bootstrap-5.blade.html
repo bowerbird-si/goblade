@@ -1,15 +1,15 @@
 @if (paginator.HasPages())
-    <nav role="navigation" aria-label="{{ pagination_label('Pagination Navigation') }}">
+    <nav role="navigation" aria-label="{{ __('Pagination Navigation') }}">
         <ul class="pagination">
             {{-- Previous Page Link --}}
             @if (paginator.OnFirstPage())
                 <li class="page-item disabled" aria-disabled="true">
-                    <span class="page-link">{{ pagination_label('pagination.previous') }}</span>
+                    <span class="page-link">{{ pagination_label(__('pagination.previous')) }}</span>
                 </li>
             @else
                 <li class="page-item">
                     <a class="page-link" href="{{ paginator.PreviousPageURL() }}" rel="prev">
-                        {{ pagination_label('pagination.previous') }}
+                        {{ pagination_label(__('pagination.previous')) }}
                     </a>
                 </li>
             @endif
@@ -17,11 +17,11 @@
             {{-- Next Page Link --}}
             @if (paginator.HasMorePages())
                 <li class="page-item">
-                    <a class="page-link" href="{{ paginator.NextPageURL() }}" rel="next">{{ pagination_label('pagination.next') }}</a>
+                    <a class="page-link" href="{{ paginator.NextPageURL() }}" rel="next">{{ pagination_label(__('pagination.next')) }}</a>
                 </li>
             @else
                 <li class="page-item disabled" aria-disabled="true">
-                    <span class="page-link">{{ pagination_label('pagination.next') }}</span>
+                    <span class="page-link">{{ pagination_label(__('pagination.next')) }}</span>
                 </li>
             @endif
         </ul>

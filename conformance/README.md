@@ -27,10 +27,9 @@ expected bytes, and exception classes always come from the oracle. The fixture
 host registers the oracle's test components, view hooks and custom directives
 through Goblade's public API. Laravel integration fixtures replay through a real Laravel for Go request and
 the public Blade adapter. The test host provides request facts and app-specific
-dependencies. Cases that need pagination views or translation helpers wait
-for those features to ship.
+dependencies, including per-case translation dictionaries and paginator data.
 
-List deferred or intentionally different cases in [divergences.toml](divergences.toml).
-Use a `[[case]]` table with the exact `id`, a `status` of `deferred` or `diverged`,
-and a specific `reason`. Deferred cases also require a `milestone` of `M5` (translations and pagination). Keep values in double-quoted,
-JSON-compatible TOML strings. Do not list failing implementations as divergences.
+List intentionally different cases in [divergences.toml](divergences.toml).
+Use a `[[case]]` table with the exact `id`, a `status` of `diverged`, and a
+specific `reason`. Keep values in double-quoted, JSON-compatible TOML strings.
+Do not list failing implementations as divergences.

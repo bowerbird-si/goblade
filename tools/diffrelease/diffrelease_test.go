@@ -57,3 +57,27 @@ func TestCompareRejectsMissingOrMisalignedResults(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareReportsNewlyEnabled(t *testing.T) {
+	base := report{Cases: []outcome{{ID: "existing"}}, Deferred: []string{"new", "still-deferred"}}
+	head := report{Cases: []outcome{{ID: "existing"}, {ID: "new"}}, Deferred: []string{"still-deferred"}}
+	var out bytes.Buffer
+	if err := compareReports(&out, base, head, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"1 newly enabled", "compared 1 cases (1 deferred): 0 unexpected diffs"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, &out)
+		}
+	}
+	for _, invalid := range []report{
+		{Cases: head.Cases, Deferred: []string{"existing", "still-deferred"}},
+		{Cases: base.Cases, Deferred: head.Deferred},
+		{Cases: []outcome{{ID: "existing"}, {ID: "extra"}, {ID: "new"}}, Deferred: head.Deferred},
+		{Cases: []outcome{{ID: "existing"}, {ID: "new"}}, Deferred: []string{"new", "still-deferred"}},
+	} {
+		if err := compareReports(&out, base, invalid, nil); err == nil {
+			t.Errorf("accepted mismatched report %+v", invalid)
+		}
+	}
+}

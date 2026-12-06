@@ -10,6 +10,7 @@ import (
 
 	"github.com/bowerbird-si/goblade"
 	"github.com/bowerbird-si/goblade/pagination"
+	"github.com/bowerbird-si/goblade/translate"
 	lp "go.laravel.com/pagination"
 )
 
@@ -108,5 +109,45 @@ func TestStandaloneURLs(t *testing.T) {
 	copy := page.OnEachSide(0)
 	if copy == page {
 		t.Fatal("OnEachSide mutated the original page")
+	}
+}
+
+func TestStockLabelsUseTranslator(t *testing.T) {
+	t.Parallel()
+	dict, err := translate.New("en", "en", translate.MemoryLoader{
+		"nl.json": map[string]any{
+			"Pagination Navigation": `Pagina"s`,
+			"Showing":               "Toont", "to": "tot", "of": "van", "results": "resultaten",
+			"Go to page :page": "Naar pagina :page",
+		},
+		"nl/pagination.json": map[string]any{"previous": "< Vorige &", "next": "Volgende >"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := goblade.New(pagination.Register(), goblade.WithTranslator(dict))
+	page := pagination.NewLengthAware([]int{3, 4}, 12, 2, 2)
+	nl := translate.WithLocale(t.Context(), "nl")
+	got, err := page.Render(nl, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`aria-label="Pagina&quot;s"`, "Toont", "tot", "van", "resultaten",
+		`aria-label="&lt; Vorige &amp;"`, `aria-label="Volgende &gt;"`,
+		`aria-label="Naar pagina 3"`,
+	} {
+		if !strings.Contains(got.String(), want) {
+			t.Errorf("localized view missing %q", want)
+		}
+	}
+	plain, err := page.Render(t.Context(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`aria-label="Pagination Navigation"`, "&laquo; Previous", `aria-label="&amp;laquo; Previous"`, "Next &raquo;"} {
+		if !strings.Contains(plain.String(), want) {
+			t.Errorf("English view missing %q", want)
+		}
 	}
 }

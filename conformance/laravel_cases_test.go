@@ -36,6 +36,8 @@ func laravelCase(id string) bool {
 		"examples/j01-csrf-method-spoofing-old-input-and-errors",
 		"examples/j02-auth-and-abilities",
 		"examples/j03-environment-and-session-flashes",
+		"examples/m02-pagination",
+		"examples/n02-a-settings-form-with-components-errors-and-old-input",
 		"spec-by-example/e18-auth-context",
 		"spec-by-example/e19-inject-use",
 		"spec-by-example/e20-forms",

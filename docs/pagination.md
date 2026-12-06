@@ -66,5 +66,11 @@ The original window indexes can be sparse. Use `pagination.Data(...)` to
 pass your own bindings. `paginator` is reserved for all three adapters and
 `elements` is reserved only for length-aware views.
 
+Stock labels use your configured translator and the same locale as the
+rest of the render. Add `pagination.previous` and `pagination.next` to
+the locale's `pagination.json` group, and literal keys such as
+`Go to page :page` to the locale's top-level JSON dictionary.
+Untranslated directions use the stock English labels.
+
 The stock templates are adapted from Illuminate Pagination. See the upstream
 MIT notice in [NOTICE](../NOTICE).

@@ -142,16 +142,14 @@ func render(ctx context.Context, env *goblade.Environment, paginator any, elemen
 	return goblade.TrustedHTML(strings.TrimLeft(out, " \t\r\n\x00\v")), err
 }
 
-func label(key string, page ...int) any {
-	switch key {
+// Translate in the template so the lookup uses the engine's normal locale,
+// error handling and render budget. Only the built-in fallbacks are trusted.
+func label(text string) any {
+	switch text {
 	case "pagination.previous":
 		return goblade.TrustedHTML("&laquo; Previous")
 	case "pagination.next":
 		return goblade.TrustedHTML("Next &raquo;")
-	case "Go to page :page":
-		if len(page) == 1 {
-			return "Go to page " + strconv.Itoa(page[0])
-		}
 	}
-	return key
+	return text
 }

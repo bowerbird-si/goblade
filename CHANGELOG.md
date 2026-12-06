@@ -6,6 +6,22 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- `goblade/translate` loads JSON dictionaries and renders translation helpers
+  and directives with locale fallback, plural forms and ordered replacements.
+- `goblade/pagination` adapts Laravel for Go's length-aware, simple and cursor
+  paginators and ships translated, overridable stock views.
+- `goblade/mail` renders separate HTML and plain-text Markdown mail bodies with
+  theme and component overrides before sending or queueing.
+- The Laravel adapter exposes translator and locale options, registers the
+  stock pagination namespace, and renders messages with `blade.RenderMail`.
+
+### Changed
+
+- The main Laravel byte-oracle suite now runs all 22 previously deferred cases.
+  Four documented Go-first divergences remain.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

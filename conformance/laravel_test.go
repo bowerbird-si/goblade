@@ -126,6 +126,11 @@ func renderLaravelFixture(t *testing.T, c fixture, views map[string]string, data
 					ctx = auth.WithUser(ctx, setup.User)
 				}
 				r = r.WithContext(ctx)
+				env, err := blade.Environment(r)
+				if err != nil {
+					return web.Fail(err)
+				}
+				bindPaginators(r, data, env)
 				errs, _ := data["errors"].(fixtureErrors)
 				delete(data, "errors")
 				out := blade.View(r, "template", data, goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException"))

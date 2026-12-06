@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"github.com/bowerbird-si/goblade"
+	gobladeMail "github.com/bowerbird-si/goblade/mail"
+	lmail "go.laravel.com/mail"
 	"go.laravel.com/session"
 	"go.laravel.com/web"
 )
@@ -134,6 +136,19 @@ func RenderRegion(ctx context.Context, key goblade.TrustedViewKey, region string
 		return "", err
 	}
 	return app.engine.RenderRegion(key, region, bindings, opts...)
+}
+
+// RenderMail renders both Markdown mail bodies using the installed Blade
+// application, for example RenderMail(r, message, "mail.receipt", data).
+// Pass the returned message to Laravel's mailer for sending or queueing.
+func RenderMail(ctx context.Context, base lmail.Message, view string, data map[string]any, opts ...gobladeMail.RenderOption) (lmail.Message, error) {
+	app, err := installed(ctx)
+	if err != nil {
+		return base, err
+	}
+	// Mail templates have their own scope: HTTP view helpers such as head
+	// and url would shadow the mail layout slot and caller's data.
+	return app.mail.RenderMessage(ctx, base, view, data, opts...)
 }
 
 func requestFromContext(ctx context.Context) *web.Request {

@@ -78,6 +78,27 @@ from `r.Context()` and keep the request's session and authentication data on
 the standard Web and API stacks. On a bare route, attach the request before
 deriving a context, for example `ctx := blade.WithRequest(r.Context(), r)`.
 
+## Translate views, paginate, and render mail
+
+Install your dictionary with `blade.WithTranslator(dictionary)` and set
+a default with `blade.WithLocale("en")`. Use `blade.WithLocaleResolver` to
+choose a locale on each Web or API request. Pass the request or a context
+derived from it to `View`, `Render`, `RenderRegion`, or `RenderMail`. The
+resolver runs before route middleware. On bare routes, set a locale with
+`translate.WithLocale` if needed. See [Translations](translations.md).
+
+The adapter registers the stock `pagination` namespace unless you supply
+one with `WithNamespace`. To override a stock view, put a Blade file under
+`resources/blade/vendor/pagination/`. Pass the request context and the engine
+from `blade.Environment(r)` to the [paginator's Render method](pagination.md#render-links).
+
+Call `blade.RenderMail(ctx, message, "mail.receipt", data)` before sending or
+queueing a Markdown message. It uses the installation's Blade root, translator,
+and extensions. Mail templates have their own scope without HTTP view helpers.
+Stock components use the configured application name and URL and the current locale. Put component overrides under
+`resources/blade/vendor/mail/html/` or `resources/blade/vendor/mail/text/`.
+See [Markdown mail](mail.md) for message fields, themes and input boundaries.
+
 ## Test rendered responses
 
 Create a `bladetest.Recorder` and attach `recorder.Context(r.Context())` to

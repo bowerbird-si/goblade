@@ -3,16 +3,16 @@
         <ul class="pagination">
             {{-- Previous Page Link --}}
             @if (paginator.OnFirstPage())
-                <li class="disabled" aria-disabled="true"><span>{{ pagination_label('pagination.previous') }}</span></li>
+                <li class="disabled" aria-disabled="true"><span>{{ pagination_label(__('pagination.previous')) }}</span></li>
             @else
-                <li><a href="{{ paginator.PreviousPageURL() }}" rel="prev">{{ pagination_label('pagination.previous') }}</a></li>
+                <li><a href="{{ paginator.PreviousPageURL() }}" rel="prev">{{ pagination_label(__('pagination.previous')) }}</a></li>
             @endif
 
             {{-- Next Page Link --}}
             @if (paginator.HasMorePages())
-                <li><a href="{{ paginator.NextPageURL() }}" rel="next">{{ pagination_label('pagination.next') }}</a></li>
+                <li><a href="{{ paginator.NextPageURL() }}" rel="next">{{ pagination_label(__('pagination.next')) }}</a></li>
             @else
-                <li class="disabled" aria-disabled="true"><span>{{ pagination_label('pagination.next') }}</span></li>
+                <li class="disabled" aria-disabled="true"><span>{{ pagination_label(__('pagination.next')) }}</span></li>
             @endif
         </ul>
     </nav>

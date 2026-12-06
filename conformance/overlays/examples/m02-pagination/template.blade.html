@@ -1,0 +1,3 @@
+<p>Showing {{ cities.FirstItem() }} to {{ cities.LastItem() }} of {{ cities.Total() }}</p>
+@foreach (city in cities.Items())<a href="{{ route('places.show', {country: 'portugal', city: city.slug}) }}">{{ city.name }}</a>@endforeach
+@if (cities.HasPages()){{ cities.OnEachSide(1).Links() }}@endif

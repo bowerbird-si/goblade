@@ -2,10 +2,13 @@ package conformance
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +17,8 @@ import (
 	"github.com/bowerbird-si/goblade"
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/collections"
+	"github.com/bowerbird-si/goblade/internal/value"
+	"github.com/bowerbird-si/goblade/pagination"
 	"github.com/bowerbird-si/laravel-go-format/carbon"
 )
 
@@ -22,7 +27,7 @@ func readData(t *testing.T, c fixture, setup fixtureSetup) map[string]any {
 	raw := readFile(t, c.dir+"/data.json")
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
-	reader := fixtureDecoder{d, budget.New(budget.Limits{})}
+	reader := fixtureDecoder{d, budget.New(budget.Limits{}), cmp.Or(setup.URL, "https://example.test/places")}
 	tok, err := d.Token()
 	if err != nil || tok != json.Delim('{') {
 		t.Fatalf("%s: data must be a JSON object", c.id)
@@ -61,7 +66,8 @@ func (d destination) Title(suffix string) string { return d.Name + suffix }
 
 type fixtureDecoder struct {
 	*json.Decoder
-	b *budget.Budget
+	b    *budget.Budget
+	path string
 }
 
 func (d fixtureDecoder) next() (any, error) {
@@ -139,6 +145,8 @@ func (d fixtureDecoder) tagged(fields []collections.Entry) (any, error) {
 			}
 		case "$date":
 			return fixtureDate(byKey["$date"])
+		case "$paginator":
+			return decodePaginator(byKey["$paginator"], d.path)
 		case "$errors":
 			return oracleErrors(byKey["$errors"])
 		}
@@ -215,3 +223,136 @@ func (f fixtureMission) Label() string { return f.name }
 type fixtureUser struct{ admin bool }
 
 func (f fixtureUser) IsAdmin() bool { return f.admin }
+
+// fixturePaginator implements the PHP fixture's view-facing builder on top of
+// the real paginator. Query and fragment changes operate on a local copy.
+type fixturePaginator struct {
+	*pagination.LengthAwareView
+	path, fragment string
+	side           int
+	query          []pagination.Query
+	ctx            context.Context
+	env            *goblade.Environment
+}
+
+func decodePaginator(v any, defaultPath string) (fixturePaginator, error) {
+	fields, ok := v.(*collections.Collection)
+	if !ok {
+		return fixturePaginator{}, fmt.Errorf("invalid paginator data: %T", v)
+	}
+	items, hasItems := fixtureField(fields, "items").([]any)
+	total, hasTotal := fixtureField(fields, "total").(int)
+	perPage, hasPerPage := fixtureField(fields, "per_page").(int)
+	page, hasPage := fixtureField(fields, "current_page").(int)
+	if !hasItems || !hasTotal || !hasPerPage || !hasPage {
+		return fixturePaginator{}, fmt.Errorf("invalid paginator fields")
+	}
+	path, _ := fixtureField(fields, "path").(string)
+	base, fragment, _ := strings.Cut(cmp.Or(path, defaultPath), "#")
+	p := fixturePaginator{path: base, fragment: fragment, side: 3}
+	p.LengthAwareView = pagination.NewLengthAware(items, total, perPage, page)
+	return p.rebuild(), nil
+}
+
+func (p fixturePaginator) rebuild() fixturePaginator {
+	path := p.path
+	if p.fragment != "" {
+		path += "#" + p.fragment
+	}
+	p.LengthAwareView = pagination.NewLengthAware(p.Items(), p.Total(), p.PerPage(), p.CurrentPage(),
+		pagination.WithPath(path), pagination.WithQuery(p.query...), pagination.WithSide(p.side))
+	return p
+}
+
+// PHP exposes an integer or null, while the Go paginator uses an optional pointer.
+func (p fixturePaginator) FirstItem() any { return itemOffset(p.LengthAwareView.FirstItem()) }
+func (p fixturePaginator) LastItem() any  { return itemOffset(p.LengthAwareView.LastItem()) }
+
+func itemOffset(item *int) any {
+	if item == nil {
+		return nil
+	}
+	return *item
+}
+
+func (p fixturePaginator) OnEachSide(side int) fixturePaginator {
+	p.side = side
+	p.LengthAwareView = p.LengthAwareView.OnEachSide(side)
+	return p
+}
+
+type fixtureEntries interface {
+	Len() int
+	At(int) (value.Value, value.Value)
+}
+
+func (p fixturePaginator) Appends(arg any, args ...string) (fixturePaginator, error) {
+	p.query = slices.Clone(p.query)
+	set := func(key, val string) {
+		for i, existing := range p.query {
+			if existing.Key == key {
+				p.query[i].Value = val
+				return
+			}
+		}
+		p.query = append(p.query, pagination.Query{Key: key, Value: val})
+	}
+	switch x := arg.(type) {
+	case string:
+		if len(args) != 1 {
+			return p, fmt.Errorf("paginator Appends expects a key and value")
+		}
+		set(x, args[0])
+	case fixtureEntries:
+		for i := range x.Len() {
+			k, v := x.At(i)
+			set(fmt.Sprint(k.Unwrap()), fmt.Sprint(v.Unwrap()))
+		}
+	default:
+		return p, fmt.Errorf("invalid paginator query: %T", arg)
+	}
+	return p.rebuild(), nil
+}
+
+func (p fixturePaginator) Fragment(fragment string) fixturePaginator {
+	p.fragment = fragment
+	return p.rebuild()
+}
+
+func (p fixturePaginator) FragmentValue() string { return p.fragment }
+
+func (p fixturePaginator) Links(args ...any) (goblade.HTML, error) {
+	var opts []pagination.RenderOption
+	if len(args) > 0 {
+		name, ok := args[0].(string)
+		if !ok {
+			return goblade.HTML{}, fmt.Errorf("invalid paginator view: %T", args[0])
+		}
+		if !strings.Contains(name, "::") {
+			name = "fixtureviews::" + name
+		}
+		opts = append(opts, pagination.Template(name))
+	}
+	if len(args) > 1 {
+		fields, ok := args[1].(fixtureEntries)
+		if !ok {
+			return goblade.HTML{}, fmt.Errorf("invalid paginator view data: %T", args[1])
+		}
+		data := make(map[string]any, fields.Len())
+		for i := range fields.Len() {
+			k, v := fields.At(i)
+			data[fmt.Sprint(k.Unwrap())] = v.Unwrap()
+		}
+		opts = append(opts, pagination.Data(data))
+	}
+	return p.LengthAwareView.Render(p.ctx, p.env, opts...)
+}
+
+func bindPaginators(ctx context.Context, data map[string]any, env *goblade.Environment) {
+	for name, binding := range data {
+		if p, ok := binding.(fixturePaginator); ok {
+			p.ctx, p.env = ctx, env
+			data[name] = p
+		}
+	}
+}

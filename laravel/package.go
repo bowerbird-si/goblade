@@ -8,11 +8,15 @@ import (
 	"io/fs"
 	"maps"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/bowerbird-si/goblade"
+	gobladeMail "github.com/bowerbird-si/goblade/mail"
+	"github.com/bowerbird-si/goblade/pagination"
+	"github.com/bowerbird-si/goblade/translate"
 	framework "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/vite"
@@ -27,16 +31,19 @@ const DefaultRoot = "resources/blade"
 type Option func(*settings)
 
 type settings struct {
-	files       fs.FS
-	namespaces  map[string]goblade.Loader
-	extensions  []goblade.Option
-	rewrite     func(goblade.Source) (string, error)
-	guards      map[string]func(context.Context) bool
-	gate        Gate
-	config      map[string]any
-	injections  map[string]any
-	viteDirs    map[string]*vite.Vite
-	assetOrigin string
+	files          fs.FS
+	namespaces     map[string]goblade.Loader
+	extensions     []goblade.Option
+	rewrite        func(goblade.Source) (string, error)
+	guards         map[string]func(context.Context) bool
+	gate           Gate
+	config         map[string]any
+	injections     map[string]any
+	viteDirs       map[string]*vite.Vite
+	assetOrigin    string
+	translator     goblade.Translator
+	locale         string
+	localeResolver func(*web.Request) string
 }
 
 // WithFS supplies production Blade files rooted at resources/blade, for
@@ -48,6 +55,23 @@ func WithFS(files fs.FS) Option { return func(s *settings) { s.files = files } }
 // A file under resources/blade/vendor/mail takes precedence.
 func WithNamespace(name string, loader goblade.Loader) Option {
 	return func(s *settings) { s.namespaces[name] = loader }
+}
+
+// WithTranslator configures translation in views and Markdown mail, for
+// example blade.Package(blade.WithTranslator(dictionary)).
+func WithTranslator(t goblade.Translator) Option {
+	return func(s *settings) { s.translator = t }
+}
+
+// WithLocale sets the default Blade locale, for example WithLocale("nl").
+// A request locale takes precedence.
+func WithLocale(locale string) Option { return func(s *settings) { s.locale = locale } }
+
+// WithLocaleResolver selects a locale on the Web and API stacks, for example
+// WithLocaleResolver(func(r *web.Request) string { return r.Header("X-Locale") }).
+// Return an empty string to leave the context locale and default unchanged.
+func WithLocaleResolver(fn func(*web.Request) string) Option {
+	return func(s *settings) { s.localeResolver = fn }
 }
 
 // WithExtensions registers engine options on each app's own engine, for
@@ -130,6 +154,7 @@ type registration struct{ opts []Option }
 type installation struct {
 	settings
 	engine *goblade.Environment
+	mail   *gobladeMail.Renderer
 	env    config.Environment
 }
 
@@ -155,9 +180,22 @@ func (p registration) Register(app *framework.Registrar) error {
 	s.assetOrigin = origin
 
 	cfg := app.Config().App
-	loader := goblade.DirLoader(filepath.Join(cfg.BasePath, DefaultRoot), cfg.Debug)
+	root := filepath.Join(cfg.BasePath, DefaultRoot)
+	loader := goblade.DirLoader(root, cfg.Debug)
+	var files fs.FS = rootedFS(root)
 	if s.files != nil && !cfg.Debug {
-		loader = goblade.FSLoader(s.files)
+		files = s.files
+		loader = goblade.FSLoader(files)
+	}
+	if _, supplied := s.namespaces["pagination"]; !supplied {
+		s.namespaces["pagination"] = pagination.Views()
+	}
+	sharedOpts := slices.Clone(s.extensions)
+	if s.translator != nil {
+		sharedOpts = append(sharedOpts, goblade.WithTranslator(s.translator))
+	}
+	if s.locale != "" {
+		sharedOpts = append(sharedOpts, goblade.WithLocale(s.locale))
 	}
 	engineOpts := []goblade.Option{
 		goblade.WithLoader(goblade.ChainLoader([]goblade.Loader{loader}, s.namespaces)),
@@ -166,26 +204,58 @@ func (p registration) Register(app *framework.Registrar) error {
 		goblade.WithDirectiveFunc("vite", renderVite),
 		goblade.WithDirectiveFunc("vitereactrefresh", renderRefresh),
 	}
-	engineOpts = append(engineOpts, s.extensions...)
+	engineOpts = append(engineOpts, sharedOpts...)
 	engineOpts = append(engineOpts, goblade.WithPrecompilerPasses(s.rewrite, lowerDirectives))
+	engine := goblade.NewEnvironment(engineOpts...)
+	mailLocale := s.locale
+	if (mailLocale == "" || mailLocale == "0") && s.translator != nil {
+		if tr, ok := s.translator.(interface{ Locale() string }); ok {
+			mailLocale = tr.Locale()
+		}
+	}
+	if mailLocale == "" || mailLocale == "0" {
+		mailLocale = "en"
+	}
+	mailer := gobladeMail.NewRenderer(
+		gobladeMail.WithBladeOptions(append(sharedOpts, goblade.WithPrecompilerPasses(s.rewrite))...),
+		gobladeMail.WithLoader(engine.Loader()),
+		gobladeMail.WithFS(files),
+		gobladeMail.WithApplication(cfg.Name, cfg.URL, mailLocale),
+	)
 	app.Middleware(func(m *framework.Middleware) {
 		// Route timeouts in Laravel detach request state. Bind inside the
 		// route stack so the context sees the same session as the handler.
-		m.Web.Prepend(bindRequest{})
-		m.API.Prepend(bindRequest{})
+		m.Web.Prepend(bindRequest{s.localeResolver})
+		m.API.Prepend(bindRequest{s.localeResolver})
 	})
-	app.Services(&installation{settings: s, env: cfg.Env, engine: goblade.NewEnvironment(engineOpts...)})
+	app.Services(&installation{settings: s, env: cfg.Env, engine: engine, mail: mailer})
 	return nil
 }
 
 type requestKey struct{}
-type bindRequest struct{}
+type bindRequest struct{ resolveLocale func(*web.Request) string }
 
-func (bindRequest) Handle(r *web.Request, next web.Next) *web.Response {
+// Use the same symlink confinement as DirLoader for raw mail theme files.
+type rootedFS string
+
+func (root rootedFS) Open(name string) (fs.File, error) {
+	if !fs.ValidPath(name) || strings.Contains(name, "\\") {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	return os.OpenInRoot(string(root), filepath.FromSlash(name))
+}
+
+func (b bindRequest) Handle(r *web.Request, next web.Next) *web.Response {
 	// WithContext shares request state, including the session installed later
 	// by route middleware. Use the caller context, not this snapshot's
 	// context, for newer values such as the active auth guard.
-	return next(r.WithContext(WithRequest(r.Context(), r)))
+	ctx := WithRequest(r.Context(), r)
+	if b.resolveLocale != nil {
+		if locale := b.resolveLocale(r); locale != "" {
+			ctx = translate.WithLocale(ctx, locale)
+		}
+	}
+	return next(r.WithContext(ctx))
 }
 
 // WithRequest attaches the active request to a context for Blade renderers.

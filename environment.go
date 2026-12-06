@@ -46,6 +46,10 @@ func New(opts ...Option) *Engine {
 // NewEnvironment constructs an Engine with the same options as New.
 func NewEnvironment(opts ...Option) *Environment { return New(opts...) }
 
+// Loader returns the configured view loader, for example to layer a mail
+// namespace over env.Loader(). It may be nil for an inline-only engine.
+func (e *Engine) Loader() Loader { return e.cfg.loader }
+
 // Render renders a loader view, for example Render("account", data).
 func (e *Engine) Render(view string, data map[string]any, opts ...RenderOption) (string, error) {
 	out, err := e.execute(renderInput{view: view}, data, opts, nil)

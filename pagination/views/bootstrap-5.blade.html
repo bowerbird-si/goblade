@@ -5,22 +5,22 @@
                 {{-- Previous Page Link --}}
                 @if (paginator.OnFirstPage())
                     <li class="page-item disabled" aria-disabled="true">
-                        <span class="page-link">{{ pagination_label('pagination.previous') }}</span>
+                        <span class="page-link">{{ pagination_label(__('pagination.previous')) }}</span>
                     </li>
                 @else
                     <li class="page-item">
-                        <a class="page-link" href="{{ paginator.PreviousPageURL() }}" rel="prev">{{ pagination_label('pagination.previous') }}</a>
+                        <a class="page-link" href="{{ paginator.PreviousPageURL() }}" rel="prev">{{ pagination_label(__('pagination.previous')) }}</a>
                     </li>
                 @endif
 
                 {{-- Next Page Link --}}
                 @if (paginator.HasMorePages())
                     <li class="page-item">
-                        <a class="page-link" href="{{ paginator.NextPageURL() }}" rel="next">{{ pagination_label('pagination.next') }}</a>
+                        <a class="page-link" href="{{ paginator.NextPageURL() }}" rel="next">{{ pagination_label(__('pagination.next')) }}</a>
                     </li>
                 @else
                     <li class="page-item disabled" aria-disabled="true">
-                        <span class="page-link">{{ pagination_label('pagination.next') }}</span>
+                        <span class="page-link">{{ pagination_label(__('pagination.next')) }}</span>
                     </li>
                 @endif
             </ul>
@@ -28,25 +28,25 @@
 
         <div class="d-none flex-sm-fill d-sm-flex align-items-sm-center justify-content-sm-between">
             <div class="small text-muted">
-                {{ pagination_label('Showing') }}
+                {{ __('Showing') }}
                 <span class="fw-semibold">{{ pagination_item(paginator.FirstItem()) }}</span>
-                {{ pagination_label('to') }}
+                {{ __('to') }}
                 <span class="fw-semibold">{{ pagination_item(paginator.LastItem()) }}</span>
-                {{ pagination_label('of') }}
+                {{ __('of') }}
                 <span class="fw-semibold">{{ paginator.Total() }}</span>
-                {{ pagination_label('results') }}
+                {{ __('results') }}
             </div>
 
             <div>
                 <ul class="pagination">
                     {{-- Previous Page Link --}}
                     @if (paginator.OnFirstPage())
-                        <li class="page-item disabled" aria-disabled="true" aria-label="{{ pagination_label('pagination.previous') }}">
+                        <li class="page-item disabled" aria-disabled="true" aria-label="{{ pagination_label(__('pagination.previous')) }}">
                             <span class="page-link" aria-hidden="true">&lsaquo;</span>
                         </li>
                     @else
                         <li class="page-item">
-                            <a class="page-link" href="{{ paginator.PreviousPageURL() }}" rel="prev" aria-label="{{ pagination_label('pagination.previous') }}">&lsaquo;</a>
+                            <a class="page-link" href="{{ paginator.PreviousPageURL() }}" rel="prev" aria-label="{{ pagination_label(__('pagination.previous')) }}">&lsaquo;</a>
                         </li>
                     @endif
 
@@ -72,10 +72,10 @@
                     {{-- Next Page Link --}}
                     @if (paginator.HasMorePages())
                         <li class="page-item">
-                            <a class="page-link" href="{{ paginator.NextPageURL() }}" rel="next" aria-label="{{ pagination_label('pagination.next') }}">&rsaquo;</a>
+                            <a class="page-link" href="{{ paginator.NextPageURL() }}" rel="next" aria-label="{{ pagination_label(__('pagination.next')) }}">&rsaquo;</a>
                         </li>
                     @else
-                        <li class="page-item disabled" aria-disabled="true" aria-label="{{ pagination_label('pagination.next') }}">
+                        <li class="page-item disabled" aria-disabled="true" aria-label="{{ pagination_label(__('pagination.next')) }}">
                             <span class="page-link" aria-hidden="true">&rsaquo;</span>
                         </li>
                     @endif

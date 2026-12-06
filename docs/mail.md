@@ -64,12 +64,12 @@ This is a server-side CSS inliner, not a browser layout engine.
 
 Use the same rendered message with either Laravel for Go path. In this example
 `mailer` is your configured `*lmail.Mailer` and `lmail` is the import alias for
-`go.laravel.com/mail`.
+`go.laravel.com/mail`. Use the recipient address from your application.
 
 ```go
 base := lmail.Message{
     Subject: "Order ready",
-    To: []lmail.Address{{Email: "buyer@example.test"}},
+    To: []lmail.Address{{Email: recipient}},
 }
 message, err := renderer.RenderMessage(ctx, base, "mail.receipt", data)
 if err != nil {

@@ -25,7 +25,7 @@ Add the Dutch greeting in `lang/nl/messages.json`.
 
 At startup, call `translate.LoadDir("lang", "en", "en")` and handle its error
 before constructing the engine. A missing directory is an empty dictionary.
-An unreguestble, malformed, or oversized dictionary returns an error. The loader
+An unreadable, malformed, or oversized dictionary returns an error. The loader
 snapshots regular files within the root, skips symlinks, and never opens
 dictionary files during rendering.
 
