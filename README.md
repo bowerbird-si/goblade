@@ -6,12 +6,12 @@
 
 Blade templates for Laravel for Go: Blade's markup and directives, Laravel's helpers, Go-first expressions. Community package, not affiliated with Laravel.
 
-**Status:** in development, not released yet.
+**Status:** alpha (`v0.1.0`).
 
 ## Quick start
 
 ```sh
-go get github.com/bowerbird-si/goblade
+go get github.com/bowerbird-si/goblade@v0.1.0
 ```
 
 ```go
@@ -54,7 +54,7 @@ See the [guide](docs/index.md).
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-159 tests · 11 fuzz targets (counted by `kit readme`)
+166 tests · 11 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 The [conformance suite](conformance/README.md) compares Go-first Blade renders
@@ -69,7 +69,7 @@ sure, open an issue first.
 
 ## Credits
 
-Built for Go.
+Based on [Laravel Blade](https://github.com/laravel/framework/tree/v13.39.0/src/Illuminate/View) (Illuminate View): Blade's markup, directives and rendered HTML, with Laravel 13.39.0 as the conformance reference. Fixtures come from [oxblade](https://github.com/bowerbird-si/oxblade)'s pinned conformance suite. See [NOTICE](NOTICE).
 
 ## Status and licence
 

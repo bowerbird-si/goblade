@@ -1,46 +1,78 @@
 # Getting started
 
-Install Goblade, register a loader, and reuse one engine across renders.
+Install Goblade in Go 1.27 or later, configure a view loader, reuse one Engine across requests and inspect structured render errors.
 
 ```sh
-go get github.com/bowerbird-si/goblade
+go get github.com/bowerbird-si/goblade@v0.1.0
 ```
+
+## Quick example
 
 ```go
 package main
 
 import (
-    "fmt"
-    "log"
+	"fmt"
+	"log"
 
-    "github.com/bowerbird-si/goblade"
+	"github.com/bowerbird-si/goblade"
 )
 
 func main() {
-    views := goblade.MemoryLoader(map[string]string{
-        "welcome": "<p>Hello {{ name }}</p>",
-    })
-    engine := goblade.New(goblade.WithLoader(views))
-    output, err := engine.Render("welcome", map[string]any{"name": "Go & Blade"})
-    if err != nil {
-        log.Fatal(err)
-    }
-    fmt.Println(output) // <p>Hello Go &amp; Blade</p>
+	views := goblade.MemoryLoader(map[string]string{
+		"welcome": "<p>Hello {{ name }}</p>",
+	})
+	engine := goblade.New(goblade.WithLoader(views))
+	output, err := engine.Render("welcome", map[string]any{"name": "Go & Blade"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(output) // <p>Hello Go &amp; Blade</p>
 }
 ```
 
-- `DirLoader(root, reload)` reads files such as `account/profile.blade.html`
-  for the logical key `account.profile`. Set `reload` for development.
-- `FSLoader(fsys)` takes a filesystem rooted at your views, such as an embedded
-  filesystem narrowed with `fs.Sub`.
-- `ChainLoader(roots, namespaces)` tries roots in order. For `mail::button` it
-  checks `vendor/mail/button.blade.html` in the roots before the namespace loader.
+## Choose a loader
 
-Use `RenderTo(w, view, data)` to write the result. It buffers template output
-until the render succeeds. Writer failures can still leave partial writes.
-Use `RenderString(source, data)` for trusted inline templates, not user input.
-Pass `WithContext(ctx)` for per-render cancellation.
+Construct one `*goblade.Engine` at startup and reuse it concurrently across requests:
 
-Use `errors.Is` with sentinels such as `ErrMissingView`, `ErrSyntax`, `ErrType`,
-`ErrRender`, and `ErrLimit`. Use `errors.As` with `*goblade.Error` for diagnostic
-location and view stack when available. Don’t expose those diagnostics to clients.
+| Loader | Source | Typical use |
+| --- | --- | --- |
+| `MemoryLoader(views)` | In-memory `map[string]string` | Unit tests and small static templates. |
+| `DirLoader(root, reload)` | Local directory (`account/profile.blade.html` for `account.profile`) | Local development (`reload = true`) or filesystem deployments. |
+| `FSLoader(fsys)` | Any `fs.FS` rooted at the views directory (such as `fs.Sub(embedFS, "views")`) | Single-binary production deployments with `embed.FS`. |
+| `ChainLoader(roots, namespaces)` | Ordered root loaders + named package namespaces (`mail::button`) | Apps with theme overrides and package view namespaces (`vendor/<ns>/...`). |
+
+## Render entry points
+
+- `engine.Render(view, data, opts...)` — renders a named view to a `string`.
+- `engine.RenderTo(w, view, data, opts...)` — buffers output until the template succeeds before writing to `w`.
+- `engine.RenderFragment(view, name, data, opts...)` / `RenderFragments` — executes the view and returns the captured `@fragment` block(s).
+- `engine.RenderSections(view, data, opts...)` / `RenderSectionList` — returns captured `@section` contents.
+- `engine.RenderString(source, data, opts...)` — renders trusted inline template source (never pass untrusted user input as `source`).
+- Per-render options: `goblade.WithContext(ctx)` (cancellation/deadlines), `goblade.WithFragment(name)`, `goblade.WithRenderShare(key, val)`, `goblade.StrictMissingKeys(true)`.
+
+## Error handling
+
+Match error categories with `errors.Is` and unwrap structured diagnostics with `errors.As`:
+
+| Sentinel | Meaning |
+| --- | --- |
+| `goblade.ErrMissingView` | Requested view, include or component was not found by the loader. |
+| `goblade.ErrSyntax` | Template or expression parse error. |
+| `goblade.ErrType` | Type mismatch (for example, non-boolean condition in `@if`). |
+| `goblade.ErrMissingKey` | Undefined identifier or missing key under `WithStrictMissingKeys(true)`. |
+| `goblade.ErrRender` | Runtime evaluation error, helper error, or recovered synchronous panic. |
+| `goblade.ErrLimit` | Source, depth, output, iteration, expansion or `MaxWork` budget exceeded. |
+| `goblade.ErrJSONEncoding` | `@json` / `@js` encoding failure. |
+| `goblade.ErrUntrustedHTML` | Untrusted data rejected where `TrustedHTML` is required. |
+
+Unwrap `*goblade.Error` with `errors.As(err, &bladeErr)` to log `View`, `File`, `Line`, `Col`, `Snippet` and `Stack` internally. Do not expose raw template diagnostics to HTTP clients.
+
+## Next steps
+
+- [Expressions and syntax](syntax.md) — Go-first expressions, collections and formatting helpers.
+- [Components and slots](components.md) — anonymous and Go components, `@props`, `@aware` and `AttributeBag`.
+- [Directives](directives.md) — layouts, stacks, fragments, regions and engine extensions.
+- [Laravel for Go](laravel.md) — `goblade/laravel` adapter and `bladetest` assertions.
+- [Cookbook](cookbook.md) — compiled recipes covering standalone and Laravel workflows.
+- [Troubleshooting](troubleshooting.md) — common Go-first, fragment, Laravel and limit fixes.

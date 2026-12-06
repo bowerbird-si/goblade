@@ -1,0 +1,77 @@
+# The package's home page on oss.bowerbird.si (the docs site reads it at a pinned commit). The docs overview is
+# docs/index.md. Keep the claims in step with the README; every example here is checked against it.
+
+tagline = "Blade templates for Go and Laravel for Go, with Go-first expressions."
+lead = "Render Laravel Blade layouts, components, slots, directives and fragments in Go 1.27+ using a compiled IR and pooled interpreter. Use the standalone engine in any Go program or install the Laravel for Go adapter for request-scoped helpers and bladetest assertions."
+install = "go get github.com/bowerbird-si/goblade@v0.1.0"
+
+[[feature]]
+title = "Blade syntax, Go-first expressions"
+text = "Supports `@extends`, `@section`, `@yield`, `@stack`, `@fragment`, anonymous and Go components, slots and `@props`, paired with Go-first expressions (`?.`, `??`, collections and `str`/`number`/`carbon` helpers)."
+
+[[feature]]
+title = "Compiled IR and pooled execution"
+text = "Compiles templates once into a cached IR and executes them on pooled interpreters across concurrent requests with no PHP runtime."
+
+[[feature]]
+title = "Laravel for Go adapter and bladetest"
+text = "Install `goblade/laravel.Package(...)` for `@csrf`, `@method`, `@error`, `old()`, `route()`, `config()`, `@auth`, `@can`, `@vite`, fragment responses and `bladetest.Assert`."
+
+[[feature]]
+title = "Bounded memory, depth and work"
+text = "Configure explicit budgets for source bytes, parse depth, render depth, output bytes, loop iterations, expansion work and optional `MaxWork`, plus `WithContext` cancellation and panic recovery."
+
+[[feature]]
+title = "Core without the framework"
+text = "Depend on `github.com/bowerbird-si/goblade` directly with `MemoryLoader`, `DirLoader`, `FSLoader` or `ChainLoader` and zero Laravel dependency."
+
+[[example]]
+title = "Render a Blade template in Go"
+text = "Create one engine with a loader and reuse it across renders; `{{ expr }}` escapes HTML automatically."
+lang = "go"
+code = """
+import (
+	"fmt"
+	"log"
+
+	"github.com/bowerbird-si/goblade"
+)
+
+views := goblade.MemoryLoader(map[string]string{
+	"welcome": "<p>Hello {{ name }}</p>",
+})
+engine := goblade.New(goblade.WithLoader(views))
+output, err := engine.Render("welcome", map[string]any{"name": "Go & Blade"})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(output) // <p>Hello Go &amp; Blade</p>
+"""
+
+[[example]]
+title = "Components, slots and @aware props"
+text = "Define anonymous components under `components/`, merge default classes with `attributes.Merge`, and share props with nested children."
+lang = "blade"
+code = """
+@props({tone: 'neutral'})
+<section {{ attributes.Merge({class: 'panel'}) }}>
+    <h2>{{ heading }}</h2>
+    <div>{{ slot }}</div>
+</section>
+"""
+
+[[example]]
+title = "Laravel for Go fragment responses and assertions"
+text = "Return Blade views or partial fragments from handlers and assert against them with `bladetest`."
+lang = "go"
+code = """
+res := blade.View(ctx, "account", map[string]any{"title": "Account"}).
+	WithFragment("form").
+	ToResponse()
+
+bladetest.Assert(t, &recorder, res).
+	AssertViewIs("account").
+	AssertViewHas("title", "Account").
+	AssertFragment("form").
+	AssertSee("Save")
+"""
