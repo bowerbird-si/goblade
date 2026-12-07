@@ -70,6 +70,9 @@ func (w *walker) selectMember(at span.Span, v term, name string, probe, callee b
 	if v.isDynamic() {
 		return dynamic
 	}
+	if special(v) == "translation" {
+		return dynamic
+	}
 	base := peel(v)
 	if m, ok := under(base.t).(*types.Map); ok {
 		if stringlike(typed(m.Key())) {
@@ -180,6 +183,9 @@ func (w *walker) index(s *scope, x *ast.Expr, probe bool) term {
 			if r.elem != nil {
 				return *r.elem
 			}
+			return dynamic
+		}
+		if special(r) == "translation" {
 			return dynamic
 		}
 		if m, ok := under(base.t).(*types.Map); ok {
@@ -293,6 +299,9 @@ func (w *walker) iterable(at span.Span, v term, goRange bool) (key, item term, o
 			el = *v.elem
 		}
 		return k, el, false
+	}
+	if special(v) == "translation" && !goRange {
+		return dynamic, dynamic, false
 	}
 	base := peel(v)
 	switch r := under(base.t).(type) {

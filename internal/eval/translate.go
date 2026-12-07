@@ -4,12 +4,18 @@ import (
 	"reflect"
 	"strconv"
 
+	"github.com/bowerbird-si/goblade/internal/budget"
+	"github.com/bowerbird-si/goblade/internal/collections"
 	"github.com/bowerbird-si/goblade/internal/value"
 	"github.com/bowerbird-si/goblade/translate"
 )
 
 // TranslationLookup is the engine's render-local text lookup.
 type TranslationLookup func(key string, count any, pairs []translate.Replacement, locale string, choice bool) (string, error)
+
+// TranslationValueLookup returns either a translated string or a translated
+// group/nested map or slice for expression helpers (__ and trans).
+type TranslationValueLookup func(key string, pairs []translate.Replacement, locale string) (any, error)
 
 func translationString(v value.Value) (string, error) {
 	if v.Kind() != value.KindString {
@@ -66,6 +72,89 @@ func (s *Scope) Translate(args []value.Value, choice bool) (string, error) {
 		}
 	}
 	return s.lookupTranslation(key, count, replacements, locale, choice)
+}
+
+// TranslateValue handles __() and trans() expression calls, returning either a
+// translated string or an ordered collection/slice when the key resolves to a
+// translation group or nested map.
+func (s *Scope) TranslateValue(args []value.Value) (any, error) {
+	if len(args) < 1 || len(args) > 3 {
+		return nil, typeError("invalid translation argument count")
+	}
+	key, err := translationString(args[0])
+	if err != nil {
+		return nil, err
+	}
+	var replacements []translate.Replacement
+	if len(args) > 1 {
+		replacements, err = s.translationPairs(args[1])
+		if err != nil {
+			return nil, err
+		}
+	}
+	locale := ""
+	if len(args) > 2 && !args[2].IsNil() {
+		locale, err = translationString(args[2])
+		if err != nil {
+			return nil, err
+		}
+	}
+	if s.state.TranslateValue == nil {
+		return s.lookupTranslation(key, nil, replacements, locale, false)
+	}
+	b := s.state.Budget
+	if err := b.CheckCancellation(); err != nil {
+		return nil, err
+	}
+	for _, work := range [...]int{1, len(key), len(replacements), len(locale)} {
+		if err := b.ChargeWork(work); err != nil {
+			return nil, err
+		}
+	}
+	out, err := s.state.TranslateValue(key, replacements, locale)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.CheckCancellation(); err != nil {
+		return nil, err
+	}
+	return wrapTranslationValue(out, b, 0)
+}
+
+func wrapTranslationValue(v any, b *budget.Budget, depth int) (any, error) {
+	if err := b.CheckDataDepth(depth); err != nil {
+		return nil, err
+	}
+	switch x := v.(type) {
+	case string:
+		if err := b.ChargeWork(len(x)); err != nil {
+			return nil, err
+		}
+		return x, b.CheckOutput(len(x))
+	case translate.OrderedMap:
+		src := x.Entries()
+		entries := make([]collections.Entry, len(src))
+		for i, e := range src {
+			val, err := wrapTranslationValue(e.Value, b, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			entries[i] = collections.Entry{Key: e.Key, Value: val}
+		}
+		return collections.New(entries, b)
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			val, err := wrapTranslationValue(item, b, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = val
+		}
+		return out, nil
+	default:
+		return v, nil
+	}
 }
 
 // StartTranslation sets the current block replacements. Laravel keeps one set

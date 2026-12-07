@@ -103,8 +103,8 @@ func TestMigrationRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	if total != 1108 {
-		t.Errorf("want 1108 PHP templates, got %d", total)
+	if total != 1110 {
+		t.Errorf("want 1110 PHP templates, got %d", total)
 	}
 	if clean+pending != total || matched+errorMatched+renderExcluded != clean || checked+expectedDiagnostics != clean {
 		t.Errorf("incomplete coverage: clean=%d pending=%d, renders=%d+%d+%d, checks=%d+%d",

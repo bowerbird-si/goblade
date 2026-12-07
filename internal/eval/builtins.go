@@ -57,7 +57,11 @@ func (s *Scope) builtIn(fn builtin, args []datum) (datum, error) {
 			}
 			values[i] = v
 		}
-		out, err := s.Translate(values[:len(args)], fn == "trans_choice")
+		if fn == "trans_choice" {
+			out, err := s.Translate(values[:len(args)], true)
+			return data(out), err
+		}
+		out, err := s.TranslateValue(values[:len(args)])
 		return data(out), err
 	case "range":
 		return s.makeRange(args)

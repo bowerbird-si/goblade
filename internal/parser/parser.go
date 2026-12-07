@@ -18,16 +18,20 @@ func Parse(file span.FileID, source string, table *lexer.Table, maxSourceBytes, 
 	if maxDepth <= 0 {
 		maxDepth = expr.DefaultMaxDepth
 	}
-	input := lexer.Lex(file, source, table, lexer.TemplateMode, maxSourceBytes)
+	stripped, origStart, origEnd, stripDs := lexer.StripComments(file, source, lexer.TemplateMode, maxSourceBytes)
+	if len(stripDs) > 0 && stripDs[0].Limit {
+		return &ast.Template{Span: span.Span{File: file, End: len(source)}}, stripDs
+	}
+	input := lexer.Lex(file, stripped, table, lexer.TemplateMode, maxSourceBytes)
 	tree := &ast.Template{Span: span.Span{File: file, End: len(source)}}
-	p := parser{source: source, table: table, maxDepth: maxDepth, ds: input.Diagnostics}
+	p := parser{source: stripped, table: table, maxDepth: maxDepth, ds: input.Diagnostics}
 	p.stack = []frame{{body: &tree.Nodes}}
 	skipNewline, skipLF := false, false
 	for _, t := range input.Tokens {
 		if t.Kind != lexer.Comment {
 			consumedCR := false
 			if t.Kind == lexer.Text {
-				text := t.Span.Slice(source)
+				text := t.Span.Slice(stripped)
 				if skipNewline {
 					t.Span.Start += lexer.NewlineLen(text)
 					consumedCR = text == "\r"
@@ -40,10 +44,137 @@ func Parse(file span.FileID, source string, table *lexer.Table, maxSourceBytes, 
 		p.token(t)
 	}
 	for len(p.stack) > 1 {
-		p.missing(p.pop(), tree.Span.End)
+		p.missing(p.pop(), len(stripped))
+	}
+	if origStart != nil {
+		remap := func(s span.Span) span.Span {
+			return remapSpan(s, origStart, origEnd)
+		}
+		remapNodes(tree.Nodes, remap)
+		for i := range p.ds {
+			p.ds[i].Span = remap(p.ds[i].Span)
+		}
+	}
+	if len(stripDs) > 0 {
+		// Drop any duplicate unclosed-comment diagnostic already reported on the original source.
+		filtered := p.ds[:0]
+		for _, d := range p.ds {
+			if d.Message == "unclosed Blade comment" {
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		p.ds = append(filtered, stripDs...)
 	}
 	sort.SliceStable(p.ds, func(i, j int) bool { return p.ds[i].Span.Start < p.ds[j].Span.Start })
 	return tree, p.ds
+}
+
+func remapSpan(s span.Span, origStart, origEnd []int) span.Span {
+	last := len(origStart) - 1
+	start := min(max(s.Start, 0), last)
+	end := min(max(s.End, 0), last)
+	os := origStart[start]
+	oe := os
+	if end > start {
+		oe = origEnd[end]
+	}
+	return span.Span{File: s.File, Start: os, End: oe}
+}
+
+func remapSpanPtr(s *span.Span, fn func(span.Span) span.Span) {
+	if s != nil {
+		*s = fn(*s)
+	}
+}
+
+func remapNodes(nodes []*ast.Node, fn func(span.Span) span.Span) {
+	for _, n := range nodes {
+		if n == nil {
+			continue
+		}
+		n.Span = fn(n.Span)
+		n.Open = fn(n.Open)
+		remapSpanPtr(n.Raw, fn)
+		for i := range n.ArgSpans {
+			n.ArgSpans[i] = fn(n.ArgSpans[i])
+		}
+		for _, e := range n.Args {
+			remapExpr(e, fn)
+		}
+		for _, st := range n.Steps {
+			remapStmt(st, fn)
+		}
+		for i := range n.Attributes {
+			a := &n.Attributes[i]
+			a.Span = fn(a.Span)
+			remapSpanPtr(a.Raw, fn)
+			remapExpr(a.Expr, fn)
+			remapNodes(a.Parts, fn)
+		}
+		remapNodes(n.Body, fn)
+		for i := range n.Branches {
+			b := &n.Branches[i]
+			b.Span = fn(b.Span)
+			remapSpanPtr(b.Raw, fn)
+			for _, e := range b.Args {
+				remapExpr(e, fn)
+			}
+			remapNodes(b.Body, fn)
+		}
+	}
+}
+
+func remapExpr(e *ast.Expr, fn func(span.Span) span.Span) {
+	if e == nil {
+		return
+	}
+	e.Span = fn(e.Span)
+	remapExpr(e.X, fn)
+	remapExpr(e.Y, fn)
+	remapExpr(e.Z, fn)
+	for _, a := range e.Args {
+		remapExpr(a, fn)
+	}
+	for i := range e.Entries {
+		e.Entries[i].Span = fn(e.Entries[i].Span)
+		remapExpr(e.Entries[i].Key, fn)
+		remapExpr(e.Entries[i].Value, fn)
+	}
+	for _, s := range e.Body {
+		remapStmt(s, fn)
+	}
+}
+
+func remapStmt(st *ast.Stmt, fn func(span.Span) span.Span) {
+	if st == nil {
+		return
+	}
+	st.Span = fn(st.Span)
+	for _, e := range st.Left {
+		remapExpr(e, fn)
+	}
+	for _, e := range st.Right {
+		remapExpr(e, fn)
+	}
+	remapStmt(st.Init, fn)
+	remapExpr(st.Test, fn)
+	remapStmt(st.Post, fn)
+	for _, s := range st.Body {
+		remapStmt(s, fn)
+	}
+	for _, s := range st.Else {
+		remapStmt(s, fn)
+	}
+	for i := range st.Cases {
+		st.Cases[i].Span = fn(st.Cases[i].Span)
+		for _, t := range st.Cases[i].Tests {
+			remapExpr(t, fn)
+		}
+		for _, s := range st.Cases[i].Body {
+			remapStmt(s, fn)
+		}
+	}
 }
 
 type frame struct {

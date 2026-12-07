@@ -18,7 +18,13 @@ const (
 	maxTreeBytes = 32 << 20
 	maxEntries   = 16_384
 	maxDirDepth  = 32
+	maxJSONDepth = 512
 )
+
+type orderedObject struct {
+	entries []Entry
+	index   map[string]int
+}
 
 type catalogKey struct{ locale, namespace, group string }
 type catalog map[catalogKey]any
@@ -155,19 +161,80 @@ func (c catalog) add(name string, raw []byte, total int) error {
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
-	var lines any
-	if err := d.Decode(&lines); err != nil {
+	lines, err := decodeOrderedJSON(d, 0)
+	if err != nil {
 		return fmt.Errorf("translation file %q: %w", name, err)
 	}
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("translation file %q contains trailing data", name)
 	}
 	switch lines.(type) {
-	case map[string]any, []any:
+	case *orderedObject, []any:
 		c[id] = lines
 		return nil
 	default:
 		return fmt.Errorf("translation file %q must contain a JSON object or array", name)
+	}
+}
+
+func decodeOrderedJSON(d *json.Decoder, depth int) (any, error) {
+	tok, err := d.Token()
+	if err != nil {
+		return nil, err
+	}
+	return decodeOrderedToken(d, tok, depth)
+}
+
+func decodeOrderedToken(d *json.Decoder, tok json.Token, depth int) (any, error) {
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return tok, nil
+	}
+	if depth >= maxJSONDepth {
+		return nil, errors.New("translation JSON nesting limit exceeded")
+	}
+	switch delim {
+	case '{':
+		obj := &orderedObject{index: make(map[string]int)}
+		for d.More() {
+			kTok, err := d.Token()
+			if err != nil {
+				return nil, err
+			}
+			key, ok := kTok.(string)
+			if !ok {
+				return nil, errors.New("expected JSON object key")
+			}
+			val, err := decodeOrderedJSON(d, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			if idx, exists := obj.index[key]; exists {
+				obj.entries[idx].Value = val
+			} else {
+				obj.index[key] = len(obj.entries)
+				obj.entries = append(obj.entries, Entry{Key: key, Value: val})
+			}
+		}
+		if _, err := d.Token(); err != nil {
+			return nil, err
+		}
+		return obj, nil
+	case '[':
+		arr := make([]any, 0)
+		for d.More() {
+			val, err := decodeOrderedJSON(d, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			arr = append(arr, val)
+		}
+		if _, err := d.Token(); err != nil {
+			return nil, err
+		}
+		return arr, nil
+	default:
+		return nil, fmt.Errorf("unexpected JSON delimiter %q", delim)
 	}
 }
 

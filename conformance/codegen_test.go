@@ -210,7 +210,7 @@ func TestCompiledOracle(t *testing.T) {
 	}
 	t.Logf("cases=%d expected_errors=%d eligible=%d compiled_cases=%d compiled_views=%d fast_cases=%d successful=%d fast_ops=%d fallback_ops=%d interpreter_fallbacks=%d interpreter_cases=%d",
 		casesRun,expectedErrors,eligible,compiledCases,total.CompiledViews,fastCases,successful,total.FastOps,total.FallbackOps,total.InterpreterFallbacks,interpretedCases)
-	if casesRun!=1101 || total.FastOps==0 || fastCases*100<successful*95 || interpretedCases==0 {
+	if casesRun!=1103 || total.FastOps==0 || fastCases*100<successful*95 || interpretedCases==0 {
 		t.Fatal("incomplete generated execution coverage")
 	}
 }

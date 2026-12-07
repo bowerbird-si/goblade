@@ -38,7 +38,7 @@ var coreHelpers = func() map[string]*helper {
 	add("range", 2, 3, "nnn", "c")
 	add("int", 1, 1, "n", "i")
 	add("float", 1, 1, "n", "n")
-	add("__ trans", 1, 3, "sRO", "s")
+	add("__ trans", 1, 3, "sRO", "T")
 	add("trans_choice", 2, 4, "sCRO", "s")
 	return m
 }()
@@ -547,6 +547,8 @@ func helperResult(r string) term {
 		return boolean
 	case "s":
 		return text
+	case "T":
+		return term{t: text.t, tag: "translation"}
 	case "h":
 		return term{tag: "html"}
 	case "d":

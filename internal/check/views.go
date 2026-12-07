@@ -546,7 +546,7 @@ func (w *walker) attributes(s *scope, n *ast.Node) *scope {
 				continue
 			} // @class and @style
 		} else if a.Raw != nil {
-			raw := a.Raw.Slice(w.source.text)
+			raw := attributeLiteral(a, w.source.text)
 			v = str(raw)
 			if hasEcho(a.Parts) {
 				var renderedPrefix strings.Builder
@@ -658,7 +658,7 @@ func (w *walker) runComponent(s *scope, n *ast.Node, key string, data *scope) {
 		}
 		for _, att := range node.Attributes {
 			if att.Name == "name" && att.Raw != nil && !att.Bound && !hasEcho(att.Parts) {
-				name = att.Raw.Slice(w.source.text)
+				name = attributeLiteral(att, w.source.text)
 			}
 		}
 		if name != "" {
@@ -666,6 +666,24 @@ func (w *walker) runComponent(s *scope, n *ast.Node, key string, data *scope) {
 		}
 	}
 	w.a.view(key, w.a.globals(), data, append([]map[string]term{frame}, w.ancestors...), w.insertion(n))
+}
+
+func attributeLiteral(a ast.Attribute, source string) string {
+	if !hasEcho(a.Parts) {
+		if len(a.Parts) == 1 && a.Parts[0].Kind == ast.Text {
+			return a.Parts[0].Text
+		}
+		if len(a.Parts) > 1 {
+			var out strings.Builder
+			for _, p := range a.Parts {
+				if p.Kind == ast.Text {
+					out.WriteString(p.Text)
+				}
+			}
+			return out.String()
+		}
+	}
+	return a.Raw.Slice(source)
 }
 
 func (w *walker) props(s *scope, n *ast.Node) {

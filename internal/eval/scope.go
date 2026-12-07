@@ -29,6 +29,7 @@ type Options struct {
 	Clock                 time.Time
 	BuiltinNamespaces     bool
 	Translate             TranslationLookup
+	TranslateValue        TranslationValueLookup
 	// Repanic exposes unexpected evaluator panics in tests.
 	Repanic bool
 }

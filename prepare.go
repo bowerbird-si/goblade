@@ -67,9 +67,29 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 		}
 		return tr.Get(tx, key, pairs, at)
 	}
+	type orderedValueTranslator interface {
+		GetOrderedValue(ctx context.Context, key string, replace []translate.Replacement, locale string) (any, error)
+	}
+	type valueTranslator interface {
+		GetValue(ctx context.Context, key string, replace []translate.Replacement, locale string) (any, error)
+	}
+	lookupValue := func(key string, pairs []translate.Replacement, explicit string) (any, error) {
+		at := explicit
+		if at == "" || at == "0" {
+			at = locale
+		}
+		pairs = slices.Clone(pairs)
+		if ov, ok := tr.(orderedValueTranslator); ok {
+			return ov.GetOrderedValue(tx, key, pairs, at)
+		}
+		if vt, ok := tr.(valueTranslator); ok {
+			return vt.GetValue(tx, key, pairs, at)
+		}
+		return tr.Get(tx, key, pairs, at)
+	}
 	s := eval.NewScope(c.shared, eval.Options{
 		Context: ctx, Budget: b, StrictMissingKeys: rc.strictMissingKeys,
-		Translate: lookup, Clock: clock(), BuiltinNamespaces: true, Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
+		Translate: lookup, TranslateValue: lookupValue, Clock: clock(), BuiltinNamespaces: true, Repanic: rc.repanic, WithoutDoubleEncoding: c.withoutDoubleEncoding,
 	})
 	if len(rc.shared) != 0 {
 		s = s.Overlay(rc.shared)

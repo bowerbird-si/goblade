@@ -325,7 +325,12 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 
 func (e *Engine) applyEchoTransforms(view, text string, b *budget.Budget) (string, error) {
 	limit := e.cfg.limits.maxSourceBytes
-	res := lexer.Lex(1, text, &e.table, lexer.TemplateMode, limit)
+	stripped, origStart, origEnd, stripDs := lexer.StripComments(1, text, lexer.TemplateMode, limit)
+	if len(stripDs) != 0 {
+		// Defer syntax errors to normal parsing so diagnostics keep original spans.
+		return text, nil
+	}
+	res := lexer.Lex(1, stripped, &e.table, lexer.TemplateMode, limit)
 	if len(res.Diagnostics) != 0 {
 		// Defer syntax errors to normal parsing so diagnostics keep original spans.
 		return text, nil
@@ -336,7 +341,7 @@ func (e *Engine) applyEchoTransforms(view, text string, b *budget.Budget) (strin
 		if tok.Kind != lexer.Echo || tok.Name != "escaped" || tok.Body == nil {
 			continue
 		}
-		expr := text[tok.Body.Start:tok.Body.End]
+		expr := stripped[tok.Body.Start:tok.Body.End]
 		rewritten := expr
 		for _, fn := range e.cfg.echoTransforms {
 			if fn == nil {
@@ -358,13 +363,22 @@ func (e *Engine) applyEchoTransforms(view, text string, b *budget.Budget) (strin
 			rewritten = next
 		}
 		if rewritten != expr {
-			total += len(rewritten) - len(expr)
+			start, end := tok.Body.Start, tok.Body.End
+			if origStart != nil {
+				start = origStart[start]
+				if end > tok.Body.Start {
+					end = origEnd[end]
+				} else {
+					end = start
+				}
+			}
+			total += len(rewritten) - (end - start)
 			if limit > 0 && total > limit {
 				return "", sourceLimit(view)
 			}
 			edits = append(edits, bladetransform.Edit{
-				Start: tok.Body.Start,
-				End:   tok.Body.End,
+				Start: start,
+				End:   end,
 				Text:  rewritten,
 			})
 		}

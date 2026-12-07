@@ -5,11 +5,29 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
 )
+
+// Entry is one ordered key/value pair inside a translated map.
+type Entry struct {
+	Key   string
+	Value any
+}
+
+// OrderedMap preserves the dictionary key order of a translated group or nested map.
+type OrderedMap struct {
+	entries []Entry
+}
+
+// Entries returns a shallow copy of the ordered key/value pairs.
+func (m OrderedMap) Entries() []Entry { return slices.Clone(m.entries) }
+
+// Len returns the number of entries in the map.
+func (m OrderedMap) Len() int { return len(m.entries) }
 
 // Translator reads an immutable dictionary and can be shared across requests.
 // Construct one with New or LoadDir. Its zero value has no dictionary or locale.
@@ -48,6 +66,17 @@ func (t *Translator) Get(ctx context.Context, key string, replace []Replacement,
 // GetValue is Get without coercing JSON scalars or collections to template text.
 // A translated collection is copied and its string leaves receive replacements.
 func (t *Translator) GetValue(ctx context.Context, key string, replace []Replacement, locale string) (any, error) {
+	return t.getValue(ctx, key, replace, locale, false)
+}
+
+// GetOrderedValue returns a translated string for scalar/missing lines, or an
+// OrderedMap / []any preserving dictionary key order for translated groups and
+// nested collections with replacements applied to all string leaves.
+func (t *Translator) GetOrderedValue(ctx context.Context, key string, replace []Replacement, locale string) (any, error) {
+	return t.getValue(ctx, key, replace, locale, true)
+}
+
+func (t *Translator) getValue(ctx context.Context, key string, replace []Replacement, locale string, ordered bool) (any, error) {
 	b := lookupBudget(ctx)
 	line, err := t.lookup(ctx, b, key, t.resolveLocale(ctx, locale), true, true)
 	if err != nil {
@@ -55,6 +84,9 @@ func (t *Translator) GetValue(ctx context.Context, key string, replace []Replace
 	}
 	if !line.found || line.json && !truthy(line.v) {
 		return substitute(ctx, b, key, replace)
+	}
+	if ordered && collectionLen(line.v) == 0 {
+		return substitute(ctx, b, printable(line, key), replace)
 	}
 	remaining := b.RemainingOutput()
 	var copyValue func(any, int) (any, error)
@@ -70,6 +102,44 @@ func (t *Translator) GetValue(ctx context.Context, key string, replace []Replace
 			s, err := substituteWithin(ctx, b, x, replace, nil, remaining)
 			remaining -= len(s)
 			return s, err
+		case *orderedObject:
+			if err := b.ChargeExpansion(len(x.entries)); err != nil {
+				return nil, err
+			}
+			if ordered {
+				out := make([]Entry, len(x.entries))
+				for i, e := range x.entries {
+					if err := step(ctx, b, len(e.Key)); err != nil {
+						return nil, err
+					}
+					if err := checkOutput(len(e.Key), remaining); err != nil {
+						return nil, err
+					}
+					remaining -= len(e.Key)
+					elem, err := copyValue(e.Value, depth+1)
+					if err != nil {
+						return nil, err
+					}
+					out[i] = Entry{Key: e.Key, Value: elem}
+				}
+				return OrderedMap{entries: out}, nil
+			}
+			out := make(map[string]any, len(x.entries))
+			for _, e := range x.entries {
+				if err := step(ctx, b, len(e.Key)); err != nil {
+					return nil, err
+				}
+				if err := checkOutput(len(e.Key), remaining); err != nil {
+					return nil, err
+				}
+				remaining -= len(e.Key)
+				elem, err := copyValue(e.Value, depth+1)
+				if err != nil {
+					return nil, err
+				}
+				out[e.Key] = elem
+			}
+			return out, nil
 		case map[string]any:
 			if err := b.ChargeExpansion(len(x)); err != nil {
 				return nil, err
@@ -222,7 +292,7 @@ func truthy(v any) bool {
 	case json.Number:
 		n, _ := numFromString(string(x))
 		return n.Float64() != 0
-	case map[string]any, []any:
+	case *orderedObject, map[string]any, []any:
 		return collectionLen(x) != 0
 	default:
 		return boolval(x)
@@ -231,6 +301,8 @@ func truthy(v any) bool {
 
 func collectionLen(v any) int {
 	switch x := v.(type) {
+	case *orderedObject:
+		return len(x.entries)
 	case map[string]any:
 		return len(x)
 	case []any:
@@ -330,6 +402,10 @@ func splitKey(key string) (ns, group string, parts *string) {
 
 func item(v any, key string) (any, bool) {
 	switch x := v.(type) {
+	case *orderedObject:
+		if idx, ok := x.index[key]; ok {
+			return x.entries[idx].Value, true
+		}
 	case map[string]any:
 		item, ok := x[key]
 		return item, ok

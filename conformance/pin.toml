@@ -2,8 +2,8 @@
 # is extracted. Never fork or copy oxblade's expected outputs here.
 [oracle]
 repo = "github.com/bowerbird-si/oxblade"
-tag = "v0.3.5"
-commit = "99c553c7fefb167520fff739cbdd02c7347108e1"
+tag = "v0.3.6"
+commit = "63f0c685dc8cd1e8a85809ac4cef222444691b3b"
 laravel = "13.39.0"
 php = "8.4"
 local_checkout = "../oxblade/conformance"
