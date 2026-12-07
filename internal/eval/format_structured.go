@@ -1,3 +1,5 @@
+//go:build !goblade_no_format
+
 package eval
 
 import (

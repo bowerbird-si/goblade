@@ -253,6 +253,9 @@ func (s *Scope) AliasNamespace(name, alias string) error {
 		s.Bind(alias, value.Wrap(collectionNamespace(name)))
 		return nil
 	}
+	if err := s.state.disabledNamespaceErr(name); err != nil {
+		return err
+	}
 	return typeError("unknown helper namespace %q", name)
 }
 

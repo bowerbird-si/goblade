@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/bowerbird-si/goblade/internal/eval"
 )
 
 func TestEngineControlFlow(t *testing.T) {
@@ -27,6 +29,9 @@ func TestEngineControlFlow(t *testing.T) {
 		{"use", "@use('str','text'){{ text.lower('OK') }}", "ok"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "use" && len(eval.DefaultNamespaces()) == 0 {
+				t.Skip("requires default formatting namespaces (built with goblade_no_format)")
+			}
 			got, err := e.RenderString(tc.src, nil)
 			if err != nil || got != tc.want {
 				t.Fatalf("got %q, %v; want %q", got, err, tc.want)

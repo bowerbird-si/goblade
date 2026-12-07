@@ -7,9 +7,6 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
-
-	format "github.com/bowerbird-si/laravel-go-format"
-	"github.com/bowerbird-si/laravel-go-format/php"
 )
 
 const trimBytes = " \t\n\r\x00\x0b"
@@ -26,34 +23,34 @@ func Choose(line string, number any, locale string) (string, error) {
 	return choose(line, n, locale), nil
 }
 
-func countNumber(v any) (format.PhpNumber, error) {
-	if n, ok := v.(format.PhpNumber); ok {
+func countNumber(v any) (phpNumber, error) {
+	if n, ok := asPhpNumber(v); ok {
 		return n, nil
 	}
 	if a, ok := v.(interface{ Len() int }); ok {
-		return format.Int(int64(a.Len())), nil
+		return numInt(int64(a.Len())), nil
 	}
 	if a, ok := v.(json.Number); ok {
 		v = string(a)
 	}
 	switch r := reflect.ValueOf(v); r.Kind() {
 	case reflect.Map, reflect.Slice, reflect.Array:
-		return format.Int(int64(r.Len())), nil
+		return numInt(int64(r.Len())), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return format.Int(r.Int()), nil
+		return numInt(r.Int()), nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return format.Uint64(r.Uint()), nil
+		return numUint64(r.Uint()), nil
 	case reflect.Float32, reflect.Float64:
-		return format.Float(r.Float()), nil
+		return numFloat(r.Float()), nil
 	case reflect.String:
-		if n, ok := format.FromNumericString(r.String()); ok {
+		if n, ok := numFromString(r.String()); ok {
 			return n, nil
 		}
 	}
-	return format.PhpNumber{}, fmt.Errorf("translation count must be numeric or countable")
+	return phpNumber{}, fmt.Errorf("translation count must be numeric or countable")
 }
 
-func choose(line string, n format.PhpNumber, locale string) string {
+func choose(line string, n phpNumber, locale string) string {
 	index := pluralIndex(locale, abs(n))
 	first, selected := "", ""
 	picked := false
@@ -80,7 +77,7 @@ func choose(line string, n format.PhpNumber, locale string) string {
 	return first
 }
 
-func matches(n format.PhpNumber, condition string) bool {
+func matches(n phpNumber, condition string) bool {
 	if math.IsNaN(n.Float64()) {
 		return false
 	}
@@ -94,10 +91,10 @@ func matches(n format.PhpNumber, condition string) bool {
 
 // PHP compares numbers to a non-numeric bound as strings, not as if the
 // bound were zero. Integer-to-integer comparisons must not round to float64.
-func compare(n format.PhpNumber, bound string) int {
-	b, ok := format.FromNumericString(bound)
+func compare(n phpNumber, bound string) int {
+	b, ok := numFromString(bound)
 	if !ok {
-		return strings.Compare(php.Echo(n), bound)
+		return strings.Compare(echoNumber(n), bound)
 	}
 	if n.IsInt() && b.IsInt() {
 		switch {
@@ -119,21 +116,21 @@ func compare(n format.PhpNumber, bound string) int {
 	}
 }
 
-func abs(n format.PhpNumber) format.PhpNumber {
+func abs(n phpNumber) phpNumber {
 	if n.IsInt() && n.Int64() != math.MinInt64 {
 		if n.Int64() < 0 {
-			return format.Int(-n.Int64())
+			return numInt(-n.Int64())
 		}
 		return n
 	}
-	return format.Float(math.Abs(n.Float64()))
+	return numFloat(math.Abs(n.Float64()))
 }
 
 // pluralIndex follows Laravel 13.39's exact locale table. The plural rules
 // derive from the Zend Framework (2010-09-25), under the New BSD license.
-func pluralIndex(locale string, n format.PhpNumber) int {
+func pluralIndex(locale string, n phpNumber) int {
 	v := n.Float64()
-	i := php.Intval(n)
+	i := intvalNumber(n)
 	d, h := i%10, i%100
 	switch locale {
 	case "az", "az_AZ", "bo", "bo_CN", "bo_IN", "dz", "dz_BT", "id",

@@ -1,3 +1,5 @@
+//go:build !goblade_no_format
+
 package eval
 
 import (
@@ -72,6 +74,10 @@ func (r *state) namespace(name string) (Namespace, bool) {
 		return ns, true
 	}
 	return nil, false
+}
+
+func (r *state) disabledNamespaceErr(string) error {
+	return nil
 }
 
 var (

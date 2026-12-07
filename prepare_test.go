@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bowerbird-si/goblade/internal/eval"
 	"github.com/bowerbird-si/goblade/internal/expr"
 	"github.com/bowerbird-si/goblade/internal/span"
 )
@@ -23,15 +24,18 @@ func TestPrepareRenderSharedState(t *testing.T) {
 		t.Fatal(err)
 	}
 	data["name"] = "changed"
-	src := `php.strtolower(name)`
+	src, want := `php.strtolower(name)`, "jane"
+	if len(eval.DefaultNamespaces()) == 0 {
+		src, want = `name`, "JANE"
+	}
 	x, diagnostics := expr.Parse(src, span.Span{File: 1, End: len(src)}, 0)
 	if len(diagnostics) != 0 {
 		t.Fatal(diagnostics)
 	}
-	if got, err := a.scope.Child().Echo(x, false); got != "jane" || err != nil || a.budget.RemainingOutput() != 4 {
+	if got, err := a.scope.Child().Echo(x, false); got != want || err != nil || a.budget.RemainingOutput() != 4 {
 		t.Fatalf("first render: %q, %v, %d bytes left", got, err, a.budget.RemainingOutput())
 	}
-	if got, err := b.scope.Echo(x, false); got != "jane" || err != nil || b.budget.RemainingOutput() != 4 {
+	if got, err := b.scope.Echo(x, false); got != want || err != nil || b.budget.RemainingOutput() != 4 {
 		t.Fatalf("second render: %q, %v, %d bytes left", got, err, b.budget.RemainingOutput())
 	}
 	missing, _ := expr.Parse("missing", span.Span{File: 1, End: 7}, 0)

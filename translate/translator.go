@@ -9,8 +9,6 @@ import (
 	"strings"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
-	format "github.com/bowerbird-si/laravel-go-format"
-	"github.com/bowerbird-si/laravel-go-format/php"
 )
 
 // Translator reads an immutable dictionary and can be shared across requests.
@@ -106,7 +104,7 @@ func (t *Translator) GetValue(ctx context.Context, key string, replace []Replace
 			}
 			return out, nil
 		case json.Number:
-			n, _ := format.FromNumericString(string(x))
+			n, _ := numFromString(string(x))
 			if n.IsInt() {
 				return n.Int64(), nil
 			}
@@ -210,10 +208,10 @@ func printable(r result, key string) string {
 	case string:
 		return x
 	case json.Number:
-		n, _ := format.FromNumericString(string(x))
-		return php.Echo(n)
+		n, _ := numFromString(string(x))
+		return echoNumber(n)
 	case bool:
-		return php.Echo(x)
+		return echoBool(x)
 	default:
 		return key
 	}
@@ -222,12 +220,12 @@ func printable(r result, key string) string {
 func truthy(v any) bool {
 	switch x := v.(type) {
 	case json.Number:
-		n, _ := format.FromNumericString(string(x))
+		n, _ := numFromString(string(x))
 		return n.Float64() != 0
 	case map[string]any, []any:
 		return collectionLen(x) != 0
 	default:
-		return php.Boolval(x)
+		return boolval(x)
 	}
 }
 

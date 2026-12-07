@@ -138,6 +138,9 @@ func TestEchoSourceTransform(t *testing.T) {
 }
 
 func TestPHPCollectionStringAndObjectKeys(t *testing.T) {
+	if !formatBridgeEnabled {
+		t.Skip("requires default formatting namespaces (built with goblade_no_format)")
+	}
 	t.Parallel()
 	e := goblade.New(goblade.WithLoader(goblade.MemoryLoader(map[string]string{
 		"page": `{{ php.strval(collect([])) }}|@foreach(k, v in php.json_decode('{"2":"obj"}')){{ php.is_string(k) ? k : 'int' }}={{ v }}@endforeach|@foreach(k, v in php.json_decode('{"2":"arr"}', true)){{ php.is_string(k) ? 'str' : k }}={{ v }}@endforeach`,

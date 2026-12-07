@@ -161,6 +161,11 @@ func (s *Scope) ident(name string, probe bool) (datum, error) {
 	case "arr", "collection":
 		return data(collectionNamespace(name)), nil
 	}
+	if !probe {
+		if err := s.state.disabledNamespaceErr(name); err != nil {
+			return datum{}, err
+		}
+	}
 	return s.absent(probe, fmt.Sprintf("identifier %q", name))
 }
 
@@ -192,6 +197,12 @@ func (s *Scope) selectExpr(x *ast.Expr, probe, callee bool) (datum, error) {
 		return s.absent(safe, fmt.Sprintf("helper %q", x.Value))
 	case reflect.TypeFor[collectionNamespace]():
 		return data(staticCollectionMethod{v.Unwrap().(collectionNamespace), x.Value}), nil
+	case reflect.TypeFor[builtin]():
+		if v.Unwrap().(builtin) == "js" {
+			if err := s.state.disabledNamespaceErr("js"); err != nil {
+				return datum{}, err
+			}
+		}
 	case reflect.TypeFor[*collections.Collection]():
 		if callee && !v.IsNil() {
 			return data(collectionMethod{v.Unwrap().(*collections.Collection), x.Value, receiver.place}), nil

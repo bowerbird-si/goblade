@@ -99,6 +99,9 @@ func TestCookbookComponentsSlotsAndAware(t *testing.T) {
 }
 
 func TestCookbookExpressionsCollectionsAndFormatting(t *testing.T) {
+	if !formatBridgeEnabled {
+		t.Skip("requires default formatting namespaces (built with goblade_no_format)")
+	}
 	type Product struct {
 		Name   string `blade:"title"`
 		Price  float64

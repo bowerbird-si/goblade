@@ -136,6 +136,7 @@ func NewRenderer(opts ...Option) *Renderer {
 			goblade.WithShare("mail_markdown", func(slot goblade.Slot) (goblade.HTML, error) { return Markdown(slot.String()) }),
 			goblade.WithShare("mail_strip", stripMarkup),
 			goblade.WithShare("mail_link", stockLink),
+			goblade.WithShare("mail_lang_tag", func(locale string) string { return strings.ReplaceAll(locale, "_", "-") }),
 		)...)
 		if ch == "html" {
 			r.html, r.htmlLoader = engine, loader

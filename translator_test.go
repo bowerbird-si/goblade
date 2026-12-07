@@ -57,6 +57,9 @@ func TestTranslationRender(t *testing.T) {
 		{"no recursion", `@lang(':first', {first: ':second', second: 'no'})`, ":second"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if !formatBridgeEnabled && (tc.name == "count and case" || tc.name == "scalar replacements") {
+				t.Skip("requires PHP float/Unicode formatting (built with goblade_no_format)")
+			}
 			got, err := engine.RenderString(tc.source, map[string]any{"word": "<b>"})
 			if err != nil || got != tc.want {
 				t.Fatalf("got %q (%v), want %q", got, err, tc.want)

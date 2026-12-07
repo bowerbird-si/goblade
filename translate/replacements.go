@@ -7,9 +7,6 @@ import (
 	"strings"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
-	format "github.com/bowerbird-si/laravel-go-format"
-	"github.com/bowerbird-si/laravel-go-format/php"
-	"github.com/bowerbird-si/laravel-go-format/str"
 )
 
 // Replacement is one ordered placeholder value, e.g. Replacement{"name", "Ana"}.
@@ -71,7 +68,7 @@ func substituteWithin(ctx context.Context, b *budget.Budget, line string, pairs 
 			return "", err
 		}
 		// Case the value only if its spelling actually matches the message.
-		for casing, name := range []string{str.Ucfirst(key), str.Upper(key), key} {
+		for casing, name := range []string{ucfirst(key), upper(key), key} {
 			if len(name) < len(line) {
 				if err := m.insert(b, name, text, casing); err != nil {
 					return "", err
@@ -87,11 +84,12 @@ func replacementText(v any) (string, error) {
 	if r.Kind() == reflect.Pointer && r.IsNil() {
 		return "", nil
 	}
+	if n, ok := asPhpNumber(v); ok {
+		return echoNumber(n), nil
+	}
 	switch x := v.(type) {
 	case nil:
 		return "", nil
-	case format.PhpNumber:
-		return php.Echo(x), nil
 	case fmt.Stringer:
 		return x.String(), nil
 	case error:
@@ -101,13 +99,13 @@ func replacementText(v any) (string, error) {
 	case reflect.String:
 		return r.String(), nil
 	case reflect.Bool:
-		return php.Echo(r.Bool()), nil
+		return echoBool(r.Bool()), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return php.Echo(r.Int()), nil
+		return echoInt(r.Int()), nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return php.Echo(format.Uint64(r.Uint())), nil
+		return echoNumber(numUint64(r.Uint())), nil
 	case reflect.Float32, reflect.Float64:
-		return php.Echo(r.Float()), nil
+		return echoFloat(r.Float()), nil
 	}
 	return "", fmt.Errorf("translation replacement is not displayable")
 }
@@ -231,9 +229,9 @@ func (m matcher) apply(ctx context.Context, b *budget.Budget, line string, limit
 			}
 			switch s.casing {
 			case 0:
-				text = str.Ucfirst(text)
+				text = ucfirst(text)
 			case 1:
-				text = str.Upper(text)
+				text = upper(text)
 			}
 			cased[h.state] = text
 		}
