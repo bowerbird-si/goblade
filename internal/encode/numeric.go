@@ -51,9 +51,22 @@ func skipDigits(s string, i int) int {
 
 // IntegerKey recognizes canonical signed 64-bit PHP array keys.
 func IntegerKey(key string) (int64, bool) {
-	if key == "" || key[0] == '+' || (len(key) > 1 && key[0] == '0') ||
-		(len(key) > 1 && key[0] == '-' && key[1] == '0') {
+	if key == "" {
 		return 0, false
+	}
+	i := 0
+	if key[0] == '-' {
+		if len(key) == 1 || key[1] == '0' {
+			return 0, false
+		}
+		i = 1
+	} else if key[0] < '0' || key[0] > '9' || (len(key) > 1 && key[0] == '0') {
+		return 0, false
+	}
+	for ; i < len(key); i++ {
+		if key[i] < '0' || key[i] > '9' {
+			return 0, false
+		}
 	}
 	n, err := strconv.ParseInt(key, 10, 64)
 	return n, err == nil

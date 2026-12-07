@@ -140,6 +140,22 @@ func (b *Budget) ChargeExpansion(n int) error {
 	return charge(&b.expansion, n, b.limits.MaxExpansion, "expansion")
 }
 
+// PushDepth reserves a render frame without allocating a release closure.
+// Pair every nil error return with a matching PopDepth call.
+func (b *Budget) PushDepth() error {
+	if b == nil {
+		return nil
+	}
+	return charge(&b.depth, 1, b.limits.MaxDepth, "render depth")
+}
+
+// PopDepth releases one frame reserved by PushDepth.
+func (b *Budget) PopDepth() {
+	if b != nil && b.depth > 0 {
+		b.depth--
+	}
+}
+
 // EnterDepth reserves a render frame. Defer the returned release.
 func (b *Budget) EnterDepth() (func(), error) {
 	if b == nil {

@@ -89,6 +89,9 @@ func generate(c Config, v *view, m models, rules buildRules) ([]byte, error) {
 		return entries[&ops[0]]
 	}
 	blocks := 0
+	var cands bytes.Buffer
+	candNames := map[string]string{}
+	candCount := 0
 	if v.program != nil {
 		v.program.Blocks(func(ops []ir.Op) bool {
 			if blocks > 0 {
@@ -112,11 +115,18 @@ func generate(c Config, v *view, m models, rules buildRules) ([]byte, error) {
 					}
 				case ir.Component:
 					if op.Name != "dynamic-component" {
-						args := []string{}
-						for _, v := range ir.ComponentViews(op.Name) {
-							args = append(args, strconv.Quote(v))
+						cname, ok := candNames[op.Name]
+						if !ok {
+							cname = fmt.Sprintf("%s_c%d", name, candCount)
+							candCount++
+							candNames[op.Name] = cname
+							args := []string{}
+							for _, cv := range ir.ComponentViews(op.Name) {
+								args = append(args, strconv.Quote(cv))
+							}
+							fmt.Fprintf(&cands, "var %s = []string{%s}\n", cname, strings.Join(args, ","))
 						}
-						call = fmt.Sprintf("StaticComponent(%d,[]string{%s})", i, strings.Join(args, ","))
+						call = fmt.Sprintf("StaticComponent(%d,%s)", i, cname)
 					}
 				case ir.Directive:
 					index := -1
@@ -158,6 +168,7 @@ func generate(c Config, v *view, m models, rules buildRules) ([]byte, error) {
 		fmt.Fprintf(&file, "%s %q\n", e.imports[path], path)
 	}
 	file.WriteString(")\n")
+	file.Write(cands.Bytes())
 	file.Write(b.Bytes())
 	file.Write(bodies.Bytes())
 	return format.Source(file.Bytes())

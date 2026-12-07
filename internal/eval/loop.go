@@ -39,7 +39,7 @@ func (s *Scope) EnclosingLoop(fallback LoopRef, isLoop func(any) bool) LoopRef {
 		return fallback
 	}
 	for p := s; p != nil; p = p.parent {
-		if b := p.locals["loop"]; b != nil {
+		if b := p.localCell("loop"); b != nil {
 			return bound(b)
 		}
 		if p.loopCount != 0 {

@@ -111,14 +111,21 @@ func (b AttributeBag) GobladeAttributeOperation(name string, args []value.Value,
 			}
 			return b.Merge(Attributes{{Name: strings.ToLower(name), Value: css}}, true)
 		}
-		rows, err := value.Iter(args[0], m)
+		var rowBuf [4]value.Entry
+		rows, err := value.IterInto(args[0], m, rowBuf[:0])
 		if err != nil {
 			return nil, err
 		}
 		if err = m.ChargeExpansion(len(rows)); err != nil {
 			return nil, err
 		}
-		defaults := make(Attributes, 0, len(rows))
+		var defBuf [4]Attribute
+		var defaults Attributes
+		if len(rows) <= len(defBuf) {
+			defaults = defBuf[:0]
+		} else {
+			defaults = make(Attributes, 0, len(rows))
+		}
 		for _, row := range rows {
 			k, err := value.Display(row.Key, m)
 			if err != nil {

@@ -45,6 +45,13 @@ type Output struct {
 
 func NewOutput(b *budget.Budget) *Output { return &Output{b: b, buf: buffers.Get().(*bytes.Buffer)} }
 
+// Init initializes a stack-allocated Output with a pooled buffer.
+func (o *Output) Init(b *budget.Budget) {
+	o.b = b
+	o.buf = buffers.Get().(*bytes.Buffer)
+	o.parents = nil
+}
+
 func (o *Output) Close() {
 	if o.buf.Cap() <= 64<<10 {
 		o.buf.Reset()

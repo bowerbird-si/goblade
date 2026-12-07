@@ -48,7 +48,7 @@ func (c *Collection) mapOp(name string, b *budget.Budget, a []any) (any, error) 
 				}
 			}
 		case "map", "transform":
-			v, err = call(b, arg(a, 0), v, k.raw())
+			v, err = callEntry(b, arg(a, 0), v, k)
 			if err == nil {
 				err = d.put(k, v)
 			}
@@ -67,7 +67,7 @@ func (c *Collection) mapOp(name string, b *budget.Budget, a []any) (any, error) 
 				err = d.put(k, v)
 			}
 		case "map_with_keys", "map_to_groups", "map_to_dictionary", "flat_map":
-			v, err = call(b, arg(a, 0), v, k.raw())
+			v, err = callEntry(b, arg(a, 0), v, k)
 			if err != nil {
 				return nil, err
 			}
@@ -109,14 +109,14 @@ func (c *Collection) mapOp(name string, b *budget.Budget, a []any) (any, error) 
 				}
 			}
 		case "pluck":
-			v, err = selector(e.v, arg(a, 0), k.raw(), b)
+			v, err = selector(e.v, arg(a, 0), k, b)
 			if err != nil {
 				return nil, err
 			}
 			if arg(a, 1) == nil {
 				err = d.add(v)
 			} else {
-				x, xerr := selector(e.v, a[1], k.raw(), b)
+				x, xerr := selector(e.v, a[1], k, b)
 				if xerr != nil {
 					return nil, xerr
 				}
@@ -126,7 +126,7 @@ func (c *Collection) mapOp(name string, b *budget.Budget, a []any) (any, error) 
 				}
 			}
 		case "key_by", "count_by":
-			x, xerr := selector(e.v, arg(a, 0), k.raw(), b)
+			x, xerr := selector(e.v, arg(a, 0), k, b)
 			if xerr != nil {
 				return nil, xerr
 			}
@@ -213,7 +213,7 @@ func (c *Collection) group(b *budget.Budget, paths []record, depth int, preserve
 		if err = b.ChargeIteration(); err != nil {
 			return nil, err
 		}
-		s, err := selector(r.v, paths[depth].v, r.k.raw(), b)
+		s, err := selector(r.v, paths[depth].v, r.k, b)
 		if err != nil {
 			return nil, err
 		}
@@ -377,7 +377,7 @@ func (c *Collection) foldOp(name string, b *budget.Budget, a []any) (any, error)
 		if err := b.ChargeIteration(); err != nil {
 			return nil, err
 		}
-		x, err := selector(e.v, sel, e.k.raw(), b)
+		x, err := selector(e.v, sel, e.k, b)
 		if err != nil {
 			return nil, err
 		}
@@ -557,7 +557,7 @@ func (c *Collection) join(name string, b *budget.Budget, a []any) (any, error) {
 		return b.CheckOutput(size)
 	}
 	for i, e := range c.entries {
-		x, err := selector(e.v, sel, e.k.raw(), b)
+		x, err := selector(e.v, sel, e.k, b)
 		if err != nil {
 			return nil, err
 		}

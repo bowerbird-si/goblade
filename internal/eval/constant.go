@@ -40,19 +40,47 @@ func (d datum) materialize(t reflect.Type) (value.Value, error) {
 	if t == nil || t.Kind() == reflect.Interface {
 		switch d.c.Kind() {
 		case constant.Bool:
-			t = boolType
+			return value.Wrap(constant.BoolVal(d.c)), nil
 		case constant.Int:
+			if n, ok := constant.Int64Val(d.c); ok && int64(int(n)) == n {
+				return value.Wrap(int(n)), nil
+			}
 			t = intType
 		case constant.Float:
+			if f, _ := constant.Float64Val(d.c); !math.IsInf(f, 0) {
+				return value.Wrap(f), nil
+			}
 			t = floatType
 		case constant.String:
-			t = stringType
+			return value.Wrap(constant.StringVal(d.c)), nil
 		}
 	}
 	return fit(d.c, t)
 }
 
 func fit(c constant.Value, t reflect.Type) (value.Value, error) {
+	switch t {
+	case boolType:
+		if c.Kind() == constant.Bool {
+			return value.Wrap(constant.BoolVal(c)), nil
+		}
+		return value.Value{}, typeError("untyped %s constant is not representable as %s", c.Kind(), t)
+	case stringType:
+		if c.Kind() == constant.String {
+			return value.Wrap(constant.StringVal(c)), nil
+		}
+		return value.Value{}, typeError("untyped %s constant is not representable as %s", c.Kind(), t)
+	case intType:
+		if n, ok := constant.Int64Val(constant.ToInt(c)); ok && int64(int(n)) == n {
+			return value.Wrap(int(n)), nil
+		}
+		return value.Value{}, typeError("untyped %s constant is not representable as %s", c.Kind(), t)
+	case floatType:
+		if f, _ := constant.Float64Val(constant.ToFloat(c)); numeric(c.Kind()) && !math.IsInf(f, 0) {
+			return value.Wrap(f), nil
+		}
+		return value.Value{}, typeError("untyped %s constant is not representable as %s", c.Kind(), t)
+	}
 	switch t.Kind() {
 	case reflect.Bool, reflect.String,
 		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,

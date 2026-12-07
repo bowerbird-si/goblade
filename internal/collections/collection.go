@@ -37,6 +37,17 @@ func (k key) text() string {
 
 func keyOf(x any) (key, error) {
 	switch x := x.(type) {
+	case string:
+		if len(x) <= 20 {
+			if n, ok := encode.IntegerKey(x); ok {
+				return key{n: n}, nil
+			}
+		}
+		return key{s: x, str: true}, nil
+	case int:
+		return key{n: int64(x)}, nil
+	case int64:
+		return key{n: x}, nil
 	case nil:
 		return key{str: true}, nil
 	case bool:
@@ -114,6 +125,12 @@ func (c *Collection) get(k key) (any, bool) {
 	if c == nil {
 		return nil, false
 	}
+	if c.index == nil {
+		if !k.str && k.n >= 0 && int(k.n) < len(c.entries) {
+			return c.entries[k.n].v, true
+		}
+		return nil, false
+	}
 	i, ok := c.index[k]
 	if !ok {
 		return nil, false
@@ -125,6 +142,9 @@ func (c *Collection) get(k key) (any, bool) {
 func (c *Collection) IsList(b *budget.Budget) (bool, error) {
 	if err := b.ChargeWork(c.Len()); err != nil {
 		return false, err
+	}
+	if c == nil || c.index == nil {
+		return true, nil
 	}
 	for i, e := range c.records() {
 		if e.k != (key{n: int64(i)}) {
@@ -142,6 +162,22 @@ func (c *Collection) records() []record {
 }
 
 func chargedKey(x any, b *budget.Budget) (key, error) {
+	switch s := x.(type) {
+	case string:
+		if err := b.ChargeWork(len(s)); err != nil {
+			return key{}, err
+		}
+		if len(s) <= 20 {
+			if n, ok := encode.IntegerKey(s); ok {
+				return key{n: n}, nil
+			}
+		}
+		return key{s: s, str: true}, nil
+	case int:
+		return key{n: int64(s)}, nil
+	case int64:
+		return key{n: s}, nil
+	}
 	if r := reflect.ValueOf(x); r.Kind() == reflect.String {
 		if err := b.ChargeWork(r.Len()); err != nil {
 			return key{}, err
@@ -155,6 +191,7 @@ type builder struct {
 	b      *budget.Budget
 	next   int64
 	hasInt bool
+	dense  bool
 }
 
 func build(b *budget.Budget, n int) (*builder, error) {
@@ -170,7 +207,18 @@ func build(b *budget.Budget, n int) (*builder, error) {
 	if err := b.CheckExpansion(n); err != nil {
 		return nil, err
 	}
-	return &builder{c: &Collection{entries: make([]record, 0, n), index: make(map[key]int, n)}, b: b}, nil
+	return &builder{c: &Collection{entries: make([]record, 0, n)}, b: b, dense: true}, nil
+}
+
+func (d *builder) materializeIndex() {
+	if d.c.index != nil {
+		return
+	}
+	d.dense = false
+	d.c.index = make(map[key]int, max(cap(d.c.entries), len(d.c.entries)+1))
+	for i, e := range d.c.entries {
+		d.c.index[e.k] = i
+	}
 }
 
 func (d *builder) put(k key, v any) error {
@@ -183,6 +231,25 @@ func (d *builder) put(k key, v any) error {
 	}
 	if err := d.b.ChargeWork(len(k.s)); err != nil {
 		return err
+	}
+	if d.dense {
+		if !k.str && k.n == int64(len(d.c.entries)) {
+			if err := d.b.ChargeExpansion(1); err != nil {
+				return err
+			}
+			d.c.entries = append(d.c.entries, record{k, v})
+			d.hasInt = true
+			d.next = k.n
+			if d.next < math.MaxInt64 {
+				d.next++
+			}
+			return nil
+		}
+		if !k.str && k.n >= 0 && int(k.n) < len(d.c.entries) {
+			d.c.entries[k.n].v = v
+			return nil
+		}
+		d.materializeIndex()
 	}
 	if i, ok := d.c.index[k]; ok {
 		d.c.entries[i].v = v
@@ -204,7 +271,7 @@ func (d *builder) put(k key, v any) error {
 }
 func (d *builder) add(v any) error {
 	if d.next == math.MaxInt64 {
-		if _, ok := d.c.index[key{n: d.next}]; ok {
+		if _, ok := d.c.get(key{n: d.next}); ok {
 			return &budget.Error{Kind: budget.KindLimit, Resource: "collection index"}
 		}
 	}
@@ -306,6 +373,13 @@ type RenderCallback interface {
 	InvokeCollection(*budget.Budget, ...any) (any, error)
 }
 
+type fastRenderCallback interface {
+	RenderCallback
+	ParamCount() int
+	Invoke1(*budget.Budget, any) (any, error)
+	Invoke2(*budget.Budget, any, any) (any, error)
+}
+
 func callback(x any) (any, bool) {
 	switch f := x.(type) {
 	case Callback:
@@ -317,6 +391,30 @@ func callback(x any) (any, bool) {
 	}
 }
 
+func callEntry(b *budget.Budget, x any, v any, k key) (out any, err error) {
+	f, ok := callback(x)
+	if !ok {
+		return nil, fmt.Errorf("expected a collection callback")
+	}
+	if fn, ok := f.(fastRenderCallback); ok {
+		n := fn.ParamCount()
+		if n <= 2 {
+			if err = b.ChargeWork(1); err != nil {
+				return
+			}
+			if err = b.PushDepth(); err != nil {
+				return nil, err
+			}
+			defer b.PopDepth()
+			if n <= 1 {
+				return fn.Invoke1(b, v)
+			}
+			return fn.Invoke2(b, v, k.raw())
+		}
+	}
+	return call(b, x, v, k.raw())
+}
+
 func call(b *budget.Budget, x any, args ...any) (out any, err error) {
 	f, ok := callback(x)
 	if !ok {
@@ -325,11 +423,10 @@ func call(b *budget.Budget, x any, args ...any) (out any, err error) {
 	if err = b.ChargeWork(1); err != nil {
 		return
 	}
-	pop, err := b.EnterDepth()
-	if err != nil {
+	if err = b.PushDepth(); err != nil {
 		return nil, err
 	}
-	defer pop()
+	defer b.PopDepth()
 	if fn, ok := f.(RenderCallback); ok {
 		return fn.InvokeCollection(b, args...)
 	}

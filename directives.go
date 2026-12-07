@@ -224,6 +224,9 @@ func stringValue(x value.Value) (string, error) {
 	if x.Kind() != value.KindString {
 		return "", badType("expected a string")
 	}
+	if s, ok := x.Unwrap().(string); ok {
+		return s, nil
+	}
 	return reflect.ValueOf(x.Unwrap()).String(), nil
 }
 

@@ -331,11 +331,10 @@ func (v *viewRun) directiveArgs(op *ir.Op, f render.Frame) ([]DirectiveArgument,
 }
 
 func (v *viewRun) extension(op *ir.Op, f render.Frame, d directiveRegistration) error {
-	leave, err := v.enter()
-	if err != nil {
+	if err := v.enter(); err != nil {
 		return err
 	}
-	defer leave()
+	defer v.b.PopDepth()
 	args, err := v.directiveArgs(op, f)
 	if err != nil {
 		return err
@@ -350,11 +349,10 @@ func (v *viewRun) extension(op *ir.Op, f render.Frame, d directiveRegistration) 
 			if bodyFlow != nil || g.complete != nil && g.complete.complete {
 				return fmt.Errorf("region already completed")
 			}
-			done, err := g.v.enter()
-			if err != nil {
+			if err := g.v.enter(); err != nil {
 				return err
 			}
-			defer done()
+			defer g.v.b.PopDepth()
 			c, err := g.v.body(g.op, g.frame)
 			if render.IsTransfer(err) {
 				bodyFlow, err = err, nil
@@ -430,7 +428,10 @@ func (v *viewRun) hooks(s *eval.Scope, data map[string]any) (*eval.Scope, error)
 	if len(data) != 0 {
 		s = s.Overlay(data)
 	}
-	for _, hooks := range [][]viewHook{v.engine.cfg.creators, v.engine.cfg.composers} {
+	if len(v.engine.cfg.creators) == 0 && len(v.engine.cfg.composers) == 0 {
+		return s, nil
+	}
+	for _, hooks := range [2][]viewHook{v.engine.cfg.creators, v.engine.cfg.composers} {
 		for _, hook := range hooks {
 			if err := v.b.ChargeWork(len(hook.pattern) + len(v.p.key.view)); err != nil {
 				return nil, err
@@ -442,12 +443,11 @@ func (v *viewRun) hooks(s *eval.Scope, data map[string]any) (*eval.Scope, error)
 			if !match || hook.fn == nil {
 				continue
 			}
-			done, err := v.enter()
-			if err != nil {
+			if err := v.enter(); err != nil {
 				return nil, err
 			}
 			overlay, err := func() (map[string]any, error) {
-				defer done()
+				defer v.b.PopDepth()
 				gate := &callbackGate{active: true, frame: render.Frame{Scope: s}}
 				defer gate.close()
 				lookup := func(name string) (out any, ok bool) {

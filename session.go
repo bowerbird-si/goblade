@@ -65,17 +65,17 @@ func (s *session) setSection(name string, body render.Capture) {
 	s.sections[name] = body
 }
 
-func (s *session) enter() (func(), error) {
+func (s *session) enter() error {
 	if err := s.b.CheckCancellation(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := s.b.ChargeExpansion(1); err != nil {
-		return nil, err
+		return err
 	}
 	if err := s.b.ChargeWork(1); err != nil {
-		return nil, err
+		return err
 	}
-	return s.b.EnterDepth()
+	return s.b.PushDepth()
 }
 
 func (s *session) view(key string, scope *eval.Scope, data map[string]any, c *componentFrame) (render.Capture, error) {
@@ -83,12 +83,11 @@ func (s *session) view(key string, scope *eval.Scope, data map[string]any, c *co
 }
 
 func (s *session) load(key string, scope *eval.Scope, data map[string]any, c *componentFrame, selection *RegionSelection) (render.Capture, error) {
-	leave, err := s.enter()
-	if err != nil {
+	if err := s.enter(); err != nil {
 		return render.Capture{}, err
 	}
-	defer leave()
-	if err = s.b.ChargeWork(len(key)); err != nil {
+	defer s.b.PopDepth()
+	if err := s.b.ChargeWork(len(key)); err != nil {
 		return render.Capture{}, err
 	}
 	p, err := s.engine.resolveView(key, s.b)
@@ -106,11 +105,10 @@ func (s *session) load(key string, scope *eval.Scope, data map[string]any, c *co
 }
 
 func (s *session) inline(source string, scope *eval.Scope, c *componentFrame) (render.Capture, error) {
-	leave, err := s.enter()
-	if err != nil {
+	if err := s.enter(); err != nil {
 		return render.Capture{}, err
 	}
-	defer leave()
+	defer s.b.PopDepth()
 	p, err := s.engine.compile("<inline>", Source{Name: "<inline>", Text: source}, s.b)
 	if err != nil {
 		return render.Capture{}, err
@@ -133,20 +131,27 @@ func (s *session) runView(p *compiledView, scope *eval.Scope, data map[string]an
 	if err != nil {
 		return out, v.locate(span.Span{File: 1}, err)
 	}
-	out, err = v.capture(scope, render.Frame{}, func(f render.Frame) error {
-		if selected != nil {
-			return v.locate(selected.Open, v.renderRegion(selected, f, true))
+	var buf render.Output
+	buf.Init(s.b)
+	defer buf.Close()
+	f := render.Frame{Scope: scope, Output: &buf}
+	if selected != nil {
+		err = v.locate(selected.Open, v.renderRegion(selected, f, true))
+	} else if p.entry != nil {
+		err = v.runGenerated(compiledBlock{p.program.Ops, p.entry}, f)
+		if err == nil {
+			err = v.runLayouts(f, p.program.Footer)
 		}
-		if p.entry != nil {
-			if err := v.runGenerated(compiledBlock{p.program.Ops, p.entry}, f); err != nil {
-				return err
-			}
-		} else if err := v.machine().Run(p.program.Ops, f); err != nil {
-			return err
+	} else {
+		err = v.machine().Run(p.program.Ops, f)
+		if err == nil {
+			err = v.runLayouts(f, p.program.Footer)
 		}
-		return v.runLayouts(f, p.program.Footer)
-
-	})
+	}
+	if err != nil {
+		return render.Capture{}, err
+	}
+	out, err = buf.Capture()
 	if err != nil {
 		return render.Capture{}, err
 	}
@@ -227,7 +232,19 @@ func (v *viewRun) capture(scope *eval.Scope, f render.Frame, fn func(render.Fram
 }
 
 func (v *viewRun) body(op *ir.Op, f render.Frame) (render.Capture, error) {
-	return v.capture(f.Scope.Child(), f, func(child render.Frame) error { return v.machine().Run(op.Body, child) })
+	var out render.Output
+	out.Init(v.b)
+	defer out.Close()
+	f.Scope, f.Output = f.Scope.Child(), &out
+	err := v.machine().Run(op.Body, f)
+	if err != nil && !render.IsTransfer(err) {
+		return render.Capture{}, err
+	}
+	c, copyErr := out.Capture()
+	if copyErr != nil {
+		return render.Capture{}, copyErr
+	}
+	return c, err
 }
 
 func badType(msg string) error { return fmt.Errorf("%w: %s", ErrType, msg) }

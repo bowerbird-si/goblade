@@ -33,12 +33,19 @@ type Options struct {
 	Repanic bool
 }
 
+type inlineBinding struct {
+	name string
+	b    binding
+}
+
 // Scope is one lexical frame. Children share the context, budget and
 // registrations. Like the budget, a scope belongs to a single render.
 type Scope struct {
 	state                *state
 	parent               *Scope
 	locals               map[string]*binding
+	small                [4]inlineBinding
+	smallLen             int
 	data                 map[string]any
 	loopIndex, loopCount int
 	loopParent           LoopRef
@@ -77,6 +84,52 @@ func NewScope(data map[string]any, o Options) *Scope {
 // Child creates a lexical frame for a nested template block.
 func (s *Scope) Child() *Scope { return &Scope{state: s.state, parent: s} }
 
+func (s *Scope) localCell(name string) *binding {
+	if s.locals != nil {
+		return s.locals[name]
+	}
+	for i := 0; i < s.smallLen; i++ {
+		if s.small[i].name == name {
+			return &s.small[i].b
+		}
+	}
+	return nil
+}
+
+func (s *Scope) promoteLocals() {
+	s.locals = make(map[string]*binding, len(s.small)+4)
+	for i := 0; i < s.smallLen; i++ {
+		s.locals[s.small[i].name] = &s.small[i].b
+	}
+}
+
+func (s *Scope) localCount() int {
+	if s.locals != nil {
+		return len(s.locals)
+	}
+	return s.smallLen
+}
+
+func (s *Scope) copyLocals(dst *Scope) {
+	if s.locals != nil {
+		for k, b := range s.locals {
+			if b.unset {
+				dst.Unbind(k)
+			} else {
+				dst.Bind(k, b.v)
+			}
+		}
+		return
+	}
+	for i := 0; i < s.smallLen; i++ {
+		if s.small[i].b.unset {
+			dst.Unbind(s.small[i].name)
+		} else {
+			dst.Bind(s.small[i].name, s.small[i].b.v)
+		}
+	}
+}
+
 // Bind creates or replaces a binding in the current lexical frame. It is
 // intended for renderer-provided bindings such as foreach variables.
 func (s *Scope) Bind(name string, v value.Value) {
@@ -90,14 +143,27 @@ func (s *Scope) Bind(name string, v value.Value) {
 		s.loopBinding.v, s.loopBinding.unset = v, false
 		return
 	}
-	if s.locals == nil {
-		s.locals = make(map[string]*binding)
+	if s.locals != nil {
+		if b := s.locals[name]; b != nil {
+			b.v, b.unset = v, false
+		} else {
+			s.locals[name] = &binding{v: v}
+		}
+		return
 	}
-	if b := s.locals[name]; b != nil {
-		b.v, b.unset = v, false
-	} else {
-		s.locals[name] = &binding{v: v}
+	for i := 0; i < s.smallLen; i++ {
+		if s.small[i].name == name {
+			s.small[i].b.v, s.small[i].b.unset = v, false
+			return
+		}
 	}
+	if s.smallLen < len(s.small) {
+		s.small[s.smallLen] = inlineBinding{name: name, b: binding{v: v}}
+		s.smallLen++
+		return
+	}
+	s.promoteLocals()
+	s.locals[name] = &binding{v: v}
 }
 
 // Lookup resolves a view or lexical binding without exposing a writable cell.
@@ -108,7 +174,7 @@ func (s *Scope) Lookup(name string) (value.Value, bool) {
 
 func (s *Scope) lookup(name string) (value.Value, *binding, bool) {
 	for p := s; p != nil; p = p.parent {
-		if b := p.locals[name]; b != nil {
+		if b := p.localCell(name); b != nil {
 			if b.unset {
 				return value.Value{}, nil, false
 			}
@@ -135,20 +201,15 @@ func (s *Scope) Overlay(data map[string]any) *Scope {
 
 // NextIteration copies header-declared cells before a classic for post step.
 func (s *Scope) NextIteration() (*Scope, error) {
-	if len(s.locals) == 0 {
+	n := s.localCount()
+	if n == 0 {
 		return s, nil
 	}
-	if err := s.slots(len(s.locals), 64); err != nil {
+	if err := s.slots(n, 64); err != nil {
 		return nil, err
 	}
 	next := s.parent.Child()
-	for k, b := range s.locals {
-		if b.unset {
-			next.Unbind(k)
-		} else {
-			next.Bind(k, b.v)
-		}
-	}
+	s.copyLocals(next)
 	return next, nil
 }
 
@@ -165,7 +226,19 @@ func (s *Scope) Unbind(name string) {
 		return
 	}
 	if s.locals == nil {
-		s.locals = make(map[string]*binding)
+		found := false
+		for i := 0; i < s.smallLen; i++ {
+			if s.small[i].name == name {
+				found = true
+				break
+			}
+		}
+		if !found && s.smallLen < len(s.small) {
+			s.small[s.smallLen] = inlineBinding{name: name, b: binding{unset: true}}
+			s.smallLen++
+			return
+		}
+		s.promoteLocals()
 	}
 	s.locals[name] = &binding{unset: true}
 }
@@ -227,7 +300,7 @@ func (s *Scope) HasBinding(name string) bool {
 // with an owning scope represents a lazy loop value.
 func (s *Scope) compiledBinding(name string) (*binding, *Scope, any, bool) {
 	for p := s; p != nil; p = p.parent {
-		if b := p.locals[name]; b != nil {
+		if b := p.localCell(name); b != nil {
 			return b, p, nil, !b.unset
 		}
 		if name == "loop" && p.loopCount != 0 {

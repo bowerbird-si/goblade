@@ -35,13 +35,14 @@ func escape(v Value, b *budget.Budget, raw, output, double bool) (string, error)
 
 // EchoText encodes already formatted text using the same budget as Echo.
 func EchoText(text string, b *budget.Budget, raw, output, double bool) (string, error) {
-	reserve := b.CheckOutput
-	if output {
-		reserve = b.ChargeOutput
-	}
 	var err error
 	if raw {
-		if err = reserve(len(text)); err != nil {
+		if output {
+			err = b.ChargeOutput(len(text))
+		} else {
+			err = b.CheckOutput(len(text))
+		}
+		if err != nil {
 			return "", err
 		}
 		return text, nil
@@ -68,7 +69,12 @@ func EchoText(text string, b *budget.Budget, raw, output, double bool) (string, 
 		if err = b.ChargeWork(len(text)); err != nil {
 			return "", err
 		}
-		if err = reserve(len(text)); err != nil {
+		if output {
+			err = b.ChargeOutput(len(text))
+		} else {
+			err = b.CheckOutput(len(text))
+		}
+		if err != nil {
 			return "", err
 		}
 		return text, nil
@@ -80,7 +86,12 @@ func EchoText(text string, b *budget.Budget, raw, output, double bool) (string, 
 	if err = b.ChargeWork(w.size); err != nil {
 		return "", err
 	}
-	if err = reserve(w.size); err != nil {
+	if output {
+		err = b.ChargeOutput(w.size)
+	} else {
+		err = b.CheckOutput(w.size)
+	}
+	if err != nil {
 		return "", err
 	}
 	var out strings.Builder

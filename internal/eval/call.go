@@ -118,11 +118,10 @@ func (s *Scope) invoke(callee datum, args []datum, nodes []*ast.Expr) (datum, er
 	if err := r.step(); err != nil {
 		return datum{}, err
 	}
-	leave, err := b.EnterDepth()
-	if err != nil {
+	if err := b.PushDepth(); err != nil {
 		return datum{}, err
 	}
-	defer leave()
+	defer b.PopDepth()
 	switch f := callee.v.Unwrap().(type) {
 	case builtin:
 		return s.builtIn(f, args)
@@ -140,6 +139,7 @@ func (s *Scope) invoke(callee datum, args []datum, nodes []*ast.Expr) (datum, er
 		}
 		v := make([]value.Value, len(args))
 		for i := range args {
+			var err error
 			v[i], err = bind(i, nil)
 			if err != nil {
 				return datum{}, err
@@ -201,6 +201,68 @@ func (s *Scope) collectionArgs(args []datum, nodes []*ast.Expr) ([]any, error) {
 	return out, nil
 }
 
+// ParamCount returns the number of parameters declared on the closure.
+func (f *closure) ParamCount() int { return len(f.expr.Params) }
+
+// Invoke1 runs a 0- or 1-parameter collection callback without slice boxing.
+func (f *closure) Invoke1(b *budget.Budget, a0 any) (any, error) {
+	r := f.scope.state
+	if b != r.Budget {
+		return nil, fmt.Errorf("closure belongs to another render")
+	}
+	if err := b.CheckContext(r.Context); err != nil {
+		return nil, err
+	}
+	n := len(f.expr.Params)
+	if n > 1 {
+		return nil, fmt.Errorf("not enough closure arguments")
+	}
+	if err := f.scope.slots(n, 128); err != nil {
+		return nil, err
+	}
+	var buf [1]datum
+	if n == 1 {
+		buf[0] = data(a0)
+	}
+	d, err := f.invoke(buf[:n])
+	if err != nil {
+		return nil, err
+	}
+	v, err := d.materialize(nil)
+	return v.Unwrap(), located(f.expr.Span, err)
+}
+
+// Invoke2 runs a 2-parameter collection callback without slice boxing.
+func (f *closure) Invoke2(b *budget.Budget, a0, a1 any) (any, error) {
+	r := f.scope.state
+	if b != r.Budget {
+		return nil, fmt.Errorf("closure belongs to another render")
+	}
+	if err := b.CheckContext(r.Context); err != nil {
+		return nil, err
+	}
+	n := len(f.expr.Params)
+	if n > 2 {
+		return nil, fmt.Errorf("not enough closure arguments")
+	}
+	if err := f.scope.slots(n, 128); err != nil {
+		return nil, err
+	}
+	var buf [2]datum
+	if n >= 1 {
+		buf[0] = data(a0)
+	}
+	if n == 2 {
+		buf[1] = data(a1)
+	}
+	d, err := f.invoke(buf[:n])
+	if err != nil {
+		return nil, err
+	}
+	v, err := d.materialize(nil)
+	return v.Unwrap(), located(f.expr.Span, err)
+}
+
 // InvokeCollection is called synchronously, with the dispatch and depth frame
 // already reserved by the collection. Laravel callbacks may supply optional
 // trailing arguments (for example map's key).
@@ -219,7 +281,13 @@ func (f *closure) InvokeCollection(b *budget.Budget, args ...any) (any, error) {
 	if err := f.scope.slots(n, 128); err != nil {
 		return nil, err
 	}
-	a := make([]datum, n)
+	var buf [4]datum
+	var a []datum
+	if n <= len(buf) {
+		a = buf[:n]
+	} else {
+		a = make([]datum, n)
+	}
 	for i := range a {
 		a[i] = data(args[i])
 	}

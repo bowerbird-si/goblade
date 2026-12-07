@@ -18,11 +18,10 @@ func (s *Scope) probeCall(fn builtin, args []*ast.Expr) (datum, error) {
 	if err := r.step(); err != nil {
 		return datum{}, err
 	}
-	leave, err := r.Budget.EnterDepth()
-	if err != nil {
+	if err := r.Budget.PushDepth(); err != nil {
 		return datum{}, err
 	}
-	defer leave()
+	defer r.Budget.PopDepth()
 	if fn == "empty" && len(args) != 1 || fn == "isset" && len(args) == 0 {
 		return datum{}, fmt.Errorf("invalid number of %s arguments", fn)
 	}

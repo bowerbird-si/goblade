@@ -6,6 +6,16 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- Shared sections across renders (`NewRenderState(WithSharedSections())`), prepended view loaders (`WithPrependedLoader`, `laravel.WithPrependedDir`/`FS`/`Loader`, `--prepend` / `prepend_views`), and `WithEchoSourceTransform` with source/work bounds.
+- Isolated multi-engine benchmark suite (`tools/benchcmp`) comparing Goblade (interpreter and compiled) against `html/template`, `pongo2`, and `Jet`.
+
+### Changed
+
+- Reduced runtime allocations and dispatch overhead across both interpreted and compiled execution: inline 4-slot `eval.Scope` bindings, zero-allocation `PushDepth`/`PopDepth`, anonymous component fast-paths, stack-buffered attribute/prop/iterator helpers, zero-allocation clean-ASCII HTML escaping, dense list `collections.Collection`, zero-reflection `map[string]any` lookups, zero-`reflect.New` primitive constant materialization, and hoisted `StaticComponent` candidate slices.
+- Updated `mail.Markdown` parity and cumulative table cell caps, and pinned the conformance oracle to oxblade `v0.3.5` (1,108 cases).
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

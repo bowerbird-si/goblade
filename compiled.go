@@ -504,11 +504,11 @@ func (r *CompiledRuntime) LenCall(offset int) error {
 	if err := r.ChargeOp(); err != nil {
 		return err
 	}
-	leave, err := r.v.b.EnterDepth()
-	if err == nil {
-		leave()
+	if err := r.v.b.PushDepth(); err != nil {
+		return err
 	}
-	return err
+	r.v.b.PopDepth()
+	return nil
 }
 
 // IfOp executes a generated two-way branch. Other branch families use RunOp.
@@ -626,7 +626,15 @@ func (r *CompiledRuntime) ForeachOp(index int, body, empty func(*CompiledRuntime
 		if run == nil {
 			return nil
 		}
-		return func(f render.Frame) error { return r.v.runGenerated(compiledBlock{ops, run}, f) }
+		return func(f render.Frame) error {
+			prior := *r
+			r.frame = f
+			r.ops = ops
+			r.at = span.Span{File: 1}
+			err := run(r)
+			*r = prior
+			return err
+		}
 	}
 	var emptyBody func(render.Frame) error
 	if empty != nil {

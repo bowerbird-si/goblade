@@ -50,15 +50,24 @@ func (s Slot) Attributes() AttributeBag { return s.attrs }
 
 type slotCapture struct{ named map[string]any }
 
+func (s *slotCapture) set(name string, v any) {
+	if s.named == nil {
+		s.named = make(map[string]any, 4)
+	}
+	s.named[name] = v
+}
+
+var slotExcludedName = map[string]bool{"name": true}
+
 func (v *viewRun) captureSlot(op *ir.Op, f render.Frame) error {
 	if v.slots == nil {
 		return &Error{Kind: ErrRender, Message: "slot has no active component"}
 	}
-	leave, err := v.enter()
-	if err != nil {
+	if err := v.enter(); err != nil {
 		return err
 	}
-	defer leave()
+	defer v.b.PopDepth()
+	var err error
 	name := op.Name
 	var attrs AttributeBag
 	var text string
@@ -103,7 +112,7 @@ func (v *viewRun) captureSlot(op *ir.Op, f render.Frame) error {
 			if err = ValidateComponentName(name); err != nil {
 				return err
 			}
-			v.slots.named[camel(name)] = x.Unwrap()
+			v.slots.set(camel(name), x.Unwrap())
 			return nil
 		} else {
 			c, err := v.body(op, f)
@@ -113,8 +122,8 @@ func (v *viewRun) captureSlot(op *ir.Op, f render.Frame) error {
 			text = c.Text
 		}
 	default:
-		a, err := v.evalAttributes(op.Attributes, f.Scope)
-		if err != nil {
+		var a attributes
+		if err = v.evalAttributes(&a, op.Attributes, f.Scope); err != nil {
 			return err
 		}
 		if name == "" {
@@ -127,7 +136,7 @@ func (v *viewRun) captureSlot(op *ir.Op, f render.Frame) error {
 				return err
 			}
 		}
-		attrs, err = v.attributeBag(a, map[string]bool{"name": true})
+		attrs, err = v.attributeBag(&a, slotExcludedName)
 		if err != nil {
 			return err
 		}
@@ -143,6 +152,6 @@ func (v *viewRun) captureSlot(op *ir.Op, f render.Frame) error {
 	if err = ValidateComponentName(name); err != nil {
 		return err
 	}
-	v.slots.named[camel(name)] = Slot{html: TrustedHTML(render.TrimSlot(text)), attrs: attrs}
+	v.slots.set(camel(name), Slot{html: TrustedHTML(render.TrimSlot(text)), attrs: attrs})
 	return nil
 }

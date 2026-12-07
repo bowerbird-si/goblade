@@ -6,6 +6,8 @@ import (
 	goblade "github.com/bowerbird-si/goblade"
 )
 
+var blade_7b12be43febc6e18259dd77c_c0 = []string{"components.row", "components.row.index", "components.row.row"}
+
 type blade_7b12be43febc6e18259dd77c struct{}
 
 func (blade_7b12be43febc6e18259dd77c) View() string { return "components" }
@@ -33,7 +35,7 @@ func blade_7b12be43febc6e18259dd77c_0(r *goblade.CompiledRuntime) error {
 	return nil
 }
 func blade_7b12be43febc6e18259dd77c_1(r *goblade.CompiledRuntime) error {
-	if err := r.StaticComponent(0, []string{"components.row", "components.row.index", "components.row.row"}); err != nil || r.Done() {
+	if err := r.StaticComponent(0, blade_7b12be43febc6e18259dd77c_c0); err != nil || r.Done() {
 		return err
 	}
 	return nil

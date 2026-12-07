@@ -326,6 +326,7 @@ func (s *Scope) list(x *ast.Expr) (datum, error) {
 
 type object struct {
 	entries []value.Entry
+	inline  [4]value.Entry
 	index   map[any]int
 }
 
@@ -339,8 +340,17 @@ func (o *object) Lookup(k value.Value, b *budget.Budget) (value.Value, bool, err
 	if err := objectKey(k, b); err != nil {
 		return value.Value{}, false, err
 	}
-	if i, ok := o.index[k.Unwrap()]; ok {
-		return o.entries[i].Value, true, nil
+	raw := k.Unwrap()
+	if o.index != nil {
+		if i, ok := o.index[raw]; ok {
+			return o.entries[i].Value, true, nil
+		}
+		return value.Value{}, false, nil
+	}
+	for i := range o.entries {
+		if o.entries[i].Key.Unwrap() == raw {
+			return o.entries[i].Value, true, nil
+		}
 	}
 	return value.Value{}, false, nil
 }
@@ -353,6 +363,9 @@ func objectKey(k value.Value, b *budget.Budget) error {
 	case value.KindInt, value.KindUint:
 		return nil
 	case value.KindString:
+		if s, ok := k.Unwrap().(string); ok {
+			return b.ChargeWork(len(s))
+		}
 		return b.ChargeWork(reflect.ValueOf(k.Unwrap()).Len())
 	}
 	return fmt.Errorf("object key must be a string or integer")
@@ -367,7 +380,15 @@ func (s *Scope) object(x *ast.Expr) (datum, error) {
 	if err := b.CheckExpansion(n); err != nil {
 		return datum{}, err
 	}
-	o := &object{entries: make([]value.Entry, 0, n), index: make(map[any]int, n)}
+	o := &object{}
+	if n <= len(o.inline) {
+		o.entries = o.inline[:0]
+	} else {
+		o.entries = make([]value.Entry, 0, n)
+		if n > 8 {
+			o.index = make(map[any]int, n)
+		}
+	}
 	for _, e := range x.Entries {
 		key, err := s.objectLiteralKey(e.Key, e.Computed)
 		if err != nil {
@@ -380,15 +401,34 @@ func (s *Scope) object(x *ast.Expr) (datum, error) {
 		if err = objectKey(key, b); err != nil {
 			return datum{}, located(e.Span, err)
 		}
-		if i, ok := o.index[key.Unwrap()]; ok {
-			o.entries[i].Value = v
-			continue
+		rawKey := key.Unwrap()
+		if o.index != nil {
+			if i, ok := o.index[rawKey]; ok {
+				o.entries[i].Value = v
+				continue
+			}
+			if err := b.ChargeExpansion(1); err != nil {
+				return datum{}, located(e.Span, err)
+			}
+			o.index[rawKey] = len(o.entries)
+			o.entries = append(o.entries, value.Entry{Key: key, Value: v})
+		} else {
+			replaced := false
+			for i := range o.entries {
+				if o.entries[i].Key.Unwrap() == rawKey {
+					o.entries[i].Value = v
+					replaced = true
+					break
+				}
+			}
+			if replaced {
+				continue
+			}
+			if err := b.ChargeExpansion(1); err != nil {
+				return datum{}, located(e.Span, err)
+			}
+			o.entries = append(o.entries, value.Entry{Key: key, Value: v})
 		}
-		if err := b.ChargeExpansion(1); err != nil {
-			return datum{}, located(e.Span, err)
-		}
-		o.index[key.Unwrap()] = len(o.entries)
-		o.entries = append(o.entries, value.Entry{Key: key, Value: v})
 	}
 	return data(o), nil
 }

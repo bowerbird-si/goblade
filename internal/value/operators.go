@@ -16,7 +16,7 @@ func Equal(a, c Value, b *budget.Budget) (bool, error) {
 		if a.Type() == nil {
 			a = c
 		}
-		return a.IsNil() && (!a.ref.IsValid() || a.ref.Kind() != reflect.Interface || a.ref.IsNil()), b.ChargeWork(1)
+		return a.IsNil() && (!a.boxedAny || a.raw == nil) && (!a.ref.IsValid() || a.ref.Kind() != reflect.Interface || a.ref.IsNil()), b.ChargeWork(1)
 	}
 	if a.kind == KindNil || c.kind == KindNil {
 		return a.kind == c.kind, b.ChargeWork(1)

@@ -135,7 +135,7 @@ func (s *Scope) targets(q *ast.Stmt, declare bool) ([]target, error) {
 				return nil, located(x.Span, typeError("duplicate declaration of %q", x.Value))
 			}
 			names[x.Value] = true
-			t[i].cell = s.locals[x.Value]
+			t[i].cell = s.localCell(x.Value)
 			if x.Value == "loop" && s.loopCount != 0 {
 				t[i].cell = s.loopBinding
 				if t[i].cell == nil {
@@ -381,18 +381,12 @@ func (s *Scope) forLoop(q *ast.Stmt, c flowContext) (flow, error) {
 		}
 		// Header-declared bindings are fresh before the post step. Existing
 		// outer variables are shared, so the loop never copies caller data.
-		if len(local.locals) != 0 {
-			if err := s.slots(len(local.locals), 64); err != nil {
+		if n := local.localCount(); n != 0 {
+			if err := s.slots(n, 64); err != nil {
 				return flow{}, err
 			}
 			next := s.Child()
-			for k, b := range local.locals {
-				if b.unset {
-					next.Unbind(k)
-				} else {
-					next.Bind(k, b.v)
-				}
-			}
+			local.copyLocals(next)
 			local = next
 		}
 		if q.Post != nil {

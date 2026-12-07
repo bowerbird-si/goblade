@@ -38,7 +38,7 @@
     },
     "blade_7b12be43febc6e18259dd77c_blade_gen.go": {
       "view": "components",
-      "sha256": "0b30c3abddb4244ac6c5e2d7ea814686be5983d737e37da5dcab0f574394207d",
+      "sha256": "966bc7c46402332aea757720541ee2772244c4101f1cd6ef9d5e352b1761b6ec",
       "fingerprint": "d1033fdce8f4efcf7c20576ffa9e48a22b3393d9b33bd0f0303d826baab61767"
     },
     "blade_9472f22c1c3379de9ee6945a_blade_gen.go": {
@@ -73,7 +73,7 @@
     },
     "blade_f52a4192131c2699e0c65a84_blade_gen.go": {
       "view": "named-slots",
-      "sha256": "41808a41c56866d7be17171abd3740f306e0ae0156d6d18996fe898be599346b",
+      "sha256": "c3571cef8afd0b1587406adf5ab84d19581e5f619b2392566a9f128ac86ad4f8",
       "fingerprint": "f867f8a936a93bcf693345066b1f6e4a13b901904fd61340f83092a1cc25bba6"
     },
     "blade_fa7496e4ae840306df41bd65_blade_gen.go": {

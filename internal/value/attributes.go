@@ -56,12 +56,26 @@ func lookupAttribute(n int, at func(int) (string, any), k Value, b *budget.Budge
 	return Value{}, false, nil
 }
 
+func isCleanAttrText(s string, apostrophe bool) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c > 127 || c == '&' || c == '<' || c == '>' || c == '"' || (apostrophe && c == '\'') {
+			return false
+		}
+	}
+	return true
+}
+
 func renderAttributes(a attributeView, b *budget.Budget) (string, error) {
-	if err := b.ChargeWork(a.GobladeAttributeLen()); err != nil {
+	n := a.GobladeAttributeLen()
+	if err := b.ChargeWork(n); err != nil {
 		return "", err
 	}
+	if n == 0 {
+		return "", nil
+	}
 	var out strings.Builder
-	for i := 0; i < a.GobladeAttributeLen(); i++ {
+	for i := 0; i < n; i++ {
 		name, text, escape, skip, err := a.GobladeAttributeTextAt(i, b)
 		if err != nil {
 			return "", err
@@ -75,16 +89,31 @@ func renderAttributes(a attributeView, b *budget.Budget) (string, error) {
 		if escape {
 			// Pre-escaped attribute forms have a different trim boundary than
 			// ordinary attributes. Meter and size this intermediate too.
-			m := escapeSize{b: b}
-			if _, err = encode.EscapeTo(&m, text, true); err != nil {
-				return "", err
-			}
-			if err = b.ChargeWork(m.size); err != nil {
-				return "", err
-			}
-			text = encode.Escape(text, true)
-			if err = b.ChargeWork(len(text)); err != nil {
-				return "", err
+			if isCleanAttrText(text, true) {
+				if err = b.CheckOutput(len(text)); err != nil {
+					return "", err
+				}
+				if err = b.ChargeWork(len(text)); err != nil {
+					return "", err
+				}
+				if err = b.ChargeWork(len(text)); err != nil {
+					return "", err
+				}
+				if err = b.ChargeWork(len(text)); err != nil {
+					return "", err
+				}
+			} else {
+				m := escapeSize{b: b}
+				if _, err = encode.EscapeTo(&m, text, true); err != nil {
+					return "", err
+				}
+				if err = b.ChargeWork(m.size); err != nil {
+					return "", err
+				}
+				text = encode.Escape(text, true)
+				if err = b.ChargeWork(len(text)); err != nil {
+					return "", err
+				}
 			}
 		}
 		text = strings.Trim(text, " \t\n\r\x00\v")
@@ -100,22 +129,46 @@ func renderAttributes(a attributeView, b *budget.Budget) (string, error) {
 			return "", err
 		}
 		size := prefix + out.Len()
-		m := escapeSize{b: b, size: size}
-		if _, err = encode.EscapeAttributeTo(&m, text); err != nil {
-			return "", err
+		clean := isCleanAttrText(text, false)
+		var finalSize int
+		if clean {
+			if len(text) > math.MaxInt-size {
+				return "", &budget.Error{Kind: budget.KindLimit, Resource: "escaped output"}
+			}
+			finalSize = size + len(text)
+			if err = b.CheckOutput(finalSize); err != nil {
+				return "", err
+			}
+			if err = b.ChargeWork(len(text)); err != nil {
+				return "", err
+			}
+			if err = b.ChargeWork(len(text)); err != nil {
+				return "", err
+			}
+		} else {
+			m := escapeSize{b: b, size: size}
+			if _, err = encode.EscapeAttributeTo(&m, text); err != nil {
+				return "", err
+			}
+			finalSize = m.size
+			if err = b.CheckOutput(finalSize); err != nil {
+				return "", err
+			}
+			if err = b.ChargeWork(finalSize - size); err != nil {
+				return "", err
+			}
 		}
-		if err = b.CheckOutput(m.size); err != nil {
-			return "", err
-		}
-		if err = b.ChargeWork(m.size - size); err != nil {
-			return "", err
+		if out.Cap() < finalSize {
+			out.Grow(finalSize - out.Len())
 		}
 		if out.Len() != 0 {
 			out.WriteByte(' ')
 		}
 		out.WriteString(name)
 		out.WriteString("=\"")
-		if _, err = encode.EscapeAttributeTo(&out, text); err != nil {
+		if clean {
+			out.WriteString(text)
+		} else if _, err = encode.EscapeAttributeTo(&out, text); err != nil {
 			return "", err
 		}
 		out.WriteByte('"')

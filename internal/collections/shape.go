@@ -294,7 +294,7 @@ func (c *Collection) windows(name string, b *budget.Budget, a []any) (*Collectio
 			}
 			fresh := current == nil
 			if name == "chunk_by" {
-				k, err := selector(e.v, arg(a, 0), e.k.raw(), b)
+				k, err := selector(e.v, arg(a, 0), e.k, b)
 				if err != nil {
 					return nil, err
 				}

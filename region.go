@@ -131,11 +131,10 @@ func (s *session) selectedRegion(sel RegionSelection) (render.Capture, error) {
 }
 
 func (v *viewRun) renderRegion(op *ir.Op, f render.Frame, standalone ...bool) error {
-	done, err := v.enter()
-	if err != nil {
+	if err := v.enter(); err != nil {
 		return err
 	}
-	defer done()
+	defer v.b.PopDepth()
 	d := v.engine.cfg.directives[op.Name]
 	if d.regionHandler == nil {
 		c, err := v.regionBody(op, f, nil, d.early)
@@ -183,11 +182,10 @@ func (v *viewRun) renderRegion(op *ir.Op, f render.Frame, standalone ...bool) er
 }
 
 func (v *viewRun) regionBody(op *ir.Op, f render.Frame, data map[string]any, early bool) (render.Capture, error) {
-	leave, err := v.enter()
-	if err != nil {
+	if err := v.enter(); err != nil {
 		return render.Capture{}, err
 	}
-	defer leave()
+	defer v.b.PopDepth()
 	prior := v.region
 	defer func() { v.region = prior }()
 	out := render.NewOutput(v.b)
@@ -199,14 +197,14 @@ func (v *viewRun) regionBody(op *ir.Op, f render.Frame, data map[string]any, ear
 	child.Scope = f.Scope.Overlay(data).Child()
 	sub := *v
 	sub.slots = nil
-	if err = sub.machine().Run(op.Body, child); err != nil {
+	if err := sub.machine().Run(op.Body, child); err != nil {
 		if render.IsTransfer(err) {
 			return render.Capture{}, fmt.Errorf("%w: control flow escaped a region", ErrRender)
 		}
 		return render.Capture{}, err
 	}
 	if !active.complete {
-		if err = sub.runLayouts(child, op.Footer); err != nil {
+		if err := sub.runLayouts(child, op.Footer); err != nil {
 			return render.Capture{}, err
 		}
 	}

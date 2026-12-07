@@ -43,10 +43,13 @@ type Entry struct{ Key, Value Value }
 // Value keeps a type-specific tag and the original Go value. In particular it
 // does not erase the width or defined type of a number.
 type Value struct {
-	kind Kind
-	raw  any
-	ref  reflect.Value
+	kind     Kind
+	boxedAny bool
+	raw      any
+	ref      reflect.Value
 }
+
+var anyType = reflect.TypeFor[any]()
 
 const hostPackage = "github.com/bowerbird-si/goblade"
 
@@ -239,6 +242,9 @@ func (v Value) DynamicType() reflect.Type {
 
 // Type returns the original Go type, including a declared interface type.
 func (v Value) Type() reflect.Type {
+	if v.boxedAny {
+		return anyType
+	}
 	if r := v.reflectValue(); r.IsValid() {
 		return r.Type()
 	}

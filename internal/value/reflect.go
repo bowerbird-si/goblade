@@ -241,6 +241,24 @@ func GetAttr(v Value, name string, b *budget.Budget, safe ...bool) (Value, bool,
 	if v.kind == KindCollection || v.kind == KindAttrs {
 		return GetIndex(v, Wrap(name), b)
 	}
+	if v.kind == KindMap {
+		switch m := v.raw.(type) {
+		case map[string]any:
+			x, found := m[name]
+			if !found {
+				return Value{}, false, nil
+			}
+			w := Wrap(x)
+			w.boxedAny = true
+			return w, true, nil
+		case map[string]string:
+			x, found := m[name]
+			if !found {
+				return Value{}, false, nil
+			}
+			return Wrap(x), true, nil
+		}
+	}
 	s := traversal{b: b}
 	r, d, err := resolve(v, &s)
 	if err != nil {
@@ -369,11 +387,10 @@ func CallWith(ctx context.Context, v Value, argc int, b *budget.Budget, arg func
 		}
 		in = append(in, y)
 	}
-	pop, err := b.EnterDepth()
-	if err != nil {
+	if err := b.PushDepth(); err != nil {
 		return Value{}, err
 	}
-	defer pop()
+	defer b.PopDepth()
 	defer func() {
 		if recover() != nil {
 			result = Value{}

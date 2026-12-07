@@ -34,7 +34,7 @@ func (c *Collection) orderOp(name string, b *budget.Budget, a []any) (any, error
 			if err = b.ChargeIteration(); err != nil {
 				return nil, err
 			}
-			x, err := selector(e.v, arg(a, 0), e.k.raw(), b)
+			x, err := selector(e.v, arg(a, 0), e.k, b)
 			if err != nil {
 				return nil, err
 			}
@@ -336,7 +336,7 @@ func (c *Collection) sortOp(name string, b *budget.Budget, a []any) (*Collection
 				r.others = make([]any, len(criteria)-1)
 			}
 			for j, s := range criteria {
-				x, err := selector(e.v, s.sel, e.k.raw(), b)
+				x, err := selector(e.v, s.sel, e.k, b)
 				if err != nil {
 					return nil, err
 				}

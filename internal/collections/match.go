@@ -1,6 +1,7 @@
 package collections
 
 import (
+	stdcmp "cmp"
 	"fmt"
 	"math"
 	"reflect"
@@ -11,77 +12,105 @@ import (
 	"github.com/bowerbird-si/goblade/internal/value"
 )
 
+func pathStep(x, k any, b *budget.Budget) (any, bool, error) {
+	if m, ok := x.(map[string]any); ok {
+		if ks, ok := k.(string); ok {
+			val, found := m[ks]
+			return val, found, nil
+		}
+	}
+	if c, ok := x.(*Collection); ok {
+		if c == nil {
+			return nil, false, nil
+		}
+		ck, err := chargedKey(k, b)
+		if err != nil {
+			return nil, false, nil
+		}
+		if v, found := c.get(ck); found {
+			return v, true, nil
+		}
+		return nil, false, nil
+	}
+	v := value.Wrap(x)
+	if v.IsNil() {
+		return nil, false, nil
+	}
+	switch v.Kind() {
+	case value.KindCollection:
+		z, ok, e := value.GetIndex(v, value.Wrap(k), b)
+		return z.Unwrap(), ok, e
+	case value.KindMap:
+		r := reflect.ValueOf(x)
+		keyType := r.Type().Key()
+		if keyType.Kind() == reflect.String {
+			t, e := text(k, b)
+			if e != nil {
+				return nil, false, e
+			}
+			k = reflect.ValueOf(t).Convert(keyType).Interface()
+		} else if !reflect.ValueOf(k).IsValid() || !reflect.TypeOf(k).AssignableTo(keyType) {
+			i, err := keyOf(k)
+			if err != nil || i.str {
+				return nil, false, nil
+			}
+			rk := reflect.New(keyType).Elem()
+			switch rk.Kind() {
+			case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+				if rk.OverflowInt(i.n) {
+					return nil, false, nil
+				}
+				rk.SetInt(i.n)
+			case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+				if i.n < 0 || rk.OverflowUint(uint64(i.n)) {
+					return nil, false, nil
+				}
+				rk.SetUint(uint64(i.n))
+			default:
+				return nil, false, nil
+			}
+			k = rk.Interface()
+		}
+		z, ok, e := value.GetIndex(v, value.Wrap(k), b)
+		return z.Unwrap(), ok, e
+	case value.KindSlice, value.KindBytes:
+		i, e := keyOf(k)
+		if e != nil || i.str {
+			return nil, false, nil
+		}
+		n, _ := value.Len(v)
+		if i.n < 0 || uint64(i.n) >= uint64(n) {
+			return nil, false, nil
+		}
+		z, ok, e := value.GetIndex(v, value.Wrap(i.n), b)
+		return z.Unwrap(), ok, e
+	case value.KindReflect, value.KindAttrs:
+		t, e := text(k, b)
+		if e != nil {
+			return nil, false, e
+		}
+		z, ok, e := value.GetAttr(v, t, b, true)
+		return z.Unwrap(), ok, e
+	}
+	return nil, false, nil
+}
+
 func pathGet(x any, k any, b *budget.Budget) (any, bool, error) {
 	p, isString := k.(string)
 	if isString {
 		if err := b.ChargeWork(len(p)); err != nil {
 			return nil, false, err
 		}
-	}
-	lookup := func(x, k any) (any, bool, error) {
-		v := value.Wrap(x)
-		if v.IsNil() {
-			return nil, false, nil
-		}
-		switch v.Kind() {
-		case value.KindCollection:
-			z, ok, e := value.GetIndex(v, value.Wrap(k), b)
-			return z.Unwrap(), ok, e
-		case value.KindMap:
-			r := reflect.ValueOf(x)
-			keyType := r.Type().Key()
-			if keyType.Kind() == reflect.String {
-				t, e := text(k, b)
-				if e != nil {
-					return nil, false, e
-				}
-				k = reflect.ValueOf(t).Convert(keyType).Interface()
-			} else if !reflect.ValueOf(k).IsValid() || !reflect.TypeOf(k).AssignableTo(keyType) {
-				i, err := keyOf(k)
-				if err != nil || i.str {
-					return nil, false, nil
-				}
-				rk := reflect.New(keyType).Elem()
-				switch rk.Kind() {
-				case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-					if rk.OverflowInt(i.n) {
-						return nil, false, nil
-					}
-					rk.SetInt(i.n)
-				case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-					if i.n < 0 || rk.OverflowUint(uint64(i.n)) {
-						return nil, false, nil
-					}
-					rk.SetUint(uint64(i.n))
-				default:
-					return nil, false, nil
-				}
-				k = rk.Interface()
+		if m, ok := x.(map[string]any); ok {
+			if val, found := m[p]; found {
+				return val, true, nil
 			}
-			z, ok, e := value.GetIndex(v, value.Wrap(k), b)
-			return z.Unwrap(), ok, e
-		case value.KindSlice, value.KindBytes:
-			i, e := keyOf(k)
-			if e != nil || i.str {
+			if !strings.ContainsRune(p, '.') {
 				return nil, false, nil
 			}
-			n, _ := value.Len(v)
-			if i.n < 0 || uint64(i.n) >= uint64(n) {
-				return nil, false, nil
-			}
-			z, ok, e := value.GetIndex(v, value.Wrap(i.n), b)
-			return z.Unwrap(), ok, e
-		case value.KindReflect, value.KindAttrs:
-			t, e := text(k, b)
-			if e != nil {
-				return nil, false, e
-			}
-			z, ok, e := value.GetAttr(v, t, b, true)
-			return z.Unwrap(), ok, e
 		}
-		return nil, false, nil
 	}
-	if y, ok, e := lookup(x, k); e != nil || ok || !isString {
+	if y, ok, e := pathStep(x, k, b); e != nil || ok || !isString {
 		return y, ok, e
 	}
 	for d := 1; ; d++ {
@@ -89,7 +118,7 @@ func pathGet(x any, k any, b *budget.Budget) (any, bool, error) {
 			return nil, false, e
 		}
 		part, rest, more := strings.Cut(p, ".")
-		y, ok, e := lookup(x, part)
+		y, ok, e := pathStep(x, part, b)
 		if e != nil || !ok || !more {
 			return y, ok, e
 		}
@@ -97,9 +126,9 @@ func pathGet(x any, k any, b *budget.Budget) (any, bool, error) {
 	}
 }
 
-func selector(x, sel, k any, b *budget.Budget) (any, error) {
+func selector(x, sel any, k key, b *budget.Budget) (any, error) {
 	if _, ok := callback(sel); ok {
-		return call(b, sel, x, k)
+		return callEntry(b, sel, x, k)
 	}
 	if sel == nil {
 		return x, nil
@@ -109,6 +138,26 @@ func selector(x, sel, k any, b *budget.Budget) (any, error) {
 }
 
 func number(x any, stringsOK bool, b *budget.Budget) (float64, bool, error) {
+	switch v := x.(type) {
+	case int:
+		return float64(v), true, nil
+	case int64:
+		return float64(v), true, nil
+	case float64:
+		return v, true, nil
+	case string:
+		if !stringsOK {
+			return 0, false, nil
+		}
+		if err := b.ChargeWork(len(v)); err != nil {
+			return 0, false, err
+		}
+		s := strings.TrimSpace(v)
+		f, e := strconv.ParseFloat(s, 64)
+		return f, e == nil && !math.IsNaN(f) && !math.IsInf(f, 0), nil
+	case nil, bool:
+		return 0, false, nil
+	}
 	r := reflect.ValueOf(x)
 	switch r.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -131,7 +180,38 @@ func number(x any, stringsOK bool, b *budget.Budget) (float64, bool, error) {
 	return 0, false, nil
 }
 
+func mightBeNumericString(s string) bool {
+	if s == "" {
+		return false
+	}
+	c := s[0]
+	return (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
+}
+
 func cmp(a, c any, strict bool, b *budget.Budget) (int, error) {
+	switch av := a.(type) {
+	case int:
+		if cv, ok := c.(int); ok {
+			return stdcmp.Compare(av, cv), nil
+		}
+	case int64:
+		if cv, ok := c.(int64); ok {
+			return stdcmp.Compare(av, cv), nil
+		}
+	case float64:
+		if cv, ok := c.(float64); ok && !math.IsNaN(av) && !math.IsNaN(cv) {
+			return stdcmp.Compare(av, cv), nil
+		}
+	case string:
+		if cv, ok := c.(string); ok {
+			if strict || (!mightBeNumericString(av) && !mightBeNumericString(cv)) {
+				if err := b.ChargeWork(len(av) + len(cv)); err != nil {
+					return 0, err
+				}
+				return strings.Compare(av, cv), nil
+			}
+		}
+	}
 	if !strict {
 		av, aok, err := number(a, true, b)
 		if err != nil {
@@ -274,7 +354,7 @@ func compareOp(a, c any, op string, b *budget.Budget) (bool, error) {
 
 func predicate(op string, a []any, e record, b *budget.Budget) (bool, error) {
 	if f, ok := callback(arg(a, 0)); ok {
-		x, err := call(b, f, e.v, e.k.raw())
+		x, err := callEntry(b, f, e.v, e.k)
 		return truth(x), err
 	}
 	if len(a) == 0 {
@@ -285,7 +365,7 @@ func predicate(op string, a []any, e record, b *budget.Budget) (bool, error) {
 		return equal(e.v, a[0], strict, b, 0)
 	}
 	if strings.HasPrefix(op, "where") || len(a) > 1 {
-		x, err := selector(e.v, a[0], e.k.raw(), b)
+		x, err := selector(e.v, a[0], e.k, b)
 		if err != nil {
 			return false, err
 		}

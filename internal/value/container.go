@@ -36,6 +36,32 @@ func GetIndexWith(v, key Value, b *budget.Budget, bind func(reflect.Type) (Value
 		a := v.Unwrap().(attributeView)
 		return lookupAttribute(a.GobladeAttributeLen(), a.GobladeAttributeAt, key, b)
 	}
+	if v.kind == KindMap && bind == nil && key.kind == KindString {
+		if k, ok := key.raw.(string); ok {
+			switch m := v.raw.(type) {
+			case map[string]any:
+				if err := b.ChargeWork(len(k)); err != nil {
+					return Value{}, false, err
+				}
+				x, found := m[k]
+				if !found {
+					return Value{}, false, nil
+				}
+				w := Wrap(x)
+				w.boxedAny = true
+				return w, true, nil
+			case map[string]string:
+				if err := b.ChargeWork(len(k)); err != nil {
+					return Value{}, false, err
+				}
+				x, found := m[k]
+				if !found {
+					return Value{}, false, nil
+				}
+				return Wrap(x), true, nil
+			}
+		}
+	}
 	s := traversal{b: b}
 	r, _, err := resolve(v, &s)
 	if err != nil {
@@ -257,6 +283,12 @@ func sortedKeys(r reflect.Value, b *budget.Budget) ([]reflect.Value, error) {
 // Iter snapshots key/value pairs, retaining ordered collections and sorting
 // supported Go map keys. It reserves iterations before allocating its snapshot.
 func Iter(v Value, b *budget.Budget) ([]Entry, error) {
+	return IterInto(v, b, nil)
+}
+
+// IterInto snapshots key/value pairs into buf when it has enough capacity,
+// avoiding a heap allocation for small collections.
+func IterInto(v Value, b *budget.Budget, buf []Entry) ([]Entry, error) {
 	if v.IsNil() {
 		return nil, nil
 	}
@@ -274,12 +306,21 @@ func Iter(v Value, b *budget.Budget) ([]Entry, error) {
 		if err = budget.CheckSlots(n, 128); err != nil {
 			return nil, err
 		}
-		out := make([]Entry, n)
-		for i := range out {
-			if v.kind == KindCollection {
-				out[i].Key, out[i].Value = v.Unwrap().(Ordered).At(i)
-			} else {
-				k, x := v.Unwrap().(attributeView).GobladeAttributeAt(i)
+		var out []Entry
+		if n <= cap(buf) {
+			out = buf[:n]
+		} else {
+			out = make([]Entry, n)
+		}
+		if v.kind == KindCollection {
+			o := v.Unwrap().(Ordered)
+			for i := range out {
+				out[i].Key, out[i].Value = o.At(i)
+			}
+		} else {
+			a := v.Unwrap().(attributeView)
+			for i := range out {
+				k, x := a.GobladeAttributeAt(i)
 				out[i] = Entry{Wrap(k), Wrap(x)}
 			}
 		}

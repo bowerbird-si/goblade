@@ -8,10 +8,24 @@ import (
 	"unicode/utf8"
 )
 
+func isCleanASCII(s string, apostrophe bool) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= utf8.RuneSelf || c == '&' || c == '<' || c == '>' || c == '"' || (apostrophe && c == '\'') {
+			return false
+		}
+	}
+	return true
+}
+
 // Escape applies Laravel's e() to text, preserving valid HTML 4 entities when
 // doubleEncode is false. Malformed UTF-8 is replaced, as with ENT_SUBSTITUTE.
 func Escape(s string, doubleEncode bool) string {
+	if isCleanASCII(s, true) {
+		return s
+	}
 	var out strings.Builder
+	out.Grow(len(s) + 8)
 	_, _ = EscapeTo(&out, s, doubleEncode)
 	return out.String()
 }
@@ -24,7 +38,11 @@ func EscapeTo(w io.Writer, s string, doubleEncode bool) (int, error) {
 // EscapeAttribute protects a double-quoted HTML attribute. It preserves HTML 4
 // entities and leaves apostrophes alone.
 func EscapeAttribute(s string) string {
+	if isCleanASCII(s, false) {
+		return s
+	}
 	var out strings.Builder
+	out.Grow(len(s) + 8)
 	_, _ = escapeTo(&out, s, false, false)
 	return out.String()
 }

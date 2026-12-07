@@ -130,20 +130,44 @@ func (b AttributeBag) Forward(parent AttributeBag) (AttributeBag, error) {
 // Merge merges ordered defaults, optionally escaping their scalar values.
 // The receiver takes precedence except for class, style and prepended values.
 func (b AttributeBag) Merge(defaults Attributes, escape bool) (AttributeBag, error) {
-	d, err := NewAttributeBag(defaults...)
-	if err != nil {
-		return AttributeBag{}, err
+	if len(defaults) > maxAttributeNodes {
+		return AttributeBag{}, ErrInvalidAttributeValue
 	}
-	for i, e := range d.attributes {
+	var defBuf [4]Attribute
+	var defEntries Attributes
+	if len(defaults) <= len(defBuf) {
+		defEntries = defBuf[:0]
+	} else {
+		defEntries = make(Attributes, 0, len(defaults))
+	}
+	defBuilder := attributeBuilder{entries: defEntries}
+	if len(defaults) > 8 {
+		defBuilder.index = make(map[string]int, len(defaults))
+	}
+	copier := attributeCopier{remaining: maxAttributeNodes}
+	for _, e := range defaults {
+		if err := validateAttributeName(e.Name); err != nil {
+			return AttributeBag{}, err
+		}
+		v, _, err := copier.value(e.Value, encode.DefaultDepth)
+		if err != nil {
+			return AttributeBag{}, err
+		}
+		defBuilder.put(Attribute{e.Name, v})
+	}
+	for i, e := range defBuilder.entries {
 		v, err := escapeAttributeDefault(e.Value, escape)
 		if err != nil {
 			return AttributeBag{}, err
 		}
-		d.attributes[i].Value = v
+		defBuilder.entries[i].Value = v
 	}
 
-	result := newAttributeBuilder(len(d.attributes) + len(b.attributes))
-	defaultIndex := make(map[string]AttributeValue, len(d.attributes))
+	result := newAttributeBuilder(len(defBuilder.entries) + len(b.attributes))
+	var defaultIndex map[string]AttributeValue
+	if len(defBuilder.entries) > 8 {
+		defaultIndex = make(map[string]AttributeValue, len(defBuilder.entries))
+	}
 	n := 0
 	add := func(e Attribute) {
 		if _, ok := encode.IntegerKey(e.Name); ok {
@@ -152,19 +176,33 @@ func (b AttributeBag) Merge(defaults Attributes, escape bool) (AttributeBag, err
 		}
 		result.put(e)
 	}
-	for _, e := range d.attributes {
-		defaultIndex[e.Name] = e.Value
+	for _, e := range defBuilder.entries {
+		if defaultIndex != nil {
+			defaultIndex[e.Name] = e.Value
+		}
 		add(e)
 	}
-	var ordinary Attributes
+	var ordBuf [4]Attribute
+	ordinary := ordBuf[:0]
 	for _, e := range b.attributes {
-		def := defaultIndex[e.Name]
+		var def AttributeValue
+		if defaultIndex != nil {
+			def = defaultIndex[e.Name]
+		} else {
+			for _, de := range defBuilder.entries {
+				if de.Name == e.Name {
+					def = de.Value
+					break
+				}
+			}
+		}
 		prepend, prepends := def.(prependedAttribute)
 		if !prepends && e.Name != "class" && e.Name != "style" {
 			ordinary = append(ordinary, e)
 			continue
 		}
 		if prepends {
+			var err error
 			def, err = escapeAttributeDefault(prepend.value, escape)
 			if err != nil {
 				return AttributeBag{}, err
@@ -275,28 +313,44 @@ func (b AttributeBag) ExceptProps(names ...string) AttributeBag {
 	return b.Except(ExtractPropNames(names...)...)
 }
 
+func propKebab(name string) string {
+	plain := true
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c >= 0x80 || (c >= 'A' && c <= 'Z') || c <= ' ' {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return name
+	}
+	var kebab strings.Builder
+	kebab.Grow(len(name) + 4)
+	wordStart := true
+	for _, r := range name {
+		if unicode.IsSpace(r) {
+			wordStart = wordStart || strings.ContainsRune(" \t\r\n\v\f", r)
+			continue
+		}
+		if wordStart && r >= 'a' && r <= 'z' {
+			r -= 'a' - 'A'
+		}
+		if kebab.Len() > 0 && r >= 'A' && r <= 'Z' {
+			kebab.WriteByte('-')
+		}
+		kebab.WriteRune(unicode.ToLower(r))
+		wordStart = false
+	}
+	return kebab.String()
+}
+
 // ExtractPropNames returns each prop name followed by its Laravel kebab case.
 // For example, "itemCount" expands to "itemCount", "item-count".
 func ExtractPropNames(names ...string) []string {
 	out := make([]string, 0, len(names)*2)
 	for _, name := range names {
-		var kebab strings.Builder
-		wordStart := true
-		for _, r := range name {
-			if unicode.IsSpace(r) {
-				wordStart = wordStart || strings.ContainsRune(" \t\r\n\v\f", r)
-				continue
-			}
-			if wordStart && r >= 'a' && r <= 'z' {
-				r -= 'a' - 'A'
-			}
-			if kebab.Len() > 0 && r >= 'A' && r <= 'Z' {
-				kebab.WriteByte('-')
-			}
-			kebab.WriteRune(unicode.ToLower(r))
-			wordStart = false
-		}
-		out = append(out, name, kebab.String())
+		out = append(out, name, propKebab(name))
 	}
 	return out
 }
@@ -554,15 +608,35 @@ type attributeBuilder struct {
 }
 
 func newAttributeBuilder(size int) attributeBuilder {
+	if size <= 8 {
+		return attributeBuilder{entries: make(Attributes, 0, size)}
+	}
 	return attributeBuilder{make(Attributes, 0, size), make(map[string]int, size)}
 }
 
 func (b *attributeBuilder) put(e Attribute) {
-	if i, ok := b.index[e.Name]; ok {
-		b.entries[i] = e
+	if b.index != nil {
+		if i, ok := b.index[e.Name]; ok {
+			b.entries[i] = e
+			return
+		}
+		b.index[e.Name] = len(b.entries)
+		b.entries = append(b.entries, e)
 		return
 	}
-	b.index[e.Name] = len(b.entries)
+	for i := range b.entries {
+		if b.entries[i].Name == e.Name {
+			b.entries[i] = e
+			return
+		}
+	}
+	if len(b.entries) == 8 {
+		b.index = make(map[string]int, 16)
+		for i, item := range b.entries {
+			b.index[item.Name] = i
+		}
+		b.index[e.Name] = len(b.entries)
+	}
 	b.entries = append(b.entries, e)
 }
 
