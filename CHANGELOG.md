@@ -6,11 +6,13 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
 ### Added
 
 - First-class user method and function lowering in `goblade build` (`internal/codegen`) and `goblade check` (`internal/check`): direct zero-reflection calls for exported Go methods on user structs, pointers, and named interfaces (including optional leading `context.Context`, `(T, error)` returns, variadic and typed arguments, chained method/field calls, optional navigation `?.`, `@foreach` slice/array/map element type inference, and engine-level `WithShare` globals).
 - Shared sections across renders (`NewRenderState(WithSharedSections())`), prepended view loaders (`WithPrependedLoader`, `laravel.WithPrependedDir`/`FS`/`Loader`, `--prepend` / `prepend_views`), and `WithEchoSourceTransform` with source/work bounds.
-- Expanded documentation (`docs/performance.md`, `docs/dependencies.md`, `docs/api-reference.md`, and updated `docs/directives.md`, `docs/components.md`, `docs/security.md`, `docs/codegen.md`, `docs/translations.md`) backed by runnable `Example*` tests across `goblade`, `translate`, `mail`, `pagination`, and `bladetest`.
+- Expanded documentation (`docs/performance.md`, `docs/dependencies.md`, `docs/api-reference.md`, and expanded examples across `docs/syntax.md`, `docs/security.md`, `docs/troubleshooting.md`, `docs/getting-started.md`, `docs/checker.md`, `docs/components.md`, `docs/directives.md`, `docs/codegen.md`, `docs/translations.md`, and `docs/migrating-from-php.md`) backed by runnable `Example*` tests across `goblade`, `translate`, `mail`, `pagination`, and `bladetest`.
 - Isolated multi-engine benchmark suite (`tools/benchcmp`) comparing Goblade (interpreter and compiled) against `html/template`, `pongo2`, and `Jet`.
 - Optional `goblade_no_format` build tag omitting the `laravel-go-format` helper bridge (`php.*`, `str.*`, `number.*`, `carbon.*`, `js.from`) so core `goblade` and `goblade/translate` compile with zero third-party runtime dependencies (-52% stripped binary size), documented in `design/DEPENDENCIES.md` and enforced by `TestDependencyIsolation`.
 
@@ -18,6 +20,12 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 - Reduced runtime allocations and dispatch overhead across both interpreted and compiled execution: inline 4-slot `eval.Scope` bindings, zero-allocation `PushDepth`/`PopDepth`, anonymous component fast-paths, stack-buffered attribute/prop/iterator helpers, zero-allocation clean-ASCII HTML escaping, dense list `collections.Collection`, zero-reflection `map[string]any` lookups, zero-`reflect.New` primitive constant materialization, and hoisted `StaticComponent` candidate slices.
 - Updated `mail.Markdown` parity and cumulative table cell caps, upgraded `laravel-go-format` to `v0.1.1` (switching `str.markdown` / `str.inlineMarkdown` to `MarkdownWithLimits` / `InlineMarkdownWithLimits` and expanding Markdown differential coverage to all 3,305 Laravel 13.39 cases), stripped closed Blade comments before lexing tags/directives/echoes, returned ordered translation maps/slices from `trans()` / `__()`, and pinned the conformance oracle to oxblade `v0.3.6` (1,110 cases).
+
+### Fixed
+
+- Hardened lexer comment stripping, linear-time unclosed quote scanning (`codeEnd`, `phpEnd`, `AttributeQuoteEnd`), comment-stripped HTML context checking, comment-aware Laravel directive lowering, and shorthand map entry span remapping.
+- Enforced atomic bounded shared section updates, retained-output and work metering for `@section`/`@append`/`@parent`, bounded intermediate `WithEchoSourceTransform` sizes, fast-fail `mail.Markdown` output limits before destination escaping, and stricter caller `MaxOutputBytes` in `mail.Renderer`.
+- Fixed prepended override detection for namespaced `pkg::view` keys in compiled views, render-local copying for pointer-receiver methods on value bindings, defined string-keyed map-key-shadows-method preservation, `WithShare(name, nil)` discovery, `str.inlineMarkdown` HTML policy arguments, dynamic scalar keys in `data_get`, and loop-escape scanning across sibling branches.
 
 ## [0.5.0] - 2026-12-06
 
