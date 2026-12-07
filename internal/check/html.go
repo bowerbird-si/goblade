@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bowerbird-si/goblade/internal/ast"
+	"github.com/bowerbird-si/goblade/internal/lexer"
 	"github.com/bowerbird-si/goblade/internal/span"
 	xhtml "golang.org/x/net/html"
 )
@@ -79,6 +80,7 @@ type htmlRange struct {
 }
 
 type htmlPlan struct {
+	cmap                   *lexer.CommentMap
 	ranges, tags, captures []htmlRange
 	output                 []*ast.Node
 }
@@ -126,11 +128,13 @@ func opaqueInsertion(name string) bool {
 
 // Mask template syntax with equal-length bytes before tokenizing HTML. Output
 // markers are non-space so an include can itself be an unquoted value.
-func planHTML(src string, nodes []*ast.Node) htmlPlan {
-	var p htmlPlan
-	masked := []byte(src)
+func planHTML(stripped string, cmap *lexer.CommentMap, nodes []*ast.Node) htmlPlan {
+	p := htmlPlan{cmap: cmap}
+	masked := []byte(stripped)
 	mask := func(a span.Span, c byte) {
-		for i := a.Start; i < a.End; i++ {
+		lo := cmap.ToStripped(a.Start)
+		hi := cmap.ToStripped(a.End)
+		for i := lo; i < hi && i < len(masked); i++ {
 			masked[i] = c
 		}
 	}
@@ -176,6 +180,10 @@ func planHTML(src string, nodes []*ast.Node) htmlPlan {
 	visit(nodes)
 	sort.Slice(p.output, func(i, j int) bool { return p.output[i].Open.Start < p.output[j].Open.Start })
 	sort.Slice(p.captures, func(i, j int) bool { return p.captures[i].start < p.captures[j].start })
+	remapRange := func(lo, hi int) (int, int) {
+		s := cmap.Remap(span.Span{Start: lo, End: hi})
+		return s.Start, s.End
+	}
 	z := xhtml.NewTokenizer(bytes.NewReader(masked))
 	pos := 0
 	rawTag := ""
@@ -188,9 +196,11 @@ func planHTML(src string, nodes []*ast.Node) htmlPlan {
 		case xhtml.ErrorToken:
 			return p
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
-			p.tags = append(p.tags, htmlRange{start: at, end: pos})
+			ts, te := remapRange(at, pos)
+			p.tags = append(p.tags, htmlRange{start: ts, end: te})
 			htmlAttrs(raw, func(n string, lo, hi int, quote byte) {
-				p.ranges = append(p.ranges, htmlRange{at + lo, at + hi, htmlContext{attr: n, quote: quote}})
+				as, ae := remapRange(at+lo, at+hi)
+				p.ranges = append(p.ranges, htmlRange{as, ae, htmlContext{attr: n, quote: quote}})
 			})
 			name, _ := z.TagName()
 			switch string(name) {
@@ -199,7 +209,8 @@ func planHTML(src string, nodes []*ast.Node) htmlPlan {
 			}
 		case xhtml.TextToken:
 			if rawTag != "" {
-				p.ranges = append(p.ranges, htmlRange{at, pos, htmlContext{rawTag: rawTag}})
+				rs, re := remapRange(at, pos)
+				p.ranges = append(p.ranges, htmlRange{rs, re, htmlContext{rawTag: rawTag}})
 			}
 		case xhtml.EndTagToken:
 			rawTag = ""
@@ -281,7 +292,7 @@ func (w *walker) htmlOutput() {
 		i := sort.Search(len(p.output), func(i int) bool { return p.output[i].Open.Start >= r.start })
 		for ; i < len(p.output) && p.output[i].Open.Start < r.end; i++ {
 			n := p.output[i]
-			prefix.WriteString(src[prev:n.Open.Start])
+			prefix.WriteString(p.cmap.StripSlice(src, prev, n.Open.Start))
 			if s, ok := w.echoValues[n.Span.Start].str(); n.Kind == ast.Echo && ok {
 				prefix.WriteString(s)
 			} else {
@@ -291,7 +302,7 @@ func (w *walker) htmlOutput() {
 			prev = min(n.Span.End, r.end)
 		}
 		if !dynamicValue {
-			prefix.WriteString(src[prev:r.end])
+			prefix.WriteString(p.cmap.StripSlice(src, prev, r.end))
 		}
 		w.url(span.Span{File: 1, Start: r.start, End: r.end}, name, prefix.String(), dynamicValue)
 	}

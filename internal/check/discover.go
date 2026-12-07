@@ -324,7 +324,7 @@ func (a *analyzer) discoverRegistration(info *types.Info, fn string, args []goas
 				if b, ok := t.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
 					t = types.Default(t)
 				}
-				if b, ok := t.(*types.Basic); ok && b.Kind() == types.Invalid {
+				if b, ok := t.(*types.Basic); ok && (b.Kind() == types.Invalid || b.Kind() == types.UntypedNil) {
 					t = nil
 				}
 			}

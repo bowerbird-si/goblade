@@ -350,7 +350,7 @@ func (e *emitter) expression(x *ast.Expr, want string) string {
 	copy := *e
 	copy.imports = staged
 	p := expression{emitter: &copy}
-	o, ok := p.lowerExpr(x, want, true)
+	o, ok := p.lowerExpr(x, want, want == "")
 	if !ok || !canBoxReturn(o.typ) {
 		return "nil"
 	}
@@ -473,7 +473,7 @@ func (p *expression) lowerExpr(x *ast.Expr, want string, topOpt bool) (operand, 
 		if want != "" {
 			v = p.typed(v, want)
 		}
-		return operand{value: v, kind: want}, true
+		return operand{value: v, kind: want, typ: basicTypeForKind(want)}, true
 	case ast.Group:
 		p.step(x, 0)
 		return p.lowerExpr(x.X, want, topOpt)
@@ -586,7 +586,7 @@ func (p *expression) binary(x *ast.Expr, want string) (operand, bool) {
 		return operand{}, false
 	}
 	if !comparison && k == "int" {
-		if !atomicOperand(x.X) || !atomicOperand(x.Y) {
+		if a.inSteps || b.inSteps || p.hasCall || !atomicOperand(x.X) || !atomicOperand(x.Y) {
 			return operand{}, false
 		}
 		// A Go runtime guard cannot make a constant zero divisor compile.
@@ -605,7 +605,22 @@ func (p *expression) binary(x *ast.Expr, want string) (operand, bool) {
 			p.charge(x, fmt.Sprintf("r.ChargeWork(min(len(%s),len(%s)))", a.value, b.value))
 		}
 	}
-	return operand{value: "(" + a.value + " " + x.Op + " " + b.value + ")", kind: result, inSteps: a.inSteps || b.inSteps, constant: a.constant && b.constant}, true
+	return operand{value: "(" + a.value + " " + x.Op + " " + b.value + ")", kind: result, typ: basicTypeForKind(result), inSteps: a.inSteps || b.inSteps, constant: a.constant && b.constant}, true
+}
+
+func basicTypeForKind(kind string) types.Type {
+	switch kind {
+	case "bool":
+		return types.Typ[types.Bool]
+	case "int":
+		return types.Typ[types.Int]
+	case "float64":
+		return types.Typ[types.Float64]
+	case "string":
+		return types.Typ[types.String]
+	default:
+		return nil
+	}
 }
 
 // Atomic operands never allocate or invoke a helper during speculative type
@@ -665,10 +680,12 @@ func (p *expression) selectValue(x *ast.Expr, want string, topOpt bool) (operand
 			return operand{}, false
 		}
 		p.step(x, 0)
+		inSteps := recv.inSteps
 		if ptr {
 			if x.Op == "?." {
 				fmt.Fprintf(&p.steps, "if %s==nil {return nil,true,nil}\n", recv.value)
-			} else if recv.inSteps || p.hasCall {
+				inSteps = true
+			} else if inSteps || p.hasCall {
 				fmt.Fprintf(&p.steps, "if %s==nil {return nil,false,goblade.ErrNilSelect()}\n", recv.value)
 			} else {
 				p.guard("%s==nil", recv.value)
@@ -680,7 +697,7 @@ func (p *expression) selectValue(x *ast.Expr, want string, topOpt bool) (operand
 		if want != "" && actual != want {
 			return operand{}, false
 		}
-		return operand{value: access, kind: actual, typ: field.Type(), addr: ptr || recv.addr, inSteps: recv.inSteps}, true
+		return operand{value: access, kind: actual, typ: field.Type(), addr: ptr || recv.addr, inSteps: inSteps}, true
 	}
 	if x.X.Kind != ast.Ident || x.X.Value == "_" || x.X.Value == "loop" {
 		return operand{}, false
@@ -689,7 +706,7 @@ func (p *expression) selectValue(x *ast.Expr, want string, topOpt bool) (operand
 	t := p.bindings[x.X.Value]
 	var access, actual string
 	var outType types.Type
-	var outAddr bool
+	var outAddr, inSteps bool
 	switch x.Kind {
 	case ast.Select:
 		if field, named, spelling, ptr, allowBoxed, ok := p.field(t, x.Value); ok {
@@ -697,6 +714,7 @@ func (p *expression) selectValue(x *ast.Expr, want string, topOpt bool) (operand
 			if ptr && x.Op == "?." {
 				v = p.typed(p.lookup(x.X), spelling)
 				fmt.Fprintf(&p.steps, "if %s==nil {return nil,true,nil}\n", v)
+				inSteps = true
 			} else {
 				v = p.fieldReceiver(x.X, named, spelling, ptr, allowBoxed)
 			}
@@ -785,12 +803,13 @@ func (p *expression) selectValue(x *ast.Expr, want string, topOpt bool) (operand
 		}
 	}
 	if want != "" && actual != want {
-		if actual != "" {
+		if actual != "" || inSteps {
 			return operand{}, false
 		}
 		access = p.typed("any("+access+")", want)
+		outType = basicTypeForKind(want)
 	}
-	return operand{value: access, kind: want, typ: outType, addr: outAddr}, true
+	return operand{value: access, kind: want, typ: outType, addr: outAddr, inSteps: inSteps}, true
 }
 
 func basic(t types.Type) string {

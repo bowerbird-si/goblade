@@ -1,6 +1,7 @@
 package goblade_test
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"strings"
@@ -260,4 +261,68 @@ func ExampleEngine_Render_loopsAndCollections() {
 	}
 	fmt.Println(out)
 	// Output: 1.go, 2.blade
+}
+
+type exampleAlert struct {
+	Tone    string
+	Message string
+	Visible bool
+}
+
+func (a exampleAlert) ShouldRender() bool { return a.Visible }
+func (a exampleAlert) Template() string {
+	return `<div {{ attributes.Except('tone', 'message').Merge({class: 'alert-' + Tone}) }}>{{ Message }}</div>`
+}
+
+func ExampleWithComponent() {
+	engine := goblade.New(
+		goblade.WithComponent("alert", func(ctx *goblade.ComponentContext) (goblade.Component, error) {
+			msg, ok := ctx.Props["message"].(string)
+			return exampleAlert{
+				Tone:    fmt.Sprint(ctx.Props["tone"]),
+				Message: msg,
+				Visible: ok && msg != "",
+			}, nil
+		}),
+	)
+	out, err := engine.RenderString(`<x-alert tone="info" message="Saved" class="banner" />`, nil)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <div class="alert-info banner">Saved</div>
+}
+
+func ExampleNewAttributeBag_prepends() {
+	bag, err := goblade.NewAttributeBag(
+		goblade.Attribute{Name: "class", Value: "active"},
+		goblade.Attribute{Name: "data-controller", Value: "modal"},
+	)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	bag, err = bag.Merge(goblade.Attributes{
+		{Name: "class", Value: "card"},
+		{Name: "data-controller", Value: bag.Prepends("base")},
+	}, true)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	markup, err := bag.RenderHTML()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(markup)
+	// Output: class="card active" data-controller="base modal"
+}
+
+func ExampleMaxWork() {
+	engine := goblade.New(goblade.MaxWork(10))
+	_, err := engine.RenderString(`@for(i := 0; i < 100; i++){{ i }}@endfor`, nil)
+	fmt.Println(errors.Is(err, goblade.ErrLimit))
+	// Output: true
 }

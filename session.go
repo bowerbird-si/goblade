@@ -51,18 +51,25 @@ func (s *session) getSection(name string) (render.Capture, bool) {
 	return c, ok
 }
 
-func (s *session) setSection(name string, body render.Capture) {
+func (s *session) updateSection(name string, fn func(prior render.Capture, exists bool, shared bool) (render.Capture, error)) (render.Capture, error) {
 	if s.state != nil && s.state.sharedSections {
-		s.state.setSection(name, body)
-		return
+		return s.state.updateSection(name, s.engine.cfg.limits.maxOutputBytes, func(prior render.Capture, exists bool) (render.Capture, error) {
+			return fn(prior, exists, true)
+		})
 	}
-	if _, exists := s.sections[name]; !exists {
+	prior, exists := s.sections[name]
+	next, err := fn(prior, exists, false)
+	if err != nil {
+		return render.Capture{}, err
+	}
+	if !exists {
 		s.sectionOrder = append(s.sectionOrder, name)
 	}
 	if s.sections == nil {
 		s.sections = make(map[string]render.Capture)
 	}
-	s.sections[name] = body
+	s.sections[name] = next
+	return next, nil
 }
 
 func (s *session) enter() error {

@@ -3,6 +3,7 @@ package codegen
 import (
 	"fmt"
 	"go/constant"
+	"go/token"
 	"go/types"
 	"maps"
 	"math"
@@ -283,6 +284,12 @@ func (p *expression) lookupMethod(recvType types.Type, name string, canAddr bool
 	default:
 		return methodMatch{}, false
 	}
+	// String-keyed map entries shadow methods on defined map types at runtime.
+	if mt, ok := baseNamed.Underlying().(*types.Map); ok {
+		if kb, ok := mt.Key().Underlying().(*types.Basic); ok && kb.Info()&types.IsString != 0 {
+			return methodMatch{}, false
+		}
+	}
 
 	sel := types.NewMethodSet(recvType).Lookup(nil, name)
 	needsPtr := recvIsPtr
@@ -414,10 +421,21 @@ func (p *expression) lowerMethodCall(x *ast.Expr, want string, topOpt bool) (ope
 			recvOp = operand{value: v, typ: rt}
 		default:
 			// Receiver binding is value T (struct or defined type).
-			// If the method requires *T, only accept borrowed (addressable) values.
+			// If the method requires *T, copy from the borrowed read-only pointer
+			// into a render-local temporary so pointer-receiver methods never
+			// mutate shared read-only host data across concurrent renders.
+			if m.needsPtr && !smallBoxedType(rt) {
+				return operand{}, false
+			}
 			allowBoxed := !m.needsPtr && smallBoxedType(rt)
 			v := p.fieldReceiver(recvNode, m.recvNamed, m.recvNamed, false, allowBoxed)
-			recvOp = operand{value: v, typ: rt}
+			if m.needsPtr {
+				cp := p.temp()
+				fmt.Fprintf(&p.steps, "%s:=*%s\n", cp, v)
+				recvOp = operand{value: cp, typ: rt, inSteps: true}
+			} else {
+				recvOp = operand{value: v, typ: rt}
+			}
 		}
 	} else {
 		// Chained receiver: e.g. user.Profile.FullName() or user.Profile().FullName().
@@ -449,6 +467,14 @@ func (p *expression) lowerMethodCall(x *ast.Expr, want string, topOpt bool) (ope
 			} else {
 				p.guard("goblade.IsNilReceiver(%s)", recvOp.value)
 			}
+		} else if m.needsPtr {
+			if !smallBoxedType(recvOp.typ) {
+				return operand{}, false
+			}
+			cp := p.temp()
+			fmt.Fprintf(&p.steps, "%s:=%s\n", cp, recvOp.value)
+			recvOp.value = cp
+			recvOp.inSteps = true
 		}
 	}
 
@@ -596,7 +622,7 @@ func (p *expression) lowerArg(arg *ast.Expr, pt types.Type) (string, bool) {
 	if o.typ != nil && types.AssignableTo(o.typ, pt) {
 		return o.value, true
 	}
-	if o.typ == nil && !o.inSteps {
+	if o.typ == nil && o.kind == "" && !o.inSteps {
 		s, safe := p.typeString(pt)
 		if !safe {
 			return "", false
@@ -668,7 +694,7 @@ func (p *expression) lowerLiteralForType(arg *ast.Expr, pt types.Type) (string, 
 			}
 			f = float64(n)
 		} else {
-			c := constant.MakeFromLiteral(arg.Value, 0, 0)
+			c := constant.MakeFromLiteral(arg.Value, token.FLOAT, 0)
 			if c.Kind() == constant.Unknown {
 				raw := strings.TrimSuffix(strings.TrimPrefix(o.value, "float64("), ")")
 				v, err := strconv.ParseFloat(raw, 64)

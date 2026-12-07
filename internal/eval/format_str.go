@@ -64,7 +64,7 @@ func strHelpers() Namespace {
 	add("plural", str.Plural, 1, 2, 8)
 	add("ascii", str.ASCII, 1, 2, 16)
 	add("markdown", markdown(false), 1, 2, checked)
-	add("inlineMarkdown", markdown(true), 1, 1, checked)
+	add("inlineMarkdown", markdown(true), 1, 2, checked)
 	add("is", str.Is, 2, 3, checked)
 	add("match", str.Match, 2, 2, 3)
 	// The pinned matcher bounds its actual match count and capture bytes.
@@ -328,10 +328,11 @@ func markdown(inline bool) func(*formatCall, string, ...string) (string, error) 
 				}
 			}
 		}
+		opts := str.MarkdownOptions{HTMLInput: optional(policy, 0, "allow"), SoftBreak: "\n"}
 		if inline {
-			return str.InlineMarkdownWithLimits(s, c.limits())
+			return str.InlineMarkdownWithLimits(s, c.limits(), opts)
 		}
-		return str.MarkdownWithLimits(s, c.limits(), str.MarkdownOptions{HTMLInput: optional(policy, 0, "allow")})
+		return str.MarkdownWithLimits(s, c.limits(), opts)
 	}
 }
 

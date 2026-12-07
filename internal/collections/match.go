@@ -25,7 +25,7 @@ func pathStep(x, k any, b *budget.Budget) (any, bool, error) {
 		}
 		ck, err := chargedKey(k, b)
 		if err != nil {
-			return nil, false, nil
+			return nil, false, err
 		}
 		if v, found := c.get(ck); found {
 			return v, true, nil
@@ -185,7 +185,7 @@ func mightBeNumericString(s string) bool {
 		return false
 	}
 	c := s[0]
-	return (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
+	return c >= 0x80 || (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
 }
 
 func cmp(a, c any, strict bool, b *budget.Budget) (int, error) {

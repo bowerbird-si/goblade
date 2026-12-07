@@ -38,7 +38,7 @@ func numFloat(v float64) phpNumber { return phpNumber{f: v} }
 
 func numFromString(s string) (phpNumber, bool) {
 	s = strings.TrimSpace(s)
-	if s == "" {
+	if s == "" || strings.ContainsAny(s, "_xXpP") {
 		return phpNumber{}, false
 	}
 	if i, err := strconv.ParseInt(s, 10, 64); err == nil {

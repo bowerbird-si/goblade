@@ -551,7 +551,7 @@ func (w *walker) attributes(s *scope, n *ast.Node) *scope {
 			if hasEcho(a.Parts) {
 				var renderedPrefix strings.Builder
 				incomplete := false
-				quoted := a.Raw.Start > 0 && (w.source.text[a.Raw.Start-1] == '"' || w.source.text[a.Raw.Start-1] == '\'')
+				quoted := a.Quoted
 				for _, p := range a.Parts {
 					switch p.Kind {
 					case ast.Text:

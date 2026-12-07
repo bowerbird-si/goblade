@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bowerbird-si/goblade"
+	"github.com/bowerbird-si/goblade/internal/eval"
 )
 
 type Badge struct{ Label string }
@@ -194,6 +195,9 @@ func TestDispatchParity(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if (tc.name == "formatter namespaces" || tc.name == "formatter alias") && len(eval.DefaultNamespaces()) == 0 {
+				t.Skip("built with goblade_no_format")
+			}
 			views := map[string]string{"root": tc.src}
 			switch tc.name {
 			case "component", "constant dynamic component", "component required prop":

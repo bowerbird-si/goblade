@@ -3,6 +3,7 @@ package value
 import (
 	"context"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"sync"
@@ -224,7 +225,29 @@ func bound(r reflect.Value, name string, b *budget.Budget) (Value, bool, error) 
 		return x, ok, err
 	}
 	if r.CanAddr() && r.Kind() != reflect.Pointer {
-		return try(r.Addr())
+		ptrType := reflect.PointerTo(r.Type())
+		d, err := describe(ptrType, b)
+		if err != nil {
+			return Value{}, false, err
+		}
+		if idx, ok := d.methodIndex[name]; ok {
+			sz := r.Type().Size()
+			size := math.MaxInt
+			if sz < uintptr(math.MaxInt) {
+				size = int(sz)
+			}
+			if err := b.CheckOutput(size); err != nil {
+				return Value{}, false, err
+			}
+			if err := b.ChargeWork(size); err != nil {
+				return Value{}, false, err
+			}
+			// Invoke pointer-receiver methods on a render-local copy so shared
+			// read-only host slices and structs are never mutated across renders.
+			tmp := reflect.New(r.Type())
+			tmp.Elem().Set(r)
+			return Wrap(tmp.Method(idx).Interface()), true, nil
+		}
 	}
 	return Value{}, false, nil
 }

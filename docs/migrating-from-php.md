@@ -1,8 +1,6 @@
 # Migrating from PHP
 
-Port Blade markup and directives first, then replace PHP expressions with Go-first equivalents or run the migration CLI for a first pass.
-
-For an existing Laravel view tree and `lang/` directory, start with `goblade migrate` and `goblade lang` in [the migration CLI guide](migration.md). The migrator has been exercised across 7,003 views from 63 real-world Laravel projects with zero panics or compile failures; see [the corpus results](migration.md#real-world-corpus-results) for clean vs. pending counts and byte-comparison coverage.
+This guide covers manual syntax and semantic differences when porting PHP Blade templates to Goblade. To batch-convert an existing Laravel `resources/views/` tree or `lang/` directory automatically, use `goblade migrate`, `goblade lang`, and `goblade report` in the [Migration CLI guide](migration.md) (exercised across 7,003 views from 63 real-world Laravel projects with zero panics or compile failures; see [the corpus results](migration.md#real-world-corpus-results)).
 
 ## Before and after
 
@@ -47,6 +45,28 @@ Goblade (`resources/blade/account.blade.html`):
 | `@props(['tone' => 'neutral'])` | `@props({tone: 'neutral'})` |
 | PHP component class | A Go component registered with `WithComponent`, or an anonymous view. |
 | `lang/en/messages.php` | Export static PHP arrays to JSON with `goblade lang`. |
+
+## Component props and local variables
+
+PHP Blade (`resources/views/components/alert.blade.php`):
+
+```blade
+@props(['tone' => 'info', 'dismissible' => false])
+@php($prefix = strtoupper($tone))
+<div {{ $attributes->merge(['class' => 'alert-' . $tone]) }}>
+    <strong>{{ $prefix }}</strong>: {{ $slot }}
+</div>
+```
+
+Goblade (`resources/blade/components/alert.blade.html`):
+
+```blade
+@props({tone: 'info', dismissible: false})
+@let(prefix := str.upper(tone))
+<div {{ attributes.Merge({class: 'alert-' + tone}) }}>
+    <strong>{{ prefix }}</strong>: {{ slot }}
+</div>
+```
 
 ## Key semantic differences
 

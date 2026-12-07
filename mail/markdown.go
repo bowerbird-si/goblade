@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/bowerbird-si/goblade"
 	"github.com/yuin/goldmark"
@@ -243,6 +244,9 @@ type boundedBuffer struct {
 }
 
 func (b *boundedBuffer) Write(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
 	if len(p) > b.limit-b.Len() {
 		b.err = goblade.ErrLimit
 		return 0, b.err
@@ -250,15 +254,56 @@ func (b *boundedBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
-func (b *boundedBuffer) write(s string) {
+func (b *boundedBuffer) WriteString(s string) (int, error) {
 	if b.err != nil {
-		return
+		return 0, b.err
 	}
 	if len(s) > b.limit-b.Len() {
 		b.err = goblade.ErrLimit
-		return
+		return 0, b.err
 	}
-	_, _ = b.Buffer.WriteString(s)
+	return b.Buffer.WriteString(s)
+}
+
+func (b *boundedBuffer) WriteByte(c byte) error {
+	if b.err != nil {
+		return b.err
+	}
+	if 1 > b.limit-b.Len() {
+		b.err = goblade.ErrLimit
+		return b.err
+	}
+	return b.Buffer.WriteByte(c)
+}
+
+func (b *boundedBuffer) WriteRune(r rune) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
+	n := utf8.RuneLen(r)
+	if n < 0 {
+		n = utf8.RuneLen(utf8.RuneError)
+	}
+	if n > b.limit-b.Len() {
+		b.err = goblade.ErrLimit
+		return 0, b.err
+	}
+	return b.Buffer.WriteRune(r)
+}
+
+func (b *boundedBuffer) Flush() error   { return b.err }
+func (b *boundedBuffer) Buffered() int  { return 0 }
+func (b *boundedBuffer) Available() int { return max(0, b.limit-b.Len()) }
+
+func (b *boundedBuffer) write(s string) {
+	_, _ = b.WriteString(s)
+}
+
+func bufferErr(w util.BufWriter) error {
+	if lb, ok := w.(*boundedBuffer); ok {
+		return lb.err
+	}
+	return nil
 }
 
 func safeURL(raw string, raster bool) bool {
@@ -292,6 +337,9 @@ func (markdownLinks) RegisterFuncs(register renderer.NodeRendererFuncRegisterer)
 }
 
 func renderHTMLBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if err := bufferErr(w); err != nil {
+		return ast.WalkStop, err
+	}
 	if !entering {
 		return ast.WalkContinue, nil
 	}
@@ -301,7 +349,9 @@ func renderHTMLBlock(w util.BufWriter, source []byte, node ast.Node, entering bo
 		seg := h.Lines().At(i)
 		line := seg.Value(source)
 		if len(line) > 0 {
-			_, _ = w.Write(line)
+			if _, err := w.Write(line); err != nil {
+				return ast.WalkStop, err
+			}
 			last = line[len(line)-1]
 		}
 	}
@@ -309,48 +359,78 @@ func renderHTMLBlock(w util.BufWriter, source []byte, node ast.Node, entering bo
 		seg := h.ClosureLine
 		line := seg.Value(source)
 		if len(line) > 0 {
-			_, _ = w.Write(line)
+			if _, err := w.Write(line); err != nil {
+				return ast.WalkStop, err
+			}
 			last = line[len(line)-1]
 		}
 	}
 	if last != '\n' {
-		_ = w.WriteByte('\n')
+		if err := w.WriteByte('\n'); err != nil {
+			return ast.WalkStop, err
+		}
 	}
 	return ast.WalkContinue, nil
 }
 
-func mdAttr(w util.BufWriter, key string, val []byte) {
-	_, _ = w.WriteString(" " + key + "=\"")
-	_, _ = w.Write(util.EscapeHTML(val))
-	_ = w.WriteByte('"')
+func mdAttr(w util.BufWriter, key string, val []byte) error {
+	if _, err := w.WriteString(" " + key + "=\""); err != nil {
+		return err
+	}
+	if _, err := w.Write(util.EscapeHTML(val)); err != nil {
+		return err
+	}
+	return w.WriteByte('"')
 }
 
-func mdTitle(w util.BufWriter, title []byte) {
+func mdTitle(w util.BufWriter, title []byte) error {
 	if len(title) == 0 {
-		return
+		return nil
 	}
-	_, _ = w.WriteString(` title="`)
+	if _, err := w.WriteString(` title="`); err != nil {
+		return err
+	}
 	mdhtml.DefaultWriter.Write(w, title)
-	_ = w.WriteByte('"')
+	if err := bufferErr(w); err != nil {
+		return err
+	}
+	return w.WriteByte('"')
 }
 
 func renderLink(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if err := bufferErr(w); err != nil {
+		return ast.WalkStop, err
+	}
 	n := node.(*ast.Link)
 	if entering {
-		_, _ = w.WriteString("<a")
-		dest := util.URLEscape(n.Destination, true)
-		if safeURL(string(dest), true) {
-			mdAttr(w, "href", dest)
+		if _, err := w.WriteString("<a"); err != nil {
+			return ast.WalkStop, err
 		}
-		mdTitle(w, n.Title)
-		_ = w.WriteByte('>')
+		dest := util.URLEscape(n.Destination, true)
+		// Match Laravel/CommonMark's RegexHelper::isLinkPotentiallyUnsafe (allows raster data:image/*).
+		if safeURL(string(dest), true) {
+			if err := mdAttr(w, "href", dest); err != nil {
+				return ast.WalkStop, err
+			}
+		}
+		if err := mdTitle(w, n.Title); err != nil {
+			return ast.WalkStop, err
+		}
+		if err := w.WriteByte('>'); err != nil {
+			return ast.WalkStop, err
+		}
 	} else {
-		_, _ = w.WriteString("</a>")
+		if _, err := w.WriteString("</a>"); err != nil {
+			return ast.WalkStop, err
+		}
 	}
 	return ast.WalkContinue, nil
 }
 
 func renderAutoLink(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if err := bufferErr(w); err != nil {
+		return ast.WalkStop, err
+	}
 	if !entering {
 		return ast.WalkContinue, nil
 	}
@@ -359,45 +439,78 @@ func renderAutoLink(w util.BufWriter, source []byte, node ast.Node, entering boo
 	if n.AutoLinkType == ast.AutoLinkEmail && !bytes.HasPrefix(dest, []byte("mailto:")) {
 		dest = append([]byte("mailto:"), dest...)
 	}
-	_, _ = w.WriteString("<a")
-	if safeURL(string(dest), true) {
-		mdAttr(w, "href", dest)
+	if _, err := w.WriteString("<a"); err != nil {
+		return ast.WalkStop, err
 	}
-	_ = w.WriteByte('>')
-	_, _ = w.Write(util.EscapeHTML(n.Label(source)))
-	_, _ = w.WriteString("</a>")
+	// Match Laravel/CommonMark's RegexHelper::isLinkPotentiallyUnsafe (allows raster data:image/*).
+	if safeURL(string(dest), true) {
+		if err := mdAttr(w, "href", dest); err != nil {
+			return ast.WalkStop, err
+		}
+	}
+	if err := w.WriteByte('>'); err != nil {
+		return ast.WalkStop, err
+	}
+	if _, err := w.Write(util.EscapeHTML(n.Label(source))); err != nil {
+		return ast.WalkStop, err
+	}
+	if _, err := w.WriteString("</a>"); err != nil {
+		return ast.WalkStop, err
+	}
 	return ast.WalkContinue, nil
 }
 
 func renderImage(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if err := bufferErr(w); err != nil {
+		return ast.WalkStop, err
+	}
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	n := node.(*ast.Image)
-	_, _ = w.WriteString("<img")
+	if _, err := w.WriteString("<img"); err != nil {
+		return ast.WalkStop, err
+	}
 	dest := util.URLEscape(n.Destination, true)
 	if !safeURL(string(dest), true) {
 		dest = nil
 	}
-	mdAttr(w, "src", dest)
-	_, _ = w.WriteString(` alt="`)
+	if err := mdAttr(w, "src", dest); err != nil {
+		return ast.WalkStop, err
+	}
+	if _, err := w.WriteString(` alt="`); err != nil {
+		return ast.WalkStop, err
+	}
 	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
 		if err := ast.Walk(child, func(n ast.Node, in bool) (ast.WalkStatus, error) {
+			if err := bufferErr(w); err != nil {
+				return ast.WalkStop, err
+			}
 			if !in {
 				return ast.WalkContinue, nil
 			}
 			switch n := n.(type) {
 			case *ast.Text:
 				mdhtml.DefaultWriter.Write(w, n.Segment.Value(source))
+				if err := bufferErr(w); err != nil {
+					return ast.WalkStop, err
+				}
 				if n.SoftLineBreak() || n.HardLineBreak() {
-					_ = w.WriteByte('\n')
+					if err := w.WriteByte('\n'); err != nil {
+						return ast.WalkStop, err
+					}
 				}
 			case *ast.String:
 				mdhtml.DefaultWriter.Write(w, n.Value)
+				if err := bufferErr(w); err != nil {
+					return ast.WalkStop, err
+				}
 			case *ast.RawHTML:
 				for i := range n.Segments.Len() {
 					s := n.Segments.At(i)
-					_, _ = w.Write(util.EscapeHTML(s.Value(source)))
+					if _, err := w.Write(util.EscapeHTML(s.Value(source))); err != nil {
+						return ast.WalkStop, err
+					}
 				}
 			}
 			return ast.WalkContinue, nil
@@ -405,9 +518,15 @@ func renderImage(w util.BufWriter, source []byte, node ast.Node, entering bool) 
 			return ast.WalkStop, err
 		}
 	}
-	_ = w.WriteByte('"')
-	mdTitle(w, n.Title)
-	_, _ = w.WriteString(" />")
+	if err := w.WriteByte('"'); err != nil {
+		return ast.WalkStop, err
+	}
+	if err := mdTitle(w, n.Title); err != nil {
+		return ast.WalkStop, err
+	}
+	if _, err := w.WriteString(" />"); err != nil {
+		return ast.WalkStop, err
+	}
 	return ast.WalkSkipChildren, nil
 }
 

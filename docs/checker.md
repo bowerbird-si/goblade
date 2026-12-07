@@ -26,19 +26,60 @@ Use `warn` to report dynamic sites without failing, `strict` to fail on them, or
 | Flag | Default | Purpose |
 | --- | --- | --- |
 | `--views` | `resources/blade` | Directory to scan. Use one directory containing your views and any `vendor/<namespace>/` overrides. |
+| `--prepend` | *(none)* | Prepended view directory (repeatable; last flag wins), matching `goblade.WithPrependedLoader` and `goblade build --prepend`. |
 | `--pkg` | `./...` | Go package pattern. Use `--pkg=` to check templates without loading Go code. |
-| `--policy` | `warn` | Treatment of dynamic sites. |
-| `--format` | `text` | Use `json` for machine-readable output. |
+| `--policy` | `warn` | Treatment of dynamic sites (`warn`, `strict`, or `ignore`). |
+| `--format` | `text` | Output format (`text` or `json`). |
 | `--max-source-bytes` | `4194304` | Maximum bytes read per source, excluding the byte used to detect an oversized file. |
 | `--max-parse-depth` | `256` | Maximum parse nesting per source. |
 
 Text mode reports findings as `file:line:column: outcome [code]: message` and may print a suggested fix. JSON includes `outcome`, `failed` and a `diagnostics` array. Each diagnostic has an outcome, code, message, file, line, column, and half-open byte offsets `start` and `end`. The logical `view` and suggested `help` are present when available. JSON also includes valid sites. Under `ignore`, the overall outcome can still be `dynamic` even though those diagnostics are omitted.
 
+## Worked examples
+
+Given a Go handler passing a typed view struct and a shared helper:
+
+```go
+type Account struct {
+	Name  string
+	Total int
+}
+
+func (a Account) Label(prefix string) string {
+	return prefix + ": " + a.Name
+}
+
+engine := goblade.New(
+	goblade.WithLoader(goblade.DirLoader("resources/blade", false)),
+	goblade.WithShare("money", func(cents int) string { return fmt.Sprintf("$%.2f", float64(cents)/100) }),
+)
+_, err := engine.Render("account", map[string]any{"account": Account{Name: "Maya", Total: 2500}})
+```
+
+`goblade check` validates field names, method signatures, shared function calls, and HTML contexts:
+
+```blade
+{{-- Invalid: unquoted attribute echo, wrong field case, non-bool condition --}}
+<a href={{ url }}>{{ account.name }}</a>
+@if(account.Total)
+    {!! account.Label('Account') !!}
+@endif
+```
+
+Fixed template that passes `goblade check --policy strict`:
+
+```blade
+<a href="/accounts/{{ account.Name }}">{{ account.Label('Account') }}</a>
+@if(account.Total > 0)
+    <span>{{ money(account.Total) }}</span>
+@endif
+```
+
 ## HTML and host calls
 
 Quote interpolated attribute values. Change `<a href={{ url }}>` to `<a href="{{ url }}">`. Use escaped echoes for data. The checker rejects raw echoes of values not known to be `goblade.HTML` and rejects raw echoes inside attributes even when the value is trusted HTML. Pass plain strings into quoted attributes. Trusted markup bypasses normal escaping even in an ordinary echo.
 
-HTML escaping does not make a URL safe. The checker rejects statically unsafe schemes such as `javascript:` and `vbscript:`, and reports interpolated URL schemes it cannot establish as dynamic. Validate and allow-list schemes in Go. See [Security and limits](security.md) for what the runtime does and does not escape.
+HTML escaping does not make a URL safe. The checker rejects statically unsafe schemes such as `javascript:` and `vbscript:` (even when split by Blade comments such as `java{{-- x --}}script:`), and reports interpolated URL schemes it cannot establish as dynamic. Validate and allow-list schemes in Go. See [Security and limits](security.md) for what the runtime does and does not escape.
 
 Template-facing Go methods must be exported. A pointer-receiver method needs a pointer or a genuinely addressable receiver. Map elements and copied struct values do not qualify. A method can take an optional leading `context.Context`, which the renderer supplies, and must return `T` or `(T, error)`. Channel and unsafe-pointer parameters and results are unsupported. The checker does not prove that a method is read-only or that a call will succeed with every runtime value.
 

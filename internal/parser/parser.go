@@ -18,7 +18,7 @@ func Parse(file span.FileID, source string, table *lexer.Table, maxSourceBytes, 
 	if maxDepth <= 0 {
 		maxDepth = expr.DefaultMaxDepth
 	}
-	stripped, origStart, origEnd, stripDs := lexer.StripComments(file, source, lexer.TemplateMode, maxSourceBytes)
+	stripped, cmap, stripDs := lexer.StripComments(file, source, lexer.TemplateMode, maxSourceBytes)
 	if len(stripDs) > 0 && stripDs[0].Limit {
 		return &ast.Template{Span: span.Span{File: file, End: len(source)}}, stripDs
 	}
@@ -46,13 +46,10 @@ func Parse(file span.FileID, source string, table *lexer.Table, maxSourceBytes, 
 	for len(p.stack) > 1 {
 		p.missing(p.pop(), len(stripped))
 	}
-	if origStart != nil {
-		remap := func(s span.Span) span.Span {
-			return remapSpan(s, origStart, origEnd)
-		}
-		remapNodes(tree.Nodes, remap)
+	if cmap != nil {
+		remapNodes(tree.Nodes, cmap.Remap)
 		for i := range p.ds {
-			p.ds[i].Span = remap(p.ds[i].Span)
+			p.ds[i].Span = cmap.Remap(p.ds[i].Span)
 		}
 	}
 	if len(stripDs) > 0 {
@@ -68,18 +65,6 @@ func Parse(file span.FileID, source string, table *lexer.Table, maxSourceBytes, 
 	}
 	sort.SliceStable(p.ds, func(i, j int) bool { return p.ds[i].Span.Start < p.ds[j].Span.Start })
 	return tree, p.ds
-}
-
-func remapSpan(s span.Span, origStart, origEnd []int) span.Span {
-	last := len(origStart) - 1
-	start := min(max(s.Start, 0), last)
-	end := min(max(s.End, 0), last)
-	os := origStart[start]
-	oe := os
-	if end > start {
-		oe = origEnd[end]
-	}
-	return span.Span{File: s.File, Start: os, End: oe}
 }
 
 func remapSpanPtr(s *span.Span, fn func(span.Span) span.Span) {
@@ -139,7 +124,9 @@ func remapExpr(e *ast.Expr, fn func(span.Span) span.Span) {
 	for i := range e.Entries {
 		e.Entries[i].Span = fn(e.Entries[i].Span)
 		remapExpr(e.Entries[i].Key, fn)
-		remapExpr(e.Entries[i].Value, fn)
+		if !e.Entries[i].Shorthand && e.Entries[i].Value != e.Entries[i].Key {
+			remapExpr(e.Entries[i].Value, fn)
+		}
 	}
 	for _, s := range e.Body {
 		remapStmt(s, fn)

@@ -327,3 +327,157 @@ func TestUserMethodsCompiledParity(t *testing.T) {
 
 	d.goRun(true, "test", "-v", ".")
 }
+
+func TestBuildMethodHardeningEdgeCases(t *testing.T) {
+	d := newBuildTest(t)
+	d.write("models/models.go", `package models
+
+type Currency string
+
+type Greeter interface {
+	Greet() string
+}
+
+type Profile struct {
+	Handle string
+	Score  int
+}
+
+func (p *Profile) DisplayName() string { return "@" + p.Handle }
+
+type User struct {
+	Active  bool
+	Meta    any
+	Bio     *Profile
+	G       Greeter
+	Mutated bool
+}
+
+func (u *User) IsActive() bool                  { return u.Active }
+func (u *User) Profile() *Profile               { return u.Bio }
+func (u *User) FormatAmt(n int, c Currency) string { return string(c) }
+func (u *User) Touch() string {
+	u.Mutated = true
+	return "touched"
+}
+
+type Bag map[string]any
+
+func (b Bag) Count() int { return len(b) }
+`)
+	d.write("views/opt_chain.blade.html", `[{{ user?.Bio.Handle }}|{{ user?.Bio.DisplayName() }}|{{ user?.G.Greet() }}]`)
+	d.write("views/opt_if.blade.html", `@if(user?.Active){{ 'Y' }}@else{{ 'N' }}@endif|@if(user?.IsActive()){{ 'Y' }}@else{{ 'N' }}@endif|@if(user?.Meta){{ 'Y' }}@else{{ 'N' }}@endif`)
+	d.write("views/bin_after_call.blade.html", `{{ user.Profile().Score + 1 }}`)
+	d.write("views/defined_arg_expr.blade.html", `{{ user.FormatAmt(10, cur + 'X') }}|{{ user.FormatAmt(10, cur ?? 'EUR') }}`)
+	d.write("views/map_shadow.blade.html", `{{ bag.Count }}`)
+	d.write("views/no_mutate.blade.html", `@foreach(u in users){{ u.Touch() }};@endforeach`)
+	d.write("views/vendor/ui/card.blade.html", `compiled-card`)
+	d.write("app.go", `package app
+
+import (
+	"example.test/app/models"
+	"github.com/bowerbird-si/goblade"
+)
+
+func renderAll(e *goblade.Engine, u *models.User, users []models.User, bag models.Bag, cur string) {
+	_, _ = e.Render("opt_chain", map[string]any{"user": u})
+	_, _ = e.Render("opt_if", map[string]any{"user": u})
+	_, _ = e.Render("bin_after_call", map[string]any{"user": u, "cur": cur})
+	_, _ = e.Render("defined_arg_expr", map[string]any{"user": u, "cur": cur})
+	_, _ = e.Render("map_shadow", map[string]any{"bag": bag})
+	_, _ = e.Render("no_mutate", map[string]any{"users": users})
+}
+`)
+
+	var out bytes.Buffer
+	if code := run(t.Context(), []string{"build", "--views", "views", "--out", "viewsgen", "--types", "."}, &out, &out); code != 0 {
+		t.Fatalf("goblade build failed (%d):\n%s", code, out.String())
+	}
+
+	d.write("hardening_test.go", `package app
+
+import (
+	"strings"
+	"testing"
+
+	"example.test/app/models"
+	"example.test/app/viewsgen"
+	"github.com/bowerbird-si/goblade"
+)
+
+type simpleGreeter struct{}
+func (simpleGreeter) Greet() string { return "hi" }
+
+func TestCompiledMethodHardening(t *testing.T) {
+	base := goblade.DirLoader("views", false)
+	interp := goblade.New(goblade.WithLoader(base))
+	compiled := goblade.New(goblade.WithLoader(base), viewsgen.Option())
+
+	// 1. Optional chain with nil user must match interpreter without panicking.
+	nilUser := (*models.User)(nil)
+	w, e1 := interp.Render("opt_chain", map[string]any{"user": nilUser})
+	g, e2 := compiled.Render("opt_chain", map[string]any{"user": nilUser})
+	if e1 != nil || e2 != nil || g != w || g != "[||]" {
+		t.Fatalf("opt_chain nil user: interp=(%q,%v) compiled=(%q,%v)", w, e1, g, e2)
+	}
+
+	// 2. @if(user?.Active) / @if(user?.IsActive()) / @if(user?.Meta) with nil user must match interpreter ("condition must be bool", not panic).
+	_, e1 = interp.Render("opt_if", map[string]any{"user": nilUser})
+	_, e2 = compiled.Render("opt_if", map[string]any{"user": nilUser})
+	if e1 == nil || e2 == nil || e1.Error() != e2.Error() || !strings.Contains(e2.Error(), "condition must be bool") {
+		t.Fatalf("opt_if nil user: expected matching condition error, got interp=%v compiled=%v", e1, e2)
+	}
+	activeUser := &models.User{Active: true, Meta: true, Bio: &models.Profile{Handle: "ok", Score: 41}, G: simpleGreeter{}}
+	w, e1 = interp.Render("opt_if", map[string]any{"user": activeUser})
+	g, e2 = compiled.Render("opt_if", map[string]any{"user": activeUser})
+	if e1 != nil || e2 != nil || g != w || g != "Y|Y|Y" {
+		t.Fatalf("opt_if active user: interp=(%q,%v) compiled=(%q,%v)", w, e1, g, e2)
+	}
+
+	// 3. Binary after method call compiles & matches interpreter, and binary/?? into defined param compiles & rejects string cleanly.
+	w, e1 = interp.Render("bin_after_call", map[string]any{"user": activeUser, "cur": "US"})
+	g, e2 = compiled.Render("bin_after_call", map[string]any{"user": activeUser, "cur": "US"})
+	if e1 != nil || e2 != nil || g != w || g != "42" {
+		t.Fatalf("bin_after_call: interp=(%q,%v) compiled=(%q,%v)", w, e1, g, e2)
+	}
+	_, e1 = interp.Render("defined_arg_expr", map[string]any{"user": activeUser, "cur": "US"})
+	_, e2 = compiled.Render("defined_arg_expr", map[string]any{"user": activeUser, "cur": "US"})
+	if e1 == nil || e2 == nil || e1.Error() != e2.Error() {
+		t.Fatalf("defined_arg_expr: expected matching error, got interp=%v compiled=%v", e1, e2)
+	}
+
+	// 4. Map key shadows method on defined string-keyed map type.
+	bag := models.Bag{"Count": "from-map"}
+	w, e1 = interp.Render("map_shadow", map[string]any{"bag": bag})
+	g, e2 = compiled.Render("map_shadow", map[string]any{"bag": bag})
+	if e1 != nil || e2 != nil || g != w || g != "from-map" {
+		t.Fatalf("map_shadow: interp=(%q,%v) compiled=(%q,%v)", w, e1, g, e2)
+	}
+
+	// 5. Pointer-receiver method in compiled @foreach does not mutate host slice.
+	users := []models.User{{Active: true}, {Active: false}}
+	g, e2 = compiled.Render("no_mutate", map[string]any{"users": users})
+	if e2 != nil || g != "touched;touched;" {
+		t.Fatalf("no_mutate: got (%q,%v)", g, e2)
+	}
+	if users[0].Mutated || users[1].Mutated {
+		t.Fatalf("compiled @foreach mutated caller slice: %+v", users)
+	}
+
+	// 6. Prepended loader overrides namespaced pkg::view even when WithCompiled is active.
+	overridden := goblade.New(
+		goblade.WithLoader(base),
+		viewsgen.Option(),
+		goblade.WithPrependedLoader(goblade.MemoryLoader(map[string]string{
+			"ui::card": "prepended-override",
+		})),
+	)
+	got, err := overridden.Render("ui::card", nil)
+	if err != nil || got != "prepended-override" {
+		t.Fatalf("prepended namespaced override = (%q,%v), want prepended-override", got, err)
+	}
+}
+`)
+
+	d.goRun(true, "test", "-v", "-race", ".")
+}

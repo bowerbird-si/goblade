@@ -125,9 +125,8 @@ func NewRenderer(opts ...Option) *Renderer {
 		}
 		root := goblade.ChainLoader([]goblade.Loader{s.app, files}, nil)
 		loader := goblade.ChainLoader([]goblade.Loader{channelLoader{ch, root}}, map[string]goblade.Loader{"mail": goblade.FSLoader(builtins)})
-		engine := goblade.New(append(append([]goblade.Option{goblade.WithLocale(s.locale)}, s.opts...),
+		engine := goblade.New(append(append([]goblade.Option{goblade.WithLocale(s.locale), goblade.MaxOutputBytes(maxHTML)}, s.opts...),
 			goblade.WithLoader(loader),
-			goblade.MaxOutputBytes(maxHTML),
 			goblade.WithClock(s.clock),
 			goblade.WithShare("mail_name", s.name),
 			goblade.WithShare("mail_url", s.url),

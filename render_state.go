@@ -4,18 +4,22 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/render"
 )
+
+const maxSharedSections = 4096
 
 // RenderState stores extension values and optional shared sections across
 // renders in one request. Pass a state created with NewRenderState via
 // WithRenderState. Extension callbacks may call StateSet and StateGet from goroutines.
 type RenderState struct {
-	mu             sync.RWMutex
-	values         map[any]any
-	sharedSections bool
-	sections       map[string]render.Capture
-	sectionOrder   []string
+	mu                sync.RWMutex
+	values            map[any]any
+	sharedSections    bool
+	sections          map[string]render.Capture
+	sectionOrder      []string
+	totalSectionBytes int
 }
 
 // RenderStateOption configures a RenderState created with NewRenderState.
@@ -53,24 +57,51 @@ func (s *RenderState) getSection(name string) (render.Capture, bool) {
 	return c, true
 }
 
-func (s *RenderState) setSection(name string, body render.Capture) {
+func (s *RenderState) updateSection(name string, maxBytes int, fn func(prior render.Capture, exists bool) (render.Capture, error)) (render.Capture, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	prior, exists := s.sections[name]
+	if exists && len(prior.Parents) > 0 {
+		prior.Parents = slices.Clone(prior.Parents)
+	}
+	next, err := fn(prior, exists)
+	if err != nil {
+		return render.Capture{}, err
+	}
+	if !exists && len(s.sections) >= maxSharedSections {
+		return render.Capture{}, &budget.Error{Kind: budget.KindLimit, Resource: "shared sections"}
+	}
+	delta := len(next.Text) - len(prior.Text)
+	if !exists {
+		delta += len(name)
+	}
+	if maxBytes > 0 && delta > 0 && delta > maxBytes-s.totalSectionBytes {
+		return render.Capture{}, &budget.Error{Kind: budget.KindLimit, Resource: "shared section bytes"}
+	}
 	if s.sections == nil {
 		s.sections = make(map[string]render.Capture)
 	}
-	if _, exists := s.sections[name]; !exists {
+	if !exists {
 		s.sectionOrder = append(s.sectionOrder, name)
 	}
-	if len(body.Parents) > 0 {
-		body.Parents = slices.Clone(body.Parents)
+	stored := next
+	if len(stored.Parents) > 0 {
+		stored.Parents = slices.Clone(stored.Parents)
 	}
-	s.sections[name] = body
+	s.sections[name] = stored
+	s.totalSectionBytes += delta
+	return next, nil
 }
 
-func (s *RenderState) snapshotSections() (map[string]string, []Section) {
+func (s *RenderState) snapshotSections(b *budget.Budget) (map[string]string, []Section, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if err := b.ChargeWork(len(s.sectionOrder) + s.totalSectionBytes); err != nil {
+		return nil, nil, err
+	}
+	if err := b.CheckOutput(s.totalSectionBytes); err != nil {
+		return nil, nil, err
+	}
 	byName := make(map[string]string, len(s.sections))
 	ordered := make([]Section, 0, len(s.sectionOrder))
 	for _, k := range s.sectionOrder {
@@ -78,7 +109,7 @@ func (s *RenderState) snapshotSections() (map[string]string, []Section) {
 		byName[k] = text
 		ordered = append(ordered, Section{Name: k, Text: text})
 	}
-	return byName, ordered
+	return byName, ordered, nil
 }
 
 type stateIdentity struct{ _ byte }

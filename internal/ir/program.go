@@ -347,7 +347,20 @@ func (c *compiler) footer(ops []Op) Footer {
 				}
 				suffix = rest
 			}
-			f.Separator = lexer.NewlineLen(suffix) > 0 && suffix != "\r"
+			n := lexer.NewlineLen(suffix)
+			if n == 1 && suffix[0] == '\r' {
+				rest := suffix[1:]
+				for strings.HasPrefix(rest, "{{--") {
+					_, after, ok := strings.Cut(rest, "--}}")
+					if !ok {
+						break
+					}
+					rest = after
+				}
+				f.Separator = rest != ""
+			} else {
+				f.Separator = n > 0
+			}
 		}
 		break
 	}

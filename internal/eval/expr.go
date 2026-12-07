@@ -198,7 +198,7 @@ func (s *Scope) selectExpr(x *ast.Expr, probe, callee bool) (datum, error) {
 	case reflect.TypeFor[collectionNamespace]():
 		return data(staticCollectionMethod{v.Unwrap().(collectionNamespace), x.Value}), nil
 	case reflect.TypeFor[builtin]():
-		if v.Unwrap().(builtin) == "js" {
+		if !safe && v.Unwrap().(builtin) == "js" {
 			if err := s.state.disabledNamespaceErr("js"); err != nil {
 				return datum{}, err
 			}
@@ -388,7 +388,7 @@ func (s *Scope) object(x *ast.Expr) (datum, error) {
 	if err := s.slots(n, 128); err != nil {
 		return datum{}, err
 	}
-	if err := b.CheckExpansion(n); err != nil {
+	if err := b.ChargeExpansion(n); err != nil {
 		return datum{}, err
 	}
 	o := &object{}
@@ -418,9 +418,6 @@ func (s *Scope) object(x *ast.Expr) (datum, error) {
 				o.entries[i].Value = v
 				continue
 			}
-			if err := b.ChargeExpansion(1); err != nil {
-				return datum{}, located(e.Span, err)
-			}
 			o.index[rawKey] = len(o.entries)
 			o.entries = append(o.entries, value.Entry{Key: key, Value: v})
 		} else {
@@ -434,9 +431,6 @@ func (s *Scope) object(x *ast.Expr) (datum, error) {
 			}
 			if replaced {
 				continue
-			}
-			if err := b.ChargeExpansion(1); err != nil {
-				return datum{}, located(e.Span, err)
 			}
 			o.entries = append(o.entries, value.Entry{Key: key, Value: v})
 		}

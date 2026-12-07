@@ -173,7 +173,10 @@ func (e *Engine) execute(in renderInput, data map[string]any, opts []RenderOptio
 	}
 	if in.sections {
 		if s.state != nil && s.state.sharedSections {
-			out.sections, out.sectionList = s.state.snapshotSections()
+			out.sections, out.sectionList, err = s.state.snapshotSections(p.budget)
+			if err != nil {
+				return renderResult{}, failure(in.view, nil, span.Span{}, err)
+			}
 		} else {
 			out.sections = make(map[string]string, len(s.sections))
 			out.sectionList = make([]Section, 0, len(s.sectionOrder))
@@ -325,7 +328,7 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 
 func (e *Engine) applyEchoTransforms(view, text string, b *budget.Budget) (string, error) {
 	limit := e.cfg.limits.maxSourceBytes
-	stripped, origStart, origEnd, stripDs := lexer.StripComments(1, text, lexer.TemplateMode, limit)
+	stripped, cmap, stripDs := lexer.StripComments(1, text, lexer.TemplateMode, limit)
 	if len(stripDs) != 0 {
 		// Defer syntax errors to normal parsing so diagnostics keep original spans.
 		return text, nil
@@ -360,25 +363,24 @@ func (e *Engine) applyEchoTransforms(view, text string, b *budget.Budget) (strin
 			if err := b.CheckCancellation(); err != nil {
 				return "", err
 			}
+			if limit > 0 && len(next) > limit {
+				return "", sourceLimit(view)
+			}
+			if err := b.ChargeWork(len(next)); err != nil {
+				return "", err
+			}
 			rewritten = next
 		}
 		if rewritten != expr {
-			start, end := tok.Body.Start, tok.Body.End
-			if origStart != nil {
-				start = origStart[start]
-				if end > tok.Body.Start {
-					end = origEnd[end]
-				} else {
-					end = start
-				}
-			}
-			total += len(rewritten) - (end - start)
-			if limit > 0 && total > limit {
+			mapped := cmap.Remap(*tok.Body)
+			delta := len(rewritten) - (mapped.End - mapped.Start)
+			if delta > 0 && limit > 0 && delta > limit-total {
 				return "", sourceLimit(view)
 			}
+			total += delta
 			edits = append(edits, bladetransform.Edit{
-				Start: start,
-				End:   end,
+				Start: mapped.Start,
+				End:   mapped.End,
 				Text:  rewritten,
 			})
 		}

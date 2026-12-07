@@ -1,10 +1,21 @@
 # Troubleshooting
 
-Common fixes for Go-first booleans, ErrMissingKey, null coalescing, unknown directives, RenderFragment fallbacks, resources/blade paths and limits.
+Common fixes for Go-first booleans, `ErrMissingKey`, null coalescing, unknown directives, `RenderFragment` fallbacks, `resources/blade` paths, and limits.
 
 ## Error reference
 
-Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Error` with `errors.As(err, &bladeErr)` for `View`, `File`, `Line`, `Col`, `Snippet`, and `Stack` (log internally; never expose raw template diagnostics to HTTP clients).
+Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Error` with `errors.As(err, &bladeErr)` for `View`, `File`, `Line`, `Col`, `Snippet`, and `Stack` (log internally; never expose raw template diagnostics to HTTP clients):
+
+```go
+var bladeErr *goblade.Error
+if errors.Is(err, goblade.ErrMissingView) {
+	http.NotFound(w, r)
+	return
+}
+if errors.As(err, &bladeErr) {
+	log.Printf("view=%s %s:%d:%d: %s", bladeErr.View, bladeErr.File, bladeErr.Line, bladeErr.Col, bladeErr.Message)
+}
+```
 
 | Sentinel | Cause | Typical fix |
 | --- | --- | --- |
@@ -27,7 +38,15 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** Goblade uses Go-first expressions, not PHP coercion. Conditions must evaluate to a `bool` (integers and strings are not truthy), and string concatenation uses `+` rather than `.`.
 
-**Fix:** Write explicit boolean expressions such as `@if(count > 0)` or `@if(name != '')`, and concatenate strings with `{{ a + b }}`.
+**Fix:** Write explicit boolean expressions and use `+` for strings:
+
+```blade
+{{-- Fails --}}
+@if(count) {{ first . ' ' . last }} @endif
+
+{{-- Fixed --}}
+@if(count > 0) {{ first + ' ' + last }} @endif
+```
 
 ## Missing struct fields render empty or fail with `ErrMissingKey`
 
@@ -35,7 +54,19 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** Go struct field access is case-sensitive and only reads exported fields (or names defined via a `blade:"alias"` struct tag). Fields tagged `blade:"-"` are hidden intentionally.
 
-**Fix:** Match the exported Go field name (`{{ user.Name }}`), add a `blade:"name"` tag, or use `user['name']` for a `map[string]any`.
+**Fix:** Match the exported Go field name, add a `blade` tag, or index a map key with brackets:
+
+```go
+type User struct {
+	Name string `blade:"name"`
+}
+```
+
+```blade
+{{ user.Name }}    {{-- exported Go field --}}
+{{ user.name }}    {{-- matches blade:"name" tag --}}
+{{ row['name'] }}  {{-- map[string]any lookup --}}
+```
 
 ## `??` does not replace `0`, `false`, or `""`
 
@@ -43,7 +74,15 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** `??` is a null-coalescing operator: it triggers only for `nil` or a missing key, never for zero values (`0`, `false`, `""`).
 
-**Fix:** Use a ternary expression (`{{ label != '' ? label : 'Untitled' }}`) when you want to fall back on empty strings or zero values.
+**Fix:** Use a ternary expression when you want to fall back on empty strings or zero values:
+
+```blade
+{{-- Keeps "" when label is empty --}}
+{{ label ?? 'Untitled' }}
+
+{{-- Falls back on empty string --}}
+{{ label != '' ? label : 'Untitled' }}
+```
 
 ## A directive appears literally in the HTML output
 
@@ -51,7 +90,19 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** Unknown directive names stay literal in Blade output. Either the custom directive was not registered on the `Engine` (`WithDirectiveFunc`, `WithBlockDirective`, `WithLazyBlockDirective`, `WithCondition`), or a Laravel-only directive (`@csrf`, `@error`, `@auth`, `@can`, `@vite`) was rendered on a standalone `goblade.New(...)` engine without the `goblade/laravel` adapter.
 
-**Fix:** Register custom directives on the `Engine` (or via `blade.WithExtensions(...)` in Laravel), and use `goblade/laravel` for request-scoped directives.
+**Fix:** Register custom directives on the `Engine` (or via `blade.WithExtensions(...)` in Laravel), and use `goblade/laravel` for request-scoped directives:
+
+```go
+engine := goblade.New(
+	goblade.WithLoader(views),
+	goblade.WithDirectiveFunc("customBadge", func(ctx *goblade.DirectiveContext) (goblade.HTML, error) {
+		if len(ctx.Args) != 1 {
+			return goblade.HTML{}, fmt.Errorf("@customBadge expects one label")
+		}
+		return goblade.TrustedHTML(`<span class="badge">` + html.EscapeString(fmt.Sprint(ctx.Args[0].Value)) + `</span>`), nil
+	}),
+)
+```
 
 ## `RenderFragment` returns the entire page instead of an error
 
@@ -59,15 +110,32 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** Matching Laravel Blade's `@fragment` behavior, if no fragment with the requested name is captured during the render, Goblade returns the full rendered view.
 
-**Fix:** Verify the exact fragment name against `@fragment('...')` in the template, and validate any request-provided fragment name against a fixed allowlist in Go.
+**Fix:** Verify the exact fragment name against `@fragment('...')` in the template, and allow-list request-provided fragment names in Go:
+
+```go
+switch fragment := r.URL.Query().Get("fragment"); fragment {
+case "rows", "summary":
+	return engine.RenderFragment("orders.index", fragment, data)
+default:
+	return engine.Render("orders.index", data)
+}
+```
 
 ## `blade.Package` cannot find templates placed in `resources/views`
 
-**Symptom:** `blade.View(r, "account", data)` fails with `goblade.ErrMissingView` even though `resources/views/account.blade.html` exists.
+**Symptom:** `blade.View(r.Context(), "account", data)` fails with `goblade.ErrMissingView` even though `resources/views/account.blade.html` exists.
 
 **Cause:** `goblade/laravel` defaults to `resources/blade` (`blade.DefaultRoot`) so Blade templates stay separate from Laravel for Go's native `html/template` views in `resources/views`.
 
-**Fix:** Place Blade templates under `resources/blade/` (for example `resources/blade/account.blade.html`), or pass `blade.WithFS(subFS)` with an embedded `fs.FS` rooted at your Blade directory.
+**Fix:** Place Blade templates under `resources/blade/` (for example `resources/blade/account.blade.html`), or pass `blade.WithFS(subFS)` with an embedded `fs.FS` rooted at your Blade directory:
+
+```go
+subFS, err := fs.Sub(embeddedViews, "resources/views")
+if err != nil {
+	log.Fatal(err)
+}
+app.Register(blade.Package(blade.WithFS(subFS)))
+```
 
 ## `@csrf` renders nothing or `config('app.name')` is empty
 
@@ -75,17 +143,31 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:**
 1. `@csrf` emits no hidden input when the request has no active session token (for example, on a `Bare` route without session/CSRF middleware, or when a derived context on a bare route did not attach the request via `blade.WithRequest(r.Context(), r)`).
-2. `config(key)` only exposes keys explicitly allowlisted with `blade.WithConfig(key, value)`.
+2. `config(key)` only exposes keys explicitly allow-listed with `blade.WithConfig(key, value)`.
 
-**Fix:** Run the route on the `Web` middleware stack (or attach the request with `blade.WithRequest`), and register public config keys explicitly with `blade.WithConfig("app.name", "Town Hall")`.
+**Fix:** Run the route on the `Web` middleware stack (or attach the request with `blade.WithRequest`), and register public config keys explicitly:
+
+```go
+blade.Package(
+	blade.WithConfig("app.name", "Town Hall"),
+)
+```
 
 ## `ErrLimit` during loops or nested fragments
 
 **Symptom:** Rendering fails with `goblade.ErrLimit`.
 
-**Cause:** Goblade enforces default budgets across the whole render tree (`MaxSourceBytes` 4 MiB, `MaxParseDepth` 256, `MaxDepth` 64, `MaxOutputBytes` 8 MiB, `MaxIterations` 100,000, `MaxExpansion` 100,000, `MaxDataDepth` 128). Nested `@fragment` captures count their retained output separately from the main buffer.
+**Cause:** Goblade enforces default budgets across the whole render tree (`MaxSourceBytes` 4 MiB, `MaxParseDepth` 256, `MaxDepth` 64, `MaxOutputBytes` 8 MiB, `MaxIterations` 100,000, `MaxExpansion` 100,000, `MaxDataDepth` 128). Nested `@fragment` and `@section` captures count their retained output separately from the main buffer.
 
-**Fix:** Check for accidental infinite loops or recursive includes first; for legitimately large pages, raise the specific option on `goblade.New(...)` (or via `blade.WithExtensions(...)`), and keep `MaxWork` set if you want a hard ceiling on interpreter work.
+**Fix:** Check for accidental infinite loops or recursive includes first; for legitimately large pages, raise the specific option on `goblade.New(...)` (or via `blade.WithExtensions(...)`), and keep `MaxWork` set if you want a hard ceiling on work:
+
+```go
+engine := goblade.New(
+	goblade.WithLoader(views),
+	goblade.MaxOutputBytes(16<<20),
+	goblade.MaxWork(1_000_000),
+)
+```
 
 ## `AttributeBag.HTML()` silently drops attributes or `TrustedHTML` risk
 
@@ -93,7 +175,19 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** `AttributeBag.HTML()` returns empty markup when serialization fails (for example, an array value or invalid attribute name), whereas `bag.RenderHTML()` returns the underlying error. `TrustedHTML` bypasses HTML escaping and should never wrap untrusted user input.
 
-**Fix:** Call `bag.RenderHTML()` in Go when you want to handle serialization errors explicitly, use `InsertBound` for dynamic attribute values, and reserve `goblade.TrustedHTML` for application-owned or independently sanitized HTML.
+**Fix:** Call `bag.RenderHTML()` in Go to surface serialization errors, use `InsertBound` for dynamic values, and decode untrusted JSON into a `string` before sanitizing:
+
+```go
+bag, err := goblade.NewAttributeBag()
+if err != nil {
+	return err
+}
+bag, err = bag.InsertBound("title", userTitle)
+if err != nil {
+	return err
+}
+markup, err := bag.RenderHTML()
+```
 
 ## `goblade migrate` exits 0 even though views contain `todo(...)` markers
 
@@ -101,7 +195,12 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** Normal conversion exits `0` whenever all outputs write cleanly, even when PHP-only constructs were flagged as pending markers. Exit status `1` is reserved for `--diff` merge conflicts (conflicted destination files are preserved untouched), and exit status `2` indicates usage, config, or I/O errors.
 
-**Fix:** Always pass `--report migration.json` and run `goblade report migration.json` (or inspect `pending_markers` in the JSON) before treating converted views as ready to ship.
+**Fix:** Always pass `--report` and inspect it with `goblade report`:
+
+```sh
+goblade migrate resources/views --out resources/blade --report migration.json
+goblade report migration.json
+```
 
 ## `goblade migrate` rejects `--report` path or source symlinks
 
@@ -125,7 +224,17 @@ Match sentinel categories with `errors.Is(err, target)` and unwrap `*goblade.Err
 
 **Cause:** The engine falls back to interpreting a view whenever runtime grammar (custom directives, conditions, regions, or namespaces) differs from the build-time config, or when a non-nil runtime precompiler is installed without `verify_transforms = true`.
 
-**Fix:** Match build-time grammar in `blade-build.toml` to your runtime engine registrations, set `Laravel = true` with `verify_transforms = true` when using `goblade/laravel`'s default lowering passes, and inspect `WithCompiledStats(&stats)` in a smoke test. See [Ahead-of-time view generation](codegen.md#transforms-and-custom-grammar).
+**Fix:** Match build-time grammar in `blade-build.toml` to your runtime engine registrations, set `Laravel = true` with `verify_transforms = true` when using `goblade/laravel`'s default lowering passes, and assert zero fallbacks in a test:
+
+```go
+var stats goblade.CompiledStats
+_, err := engine.Render("home", data, goblade.WithCompiledStats(&stats))
+if err != nil || stats.InterpreterFallbacks != 0 {
+	t.Fatalf("err=%v fallbacks=%d", err, stats.InterpreterFallbacks)
+}
+```
+
+See [Ahead-of-time view generation](codegen.md#transforms-and-custom-grammar).
 
 ## `goblade build` fails on `.goblade-build.lock` or a missing manifest
 

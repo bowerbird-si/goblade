@@ -126,7 +126,7 @@ func (c *Collection) get(k key) (any, bool) {
 		return nil, false
 	}
 	if c.index == nil {
-		if !k.str && k.n >= 0 && int(k.n) < len(c.entries) {
+		if !k.str && k.n >= 0 && k.n < int64(len(c.entries)) {
 			return c.entries[k.n].v, true
 		}
 		return nil, false
@@ -245,7 +245,7 @@ func (d *builder) put(k key, v any) error {
 			}
 			return nil
 		}
-		if !k.str && k.n >= 0 && int(k.n) < len(d.c.entries) {
+		if !k.str && k.n >= 0 && k.n < int64(len(d.c.entries)) {
 			d.c.entries[k.n].v = v
 			return nil
 		}

@@ -102,6 +102,8 @@ type Attribute struct {
 	Name string
 	// Raw locates the value inside any surrounding quotes.
 	Raw *span.Span
+	// Quoted reports whether the attribute value was enclosed in quotes.
+	Quoted bool
 	// Bound is true for expression bindings and shorthand bindings.
 	Bound bool
 	// Expr holds the parsed binding when present.

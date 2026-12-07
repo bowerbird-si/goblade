@@ -15,7 +15,11 @@ import (
 // The engine checks each precompiler pass's output before passing it here.
 // Laravel returns edits lowering the adapter directives to the core grammar.
 func Laravel(text string) ([]Edit, error) {
-	result := lexer.Lex(0, text, nil, lexer.TemplateMode, len(text))
+	stripped, cmap, stripDs := lexer.StripComments(0, text, lexer.TemplateMode, len(text))
+	if len(stripDs) > 0 {
+		stripped, cmap = text, nil
+	}
+	result := lexer.Lex(0, stripped, nil, lexer.TemplateMode, len(stripped))
 	var edits []Edit
 	for _, tok := range result.Tokens {
 		if tok.Kind != lexer.Directive {
@@ -23,7 +27,7 @@ func Laravel(text string) ([]Edit, error) {
 		}
 		args := ""
 		if tok.Body != nil {
-			args = text[tok.Body.Start:tok.Body.End]
+			args = stripped[tok.Body.Start:tok.Body.End]
 		}
 		var lowered string
 		preserve := tok.Body
@@ -56,15 +60,17 @@ func Laravel(text string) ([]Edit, error) {
 		default:
 			continue
 		}
+		tokSpan := cmap.Remap(tok.Span)
 		if prefix != "" {
 			if preserve == nil {
 				lowered = prefix + suffix
 			} else {
-				edits = append(edits, Edit{Start: tok.Span.Start, End: preserve.Start, Text: prefix}, Edit{Start: preserve.End, End: tok.Span.End, Text: suffix})
+				pres := cmap.Remap(*preserve)
+				edits = append(edits, Edit{Start: tokSpan.Start, End: pres.Start, Text: prefix}, Edit{Start: pres.End, End: tokSpan.End, Text: suffix})
 				continue
 			}
 		}
-		edits = append(edits, Edit{Start: tok.Span.Start, End: tok.Span.End, Text: lowered})
+		edits = append(edits, Edit{Start: tokSpan.Start, End: tokSpan.End, Text: lowered})
 	}
 	return edits, nil
 }

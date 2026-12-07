@@ -1,6 +1,6 @@
 # Migrate Laravel Blade views
 
-Convert Laravel Blade templates and PHP language files to Goblade without running PHP, then review flagged constructs in a JSON report.
+Convert Laravel Blade templates and PHP language files to Goblade with `goblade migrate`, `goblade lang`, and `goblade report` without running PHP, then review flagged constructs in a JSON report. For a side-by-side manual syntax and semantic guide, see [Migrating from PHP](migrating-from-php.md).
 
 ```sh
 goblade migrate resources/views --out resources/blade --report migration.json

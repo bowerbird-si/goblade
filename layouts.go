@@ -56,27 +56,44 @@ func (v *viewRun) section(op *ir.Op, f render.Frame) error {
 	if err != nil {
 		return err
 	}
-	if prior, ok := v.getSection(name); ok {
+	body, err = v.updateSection(name, func(prior render.Capture, exists bool, shared bool) (render.Capture, error) {
+		if !exists {
+			return body, nil
+		}
 		switch op.Close {
 		case "append":
+			if err := v.b.ChargeWork(len(prior.Text)); err != nil {
+				return render.Capture{}, err
+			}
+			if err := v.b.ChargeRetainedOutput(len(prior.Text)); err != nil {
+				return render.Capture{}, err
+			}
 			out := render.NewOutput(v.b)
 			defer out.Close()
-			if err = out.Append(prior, true); err == nil {
-				err = out.Append(body, true)
+			if err := out.Append(prior, !shared); err != nil {
+				return render.Capture{}, err
 			}
-			if err != nil {
-				return err
+			if err := out.Append(body, true); err != nil {
+				return render.Capture{}, err
 			}
-			body, err = out.Capture()
+			return out.Capture()
 		case "overwrite":
+			return body, nil
 		default:
-			body, err = render.Substitute(v.b, prior, body)
+			if len(body.Parents) > 0 && len(prior.Text) > 0 {
+				if err := v.b.ChargeWork(len(prior.Text)); err != nil {
+					return render.Capture{}, err
+				}
+				if err := v.b.ChargeRetainedOutput(len(prior.Text)); err != nil {
+					return render.Capture{}, err
+				}
+			}
+			return render.Substitute(v.b, prior, body)
 		}
-		if err != nil {
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
-	v.setSection(name, body)
 	if op.Close == "show" {
 		normalized, err := render.NormalizeEscapedParent(v.b, body)
 		if err != nil {

@@ -29,7 +29,7 @@ func TestNoFormatBuildTag(t *testing.T) {
 				`<p>{{ title }}</p>`,
 				`<p>{{ collect(items).count() }}:{{ arr.first(items) }}</p>`,
 				`<p>{{ js(tag) }}|@json(nums)</p>`,
-				`<p>{{ isset(str) ? 'yes' : 'no' }}</p>`,
+				`<p>{{ isset(str) ? 'yes' : 'no' }}:{{ isset(js.from) ? 'yes' : 'no' }}</p>`,
 				`<p>{{ __('hello :name', {'name': 'world'}) }}</p>`,
 				`<p>{{ trans_choice('{0} none|{1} one|[2,*] :count items', 3) }}</p>`,
 			}, "\n"),
@@ -58,7 +58,7 @@ func TestNoFormatBuildTag(t *testing.T) {
 		`<p>Zero-Dep Core</p>`,
 		`<p>2:alpha</p>`,
 		`<p>&#039;ok&#039;|[1,2]</p>`,
-		`<p>no</p>`,
+		`<p>no:no</p>`,
 		`<p>Hello World</p>`,
 		`<p>3 items</p>`,
 	}, "\n")

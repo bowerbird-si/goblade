@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/bowerbird-si/goblade"
 	"github.com/bowerbird-si/goblade/mail"
@@ -157,5 +158,31 @@ func TestEffectiveLocaleAndRights(t *testing.T) {
 				t.Fatal("empty override did not suppress the default rights text")
 			}
 		})
+	}
+}
+
+func TestMarkdownReferenceAmplificationFastFail(t *testing.T) {
+	t.Parallel()
+	src := "[a]: https://example.test/" + strings.Repeat("p", 128<<10) + "\n\n" + strings.Repeat("[a] ", 20_000)
+	start := time.Now()
+	_, err := mail.Markdown(src)
+	if !errors.Is(err, goblade.ErrLimit) {
+		t.Fatalf("expected ErrLimit, got %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("Markdown reference amplification took too long: %v", elapsed)
+	}
+}
+
+func TestRendererRespectsStricterCallerOutputLimit(t *testing.T) {
+	t.Parallel()
+	r := mail.NewRenderer(
+		mail.WithLoader(goblade.MemoryLoader(map[string]string{
+			"big": `<x-mail::message>` + strings.Repeat("hello ", 100) + `</x-mail::message>`,
+		})),
+		mail.WithBladeOptions(goblade.MaxOutputBytes(64)),
+	)
+	if _, _, err := r.Render(t.Context(), "big", nil); !errors.Is(err, goblade.ErrLimit) {
+		t.Fatalf("expected ErrLimit from stricter caller MaxOutputBytes, got %v", err)
 	}
 }

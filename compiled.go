@@ -387,7 +387,7 @@ func (r *CompiledRuntime) EvalTruth(op, arg int) (bool, error) {
 func (r *CompiledRuntime) ExecStmts(op int) error { return r.frame.Scope.Exec(r.ops[op].Steps) }
 
 func (e *Engine) prependedOverrides(key string) bool {
-	if len(e.cfg.prepended) == 0 || strings.Contains(key, "::") {
+	if len(e.cfg.prepended) == 0 {
 		return false
 	}
 	for i := len(e.cfg.prepended) - 1; i >= 0; i-- {
@@ -577,8 +577,19 @@ func (r *CompiledRuntime) IfOp(index int, cond func(*CompiledRuntime) (any, bool
 	}
 	var yes bool
 	if fast {
-		yes = x.(bool)
-		r.fast()
+		b, ok := x.(bool)
+		if !ok {
+			if r.v.stats != nil {
+				r.v.stats.FallbackOps++
+			}
+			yes, err = r.EvalTruth(index, 0)
+			if err != nil {
+				return r.v.locate(op.Open, err)
+			}
+		} else {
+			yes = b
+			r.fast()
+		}
 	} else {
 		if r.v.stats != nil {
 			r.v.stats.FallbackOps++

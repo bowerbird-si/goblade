@@ -118,11 +118,18 @@ func (s *Scope) TranslateValue(args []value.Value) (any, error) {
 	if err := b.CheckCancellation(); err != nil {
 		return nil, err
 	}
-	return wrapTranslationValue(out, b, 0)
+	remaining := b.RemainingOutput()
+	return wrapTranslationValue(out, b, &remaining, 0)
 }
 
-func wrapTranslationValue(v any, b *budget.Budget, depth int) (any, error) {
+func wrapTranslationValue(v any, b *budget.Budget, remaining *int, depth int) (any, error) {
+	if err := b.CheckCancellation(); err != nil {
+		return nil, err
+	}
 	if err := b.CheckDataDepth(depth); err != nil {
+		return nil, err
+	}
+	if err := b.ChargeWork(1); err != nil {
 		return nil, err
 	}
 	switch x := v.(type) {
@@ -130,22 +137,68 @@ func wrapTranslationValue(v any, b *budget.Budget, depth int) (any, error) {
 		if err := b.ChargeWork(len(x)); err != nil {
 			return nil, err
 		}
+		if len(x) > *remaining {
+			return nil, &budget.Error{Kind: budget.KindLimit, Resource: "output bytes"}
+		}
+		*remaining -= len(x)
 		return x, b.CheckOutput(len(x))
 	case translate.OrderedMap:
 		src := x.Entries()
+		if err := budget.CheckSlots(len(src), 64); err != nil {
+			return nil, err
+		}
+		if err := b.CheckExpansion(len(src)); err != nil {
+			return nil, err
+		}
 		entries := make([]collections.Entry, len(src))
 		for i, e := range src {
-			val, err := wrapTranslationValue(e.Value, b, depth+1)
+			if err := b.ChargeWork(len(e.Key)); err != nil {
+				return nil, err
+			}
+			if len(e.Key) > *remaining {
+				return nil, &budget.Error{Kind: budget.KindLimit, Resource: "output bytes"}
+			}
+			*remaining -= len(e.Key)
+			val, err := wrapTranslationValue(e.Value, b, remaining, depth+1)
 			if err != nil {
 				return nil, err
 			}
 			entries[i] = collections.Entry{Key: e.Key, Value: val}
 		}
 		return collections.New(entries, b)
+	case map[string]any:
+		if err := budget.CheckSlots(len(x), 64); err != nil {
+			return nil, err
+		}
+		if err := b.ChargeExpansion(len(x)); err != nil {
+			return nil, err
+		}
+		out := make(map[string]any, len(x))
+		for k, item := range x {
+			if err := b.ChargeWork(len(k)); err != nil {
+				return nil, err
+			}
+			if len(k) > *remaining {
+				return nil, &budget.Error{Kind: budget.KindLimit, Resource: "output bytes"}
+			}
+			*remaining -= len(k)
+			val, err := wrapTranslationValue(item, b, remaining, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = val
+		}
+		return out, nil
 	case []any:
+		if err := budget.CheckSlots(len(x), 64); err != nil {
+			return nil, err
+		}
+		if err := b.ChargeExpansion(len(x)); err != nil {
+			return nil, err
+		}
 		out := make([]any, len(x))
 		for i, item := range x {
-			val, err := wrapTranslationValue(item, b, depth+1)
+			val, err := wrapTranslationValue(item, b, remaining, depth+1)
 			if err != nil {
 				return nil, err
 			}

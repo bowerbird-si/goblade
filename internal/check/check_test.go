@@ -158,6 +158,9 @@ func TestViewTypesAndLimits(t *testing.T) {
 
 func TestFormatterInventory(t *testing.T) {
 	actual := eval.NamespacesAt(time.Unix(0, 0))
+	if len(actual) == 0 {
+		t.Skip("built with goblade_no_format")
+	}
 	for ns, helpers := range actual {
 		for name := range helpers {
 			if formatters[ns][name] == nil {
@@ -260,5 +263,96 @@ func TestUserMethodChecks(t *testing.T) {
 				t.Fatalf("want %s %s, got %+v (%v)", tc.outcome, tc.code, r, err)
 			}
 		})
+	}
+}
+
+func TestCommentStrippingHTMLSafetyAndSpans(t *testing.T) {
+	t.Parallel()
+	bindings := map[string]types.Type{
+		"url": types.Typ[types.String],
+		"raw": types.Typ[types.String],
+	}
+	cases := []struct {
+		name     string
+		views    map[string]string
+		wantCode string
+		forbid   string
+		wantOut  Outcome
+	}{
+		{
+			name:     "url scheme split by comment",
+			views:    map[string]string{"root": `<a href="java{{-- c --}}script:alert(1)">x</a>`},
+			wantCode: "url-scheme",
+			wantOut:  OutcomeInvalid,
+		},
+		{
+			name:     "url dynamic masked by comment slash",
+			views:    map[string]string{"root": `<a href="{{-- / --}}{{ url }}">x</a>`},
+			wantCode: "url-dynamic",
+			wantOut:  OutcomeDynamic,
+		},
+		{
+			name:     "tag close inside comment",
+			views:    map[string]string{"root": `<a {{-- > --}} href="javascript:alert(1)">x</a>`},
+			wantCode: "url-scheme",
+			wantOut:  OutcomeInvalid,
+		},
+		{
+			name:     "script end inside comment",
+			views:    map[string]string{"root": `<script>{{-- </script> --}} {!! raw !!}</script>`},
+			wantCode: "raw-echo",
+			wantOut:  OutcomeInvalid,
+		},
+		{
+			name: "quoted component attr with leading comment",
+			views: map[string]string{
+				"components.link": `<a {{ attributes }}>ok</a>`,
+				"root":            `<x-link href="{{-- c --}}{{ url }}" />`,
+			},
+			forbid:  "unquoted-attribute",
+			wantOut: OutcomeDynamic,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Check(t.Context(), Config{
+				Sources:  tc.views,
+				Bindings: map[string]map[string]types.Type{"root": bindings},
+				Policy:   PolicyStrict,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Outcome != tc.wantOut {
+				t.Fatalf("outcome = %s, want %s; diags: %+v", got.Outcome, tc.wantOut, got.Diagnostics)
+			}
+			if tc.wantCode != "" && len(diagnostics(got, tc.wantCode)) == 0 {
+				t.Fatalf("expected diagnostic %q in %+v", tc.wantCode, got.Diagnostics)
+			}
+			if tc.forbid != "" && len(diagnostics(got, tc.forbid)) != 0 {
+				t.Fatalf("unexpected diagnostic %q in %+v", tc.forbid, got.Diagnostics)
+			}
+		})
+	}
+
+	// Shorthand map entry span after a Blade comment must point at the exact identifier.
+	src := `{{-- comment --}}{{ {missing} }}`
+	got, err := Check(t.Context(), Config{
+		Sources:  map[string]string{"root": src},
+		Bindings: map[string]map[string]types.Type{"root": {}},
+		Policy:   PolicyStrict,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStart := strings.Index(src, "missing")
+	found := false
+	for _, d := range got.Diagnostics {
+		if d.Outcome == OutcomeInvalid && d.Start == wantStart {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected diagnostic at byte %d, got %+v", wantStart, got.Diagnostics)
 	}
 }

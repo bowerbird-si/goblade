@@ -47,15 +47,34 @@ func commentEnd(s []byte, i int, php bool) int {
 	return i
 }
 
+func quoteIndex(b byte) int {
+	switch b {
+	case '\'':
+		return 0
+	case '"':
+		return 1
+	case '`':
+		return 2
+	default:
+		return -1
+	}
+}
+
 func codeEnd(s []byte, body int, close string) int {
+	var unclosed [3]bool
 	for i := body; i < len(s); i++ {
 		if s[i] == '@' && asciiEqual(s[i:], close) &&
 			!word(at(s, i-1)) && at(s, i-1) != '@' && !word(at(s, i+len(close))) {
 			return i
 		}
-		if quote(s[i]) {
+		if qi := quoteIndex(s[i]); qi >= 0 {
+			if unclosed[qi] {
+				continue
+			}
 			if j := QuoteEnd(s, i, false); j >= 0 {
 				i = j
+			} else {
+				unclosed[qi] = true
 			}
 		} else if bytes.HasPrefix(s[i:], []byte("{{--")) {
 			if j := BladeCommentEnd(s, i); j >= 0 {
@@ -71,13 +90,19 @@ func codeEnd(s []byte, body int, close string) int {
 }
 
 func phpEnd(s []byte, body int) int {
+	var unclosed [3]bool
 	for i := body; i < len(s); i++ {
 		if s[i] == '?' && at(s, i+1) == '>' {
 			return i
 		}
-		if quote(s[i]) {
+		if qi := quoteIndex(s[i]); qi >= 0 {
+			if unclosed[qi] {
+				continue
+			}
 			if j := QuoteEnd(s, i, true); j >= 0 {
 				i = j
+			} else {
+				unclosed[qi] = true
 			}
 		} else if bytes.HasPrefix(s[i:], []byte("/*")) {
 			i = commentEnd(s, i, true) - 1
@@ -283,6 +308,7 @@ type EchoReader struct {
 	closers    map[string]delimiterEnds
 	quotes     map[byte]map[int]int
 	comments   map[int]int
+	attrDead   [3][]bool
 }
 
 // NewEchoReader prepares a reusable scanner for attribute or template echoes.
@@ -411,7 +437,14 @@ func (r *EchoReader) tagEnd(at int) int {
 func (r *EchoReader) AttributeQuoteEnd(start int) int {
 	s := r.source
 	q := s[start]
+	qi := quoteIndex(q)
+	if qi >= 0 && r.attrDead[qi] != nil && r.attrDead[qi][start] {
+		return -1
+	}
 	for i := start + 1; i < len(s); i++ {
+		if qi >= 0 && r.attrDead[qi] != nil && r.attrDead[qi][i] {
+			return -1
+		}
 		if s[i] == q {
 			return i
 		}
@@ -429,6 +462,33 @@ func (r *EchoReader) AttributeQuoteEnd(start int) int {
 		if n, close, _ := echoDelim(s[i:]); n > 0 {
 			if j := r.find(i+n, close, r.mode); j >= 0 {
 				i = j + len(close) - 1
+			}
+		}
+	}
+	// Memoize long failed scans so repeated unclosed quotes stay O(N) total.
+	if qi >= 0 && len(s)-start > 256 {
+		if r.attrDead[qi] == nil {
+			r.attrDead[qi] = make([]bool, len(s))
+		}
+		dead := r.attrDead[qi]
+		dead[start] = true
+		for i := start + 1; i < len(s); i++ {
+			if dead[i] {
+				break
+			}
+			dead[i] = true
+			if s[i] == '\\' {
+				i++
+				continue
+			}
+			if j := r.BladeCommentEnd(i); j >= 0 {
+				i = j - 1
+				continue
+			}
+			if n, close, _ := echoDelim(s[i:]); n > 0 {
+				if j := r.find(i+n, close, r.mode); j >= 0 {
+					i = j + len(close) - 1
+				}
 			}
 		}
 	}

@@ -79,6 +79,7 @@ func (p *parser) attributes(raw span.Span) []ast.Attribute {
 				}
 				x := loc(at+1, end)
 				a.Raw = &x
+				a.Quoted = true
 				at = end + 1
 			} else {
 				for at < len(s) && !asciiSpace(s[at]) {

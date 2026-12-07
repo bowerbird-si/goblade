@@ -62,8 +62,7 @@ with JSON-compatible contents.
 
 ## Escape translations by default
 
-`__()`, `trans()`, and `trans_choice()` return ordinary strings. A
-`{{ ... }}` echo HTML-escapes the entire result, including placeholders.
+`__()`, `trans()`, and `trans_choice()` return ordinary strings for leaf messages, while `trans()` and `__()` return ordered maps or slices when a group key resolves to a nested collection. A `{{ ... }}` echo HTML-escapes the entire scalar result, including placeholders.
 
 ```blade
 {{ __('messages.greeting', {name: name}) }}
@@ -89,7 +88,7 @@ the outer block's active replacements.
 ## Placeholders and plural forms
 
 The replacement `{name: 'guest'}` yields `guest` for `:name`, `Guest` for
-`:Name`, and `ADA` for `:NAME`. Unicode casing follows PHP. Numbers and
+`:Name`, and `GUEST` for `:NAME`. Unicode casing follows PHP. Numbers and
 booleans use PHP display conventions. A longer matching key wins, and inserted
 values are never searched for more placeholders.
 

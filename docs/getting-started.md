@@ -42,6 +42,17 @@ Construct one `*goblade.Engine` at startup and reuse it concurrently across requ
 | `FSLoader(fsys)` | Any `fs.FS` rooted at the views directory (such as `fs.Sub(embedFS, "views")`) | Single-binary production deployments with `embed.FS`. |
 | `ChainLoader(roots, namespaces)` | Ordered root loaders + named package namespaces (`mail::button`) | Apps with theme overrides and package view namespaces (`vendor/<ns>/...`). |
 
+Layer a theme or tenant override ahead of base templates with `WithPrependedLoader`:
+
+```go
+base := goblade.DirLoader("resources/blade", false)
+overrides := goblade.DirLoader("resources/theme-blade", false)
+engine := goblade.New(
+	goblade.WithLoader(base),
+	goblade.WithPrependedLoader(overrides),
+)
+```
+
 ## Render entry points
 
 - `engine.Render(view, data, opts...)` — renders a named view to a `string`.
@@ -50,6 +61,18 @@ Construct one `*goblade.Engine` at startup and reuse it concurrently across requ
 - `engine.RenderSections(view, data, opts...)` / `RenderSectionList` — returns captured `@section` contents.
 - `engine.RenderString(source, data, opts...)` — renders trusted inline template source (never pass untrusted user input as `source`).
 - Per-render options: `goblade.WithContext(ctx)` (cancellation/deadlines), `goblade.WithFragment(name)`, `goblade.WithRenderShare(key, val)`, `goblade.StrictMissingKeys(true)`.
+
+```go
+var buf bytes.Buffer
+err := engine.RenderTo(&buf, "orders.show", map[string]any{"order": order},
+	goblade.WithContext(ctx),
+	goblade.StrictMissingKeys(true),
+)
+
+// Capture only the @fragment('items') block for an HTMX or partial response:
+partial, err := engine.RenderFragment("orders.show", "items", map[string]any{"order": order})
+_, _ = partial, err
+```
 
 ## Error handling
 
@@ -66,7 +89,18 @@ Match error categories with `errors.Is` and unwrap structured diagnostics with `
 | `goblade.ErrJSONEncoding` | `@json` / `@js` encoding failure. |
 | `goblade.ErrUntrustedHTML` | Untrusted data rejected where `TrustedHTML` is required. |
 
-Unwrap `*goblade.Error` with `errors.As(err, &bladeErr)` to log `View`, `File`, `Line`, `Col`, `Snippet` and `Stack` internally. Do not expose raw template diagnostics to HTTP clients.
+Unwrap `*goblade.Error` with `errors.As(err, &bladeErr)` to log `View`, `File`, `Line`, `Col`, `Snippet` and `Stack` internally. Do not expose raw template diagnostics to HTTP clients:
+
+```go
+out, err := engine.Render("account.show", data, goblade.WithContext(ctx))
+if err != nil {
+	var bladeErr *goblade.Error
+	if errors.As(err, &bladeErr) {
+		log.Printf("view=%s %s:%d:%d: %s", bladeErr.View, bladeErr.File, bladeErr.Line, bladeErr.Col, bladeErr.Message)
+	}
+	return "", err
+}
+```
 
 ## Next steps
 

@@ -237,7 +237,8 @@ func Check(ctx context.Context, cfg Config) (Result, error) {
 			continue
 		}
 		s.tree = t
-		s.html = planHTML(s.text, t.Nodes)
+		stripped, cmap, _ := lexer.StripComments(1, s.text, lexer.TemplateMode, cfg.MaxSourceBytes)
+		s.html = planHTML(stripped, cmap, t.Nodes)
 		a.collectReferences(t.Nodes, incoming)
 	}
 	for _, key := range keys {
