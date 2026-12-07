@@ -1,0 +1,3 @@
+{{ php.blade_echo(php.abs(php.arithmetic("-", 0, amount))) }}|{{ php.blade_echo(php.floor((php.floatval(amount) / php.floatval(2)))) }}|{{ php.blade_echo(php.ceil((php.floatval(amount) / php.floatval(2)))) }}
+@let(amount := needle)
+{{ collect([1, 2]).reject(php.arithmetic("+", 0, amount)).count() }}

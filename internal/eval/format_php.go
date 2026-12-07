@@ -86,7 +86,22 @@ func phpHelpers(now carbon.DateTime) Namespace {
 	add("intval", php.Intval, 1, 1, checked)
 	add("floatval", php.Floatval, 1, 1, checked)
 	add("boolval", php.Boolval, 1, 1, checked)
-	add("strval", php.Strval, 1, 1, checked)
+	add("strval", func(c *formatCall, v value.Value) (string, error) {
+		if col, ok := v.Unwrap().(*collections.Collection); ok {
+			out, err := col.Invoke("toJson", c.b)
+			if err != nil {
+				return "", err
+			}
+			if s, ok := out.Value.(string); ok {
+				return s, nil
+			}
+		}
+		x, err := c.project(v)
+		if err != nil {
+			return "", err
+		}
+		return php.Strval(x), nil
+	}, 1, 1, checked)
 	add("echo", php.Echo, 1, 1, checked)
 	for name, methods := range map[string]struct {
 		plain func(string) string

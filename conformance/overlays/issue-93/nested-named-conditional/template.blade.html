@@ -1,0 +1,10 @@
+@code
+    f := collect(field)
+    fa := collect(f.get('attributes') ?? {})
+    if !fa.has('autocomplete') {
+        fa = fa.put('autocomplete', 'off')
+        f = f.put('attributes', fa.all())
+    }
+    o := collect({attributes: {autocomplete: 'off'}})
+@endcode
+@json(f.all())|@json(o.all())

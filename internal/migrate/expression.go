@@ -192,7 +192,11 @@ func (m *migration) expr(n *php.Node) (expression, error) {
 		case "!":
 			return code("!"+truth(a), "bool"), nil
 		case "-", "+":
-			return code("("+n.Text+a.code+")", a.kind), nil
+			if a.kind == "int" || a.kind == "float" {
+				return code("("+n.Text+a.code+")", a.kind), nil
+			}
+			// PHP unary +/- coerces numeric strings; Go unary +/- rejects strings.
+			return code("php.arithmetic("+strconv.Quote(n.Text)+", 0, "+a.code+")", ""), nil
 		default:
 			return errAt("unsupported PHP unary operator %s", n.Text)
 		}
@@ -339,9 +343,12 @@ func (m *migration) binary(n *php.Node) (expression, error) {
 		if a.kind != b.kind && scalar(a.kind) && scalar(b.kind) {
 			return code(strconv.FormatBool(op == "!=="), "bool"), nil
 		}
-		if a.kind == "nil" || b.kind == "nil" {
+		if a.code == "nil" || b.code == "nil" {
+			if a.code == "nil" && b.code == "nil" {
+				return code(strconv.FormatBool(op == "==="), "bool"), nil
+			}
 			check := x
-			if a.kind == "nil" {
+			if a.code == "nil" {
 				check = y
 			}
 			s := "isset(" + check + ")"
@@ -580,7 +587,23 @@ func (m *migration) call(n *php.Node) (expression, error) {
 			return emit("str.classBasename", "string"), nil
 		}
 		if name == "data_get" {
-			return emit("arr.get", "native"), nil
+			if len(args) < 2 || len(args) > 3 {
+				return expression{}, fmt.Errorf("data_get expects 2 or 3 arguments")
+			}
+			keyNode := n.Args[2]
+			if keyNode.Kind != "string" && keyNode.Kind != "number" {
+				return expression{}, fmt.Errorf("data_get non-literal or array path requires manual review")
+			}
+			if keyNode.Kind == "string" {
+				parts, err := php.DecodeString(keyNode.Text, false, true)
+				if err != nil || len(parts) != 1 || strings.Contains(parts[0], "*") {
+					return expression{}, fmt.Errorf("data_get wildcard or interpolated path requires manual review")
+				}
+			}
+			if len(args) == 3 && args[2].kind == "collection" {
+				return expression{}, fmt.Errorf("data_get Collection default has PHP object truthiness and JSON string conversion")
+			}
+			return emit("arr.get", ""), nil
 		}
 		if name == "is_null" && len(args) == 1 {
 			return code("!isset("+args[0].code+")", "bool"), nil

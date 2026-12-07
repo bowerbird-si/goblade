@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bowerbird-si/goblade/internal/bladetransform"
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/encode"
 	"github.com/bowerbird-si/goblade/internal/eval"
@@ -156,7 +157,7 @@ func (e *Engine) execute(in renderInput, data map[string]any, opts []RenderOptio
 	if e.cfg.err != nil {
 		return out, e.cfg.err
 	}
-	s := newSession(e, rc.ctx, p, rc.repanic)
+	s := newSession(e, rc.ctx, p, rc.state, rc.repanic)
 	s.stats = rc.compiledStats
 	var text render.Capture
 	switch {
@@ -171,12 +172,16 @@ func (e *Engine) execute(in renderInput, data map[string]any, opts []RenderOptio
 		return renderResult{}, failure(in.view, nil, span.Span{}, err)
 	}
 	if in.sections {
-		out.sections = make(map[string]string, len(s.sections))
-		out.sectionList = make([]Section, 0, len(s.sectionOrder))
-		for _, k := range s.sectionOrder {
-			body := s.sections[k].Text
-			out.sections[k] = body
-			out.sectionList = append(out.sectionList, Section{Name: k, Text: body})
+		if s.state != nil && s.state.sharedSections {
+			out.sections, out.sectionList = s.state.snapshotSections()
+		} else {
+			out.sections = make(map[string]string, len(s.sections))
+			out.sectionList = make([]Section, 0, len(s.sectionOrder))
+			for _, k := range s.sectionOrder {
+				body := s.sections[k].Text
+				out.sections[k] = body
+				out.sectionList = append(out.sectionList, Section{Name: k, Text: body})
+			}
 		}
 	}
 	if in.fragments != nil {
@@ -293,8 +298,15 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 		}
 		src.Text = text
 	}
+	if len(e.cfg.echoTransforms) > 0 {
+		text, err := e.applyEchoTransforms(view, src.Text, b)
+		if err != nil {
+			return nil, err
+		}
+		src.Text = text
+	}
 	var mapped *artifact
-	if a := e.artifacts[view]; a != nil && a.compatible && e.cfg.hasPrecompilers && a.metadata.VerifyTransforms && a.view.key.hash == key.hash && a.metadata.Text == src.Text {
+	if a := e.artifacts[view]; a != nil && a.compatible && (e.cfg.hasPrecompilers || len(e.cfg.echoTransforms) > 0) && a.metadata.VerifyTransforms && a.view.key.hash == key.hash && a.metadata.Text == src.Text {
 		if a.canReuse(l.maxParseDepth) {
 			if a.view.programErr != nil {
 				return nil, a.view.programErr
@@ -309,6 +321,65 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 		mapped = a
 	}
 	return e.compileParsed(view, src, key, b, mapped)
+}
+
+func (e *Engine) applyEchoTransforms(view, text string, b *budget.Budget) (string, error) {
+	limit := e.cfg.limits.maxSourceBytes
+	res := lexer.Lex(1, text, &e.table, lexer.TemplateMode, limit)
+	if len(res.Diagnostics) != 0 {
+		// Defer syntax errors to normal parsing so diagnostics keep original spans.
+		return text, nil
+	}
+	var edits []bladetransform.Edit
+	total := len(text)
+	for _, tok := range res.Tokens {
+		if tok.Kind != lexer.Echo || tok.Name != "escaped" || tok.Body == nil {
+			continue
+		}
+		expr := text[tok.Body.Start:tok.Body.End]
+		rewritten := expr
+		for _, fn := range e.cfg.echoTransforms {
+			if fn == nil {
+				continue
+			}
+			if err := b.CheckCancellation(); err != nil {
+				return "", err
+			}
+			if err := b.ChargeWork(len(rewritten) + 1); err != nil {
+				return "", err
+			}
+			next, err := fn(rewritten)
+			if err != nil {
+				return "", err
+			}
+			if err := b.CheckCancellation(); err != nil {
+				return "", err
+			}
+			rewritten = next
+		}
+		if rewritten != expr {
+			total += len(rewritten) - len(expr)
+			if limit > 0 && total > limit {
+				return "", sourceLimit(view)
+			}
+			edits = append(edits, bladetransform.Edit{
+				Start: tok.Body.Start,
+				End:   tok.Body.End,
+				Text:  rewritten,
+			})
+		}
+	}
+	if len(edits) == 0 {
+		return text, nil
+	}
+	out := bladetransform.Apply(text, edits)
+	if limit > 0 && len(out) > limit {
+		return "", sourceLimit(view)
+	}
+	if err := b.ChargeWork(len(out)); err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 func (e *Engine) compileParsed(view string, src Source, key compileKey, b *budget.Budget, mapped *artifact) (*compiledView, error) {

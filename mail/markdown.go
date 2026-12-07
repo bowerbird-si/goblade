@@ -12,17 +12,202 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
 	mdhtml "github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 	xhtml "golang.org/x/net/html"
 )
 
 var markdown = goldmark.New(
-	goldmark.WithExtensions(extension.NewTable(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute))),
+	goldmark.WithExtensions(mailMarkdownTable{}),
 	goldmark.WithRendererOptions(mdhtml.WithXHTML(), mdhtml.WithUnsafe(),
 		renderer.WithNodeRenderers(util.Prioritized(markdownLinks{}, 100))),
 )
+
+type mailMarkdownTable struct{}
+
+func (mailMarkdownTable) Extend(m goldmark.Markdown) {
+	m.Parser().AddOptions(parser.WithParagraphTransformers(util.Prioritized(mailTableTransformer{}, 200)))
+	m.Renderer().AddOptions(renderer.WithNodeRenderers(util.Prioritized(extension.NewTableHTMLRenderer(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)), 500)))
+}
+
+var (
+	mailTableDelimLeft   = regexp.MustCompile(`^\s*:\-+\s*$`)
+	mailTableDelimRight  = regexp.MustCompile(`^\s*\-+:\s*$`)
+	mailTableDelimCenter = regexp.MustCompile(`^\s*:\-+:\s*$`)
+	mailTableDelimNone   = regexp.MustCompile(`^\s*\-+\s*$`)
+)
+
+type mailTableTransformer struct{}
+
+func isMailTableDelimiterLine(bs []byte) bool {
+	if w, _ := util.IndentWidth(bs, 0); w > 3 {
+		return false
+	}
+	allDash := true
+	for _, b := range bs {
+		if b != '-' {
+			allDash = false
+		}
+		if !(util.IsSpace(b) || b == '-' || b == '|' || b == ':') {
+			return false
+		}
+	}
+	return !allDash
+}
+
+func parseMailTableDelimiter(segment text.Segment, source []byte) []extast.Alignment {
+	line := segment.Value(source)
+	if !isMailTableDelimiterLine(line) {
+		return nil
+	}
+	cols := bytes.Split(line, []byte{'|'})
+	if util.IsBlank(cols[0]) {
+		cols = cols[1:]
+	}
+	if len(cols) > 0 && util.IsBlank(cols[len(cols)-1]) {
+		cols = cols[:len(cols)-1]
+	}
+	if len(cols) == 0 {
+		return nil
+	}
+	alignments := make([]extast.Alignment, 0, len(cols))
+	for _, col := range cols {
+		switch {
+		case mailTableDelimLeft.Match(col):
+			alignments = append(alignments, extast.AlignLeft)
+		case mailTableDelimRight.Match(col):
+			alignments = append(alignments, extast.AlignRight)
+		case mailTableDelimCenter.Match(col):
+			alignments = append(alignments, extast.AlignCenter)
+		case mailTableDelimNone.Match(col):
+			alignments = append(alignments, extast.AlignNone)
+		default:
+			return nil
+		}
+	}
+	return alignments
+}
+
+func splitMailTableRow(segment text.Segment, source []byte) []text.Segment {
+	segment = segment.TrimLeftSpace(source)
+	segment = segment.TrimRightSpace(source)
+	line := segment.Value(source)
+	pos := 0
+	limit := len(line)
+	if limit > 0 && line[pos] == '|' {
+		pos++
+	}
+	if limit > pos && line[limit-1] == '|' && (limit-1 == pos || line[limit-2] != '\\') {
+		limit--
+	}
+	var cells []text.Segment
+	trailingPipe := false
+	for pos < limit {
+		closure := pos
+		for closure < limit {
+			if line[closure] == '|' && (closure == pos || line[closure-1] != '\\') {
+				break
+			}
+			closure++
+		}
+		seg := text.NewSegment(segment.Start+pos, segment.Start+closure)
+		seg = seg.TrimLeftSpace(source)
+		seg = seg.TrimRightSpace(source)
+		cells = append(cells, seg)
+		trailingPipe = closure < limit
+		pos = closure + 1
+	}
+	if trailingPipe {
+		cells = append(cells, text.NewSegment(segment.Start+limit, segment.Start+limit))
+	}
+	return cells
+}
+
+func unescapeMailTableCell(seg text.Segment, source []byte) text.Segment {
+	w := seg.Start
+	for r := seg.Start; r < seg.Stop; r++ {
+		if source[r] == '\\' && r+1 < seg.Stop && source[r+1] == '|' {
+			source[w] = '|'
+			w++
+			r++
+			continue
+		}
+		source[w] = source[r]
+		w++
+	}
+	for k := w; k < seg.Stop; k++ {
+		source[k] = ' '
+	}
+	seg.Stop = w
+	return seg
+}
+
+func buildMailTableRow(cells []text.Segment, alignments []extast.Alignment, source []byte) *extast.TableRow {
+	row := extast.NewTableRow(alignments)
+	for i := 0; i < len(alignments); i++ {
+		cell := extast.NewTableCell()
+		cell.Alignment = alignments[i]
+		if i < len(cells) {
+			seg := unescapeMailTableCell(cells[i], source)
+			if seg.Len() > 0 {
+				cell.Lines().Append(seg)
+			}
+		}
+		row.AppendChild(row, cell)
+	}
+	return row
+}
+
+const maxMailTableCells = 50_000
+
+func (mailTableTransformer) Transform(n *ast.Paragraph, r text.Reader, _ parser.Context) {
+	lines := n.Lines()
+	if lines.Len() < 2 {
+		return
+	}
+	source := r.Source()
+	for i := 1; i < lines.Len(); i++ {
+		line := lines.At(i)
+		prev := lines.At(i - 1)
+		if bytes.IndexByte(line.Value(source), '|') < 0 && bytes.IndexByte(prev.Value(source), '|') < 0 {
+			continue
+		}
+		alignments := parseMailTableDelimiter(line, source)
+		if alignments == nil {
+			continue
+		}
+		headerCells := splitMailTableRow(prev, source)
+		if len(headerCells) != len(alignments) {
+			continue
+		}
+		if rows := lines.Len() - i; len(alignments) > 0 && rows > maxMailTableCells/len(alignments) {
+			return
+		}
+		table := extast.NewTable()
+		table.Alignments = alignments
+		table.AppendChild(table, extast.NewTableHeader(buildMailTableRow(headerCells, alignments, source)))
+		for j := i + 1; j < lines.Len(); j++ {
+			rowCells := splitMailTableRow(lines.At(j), source)
+			table.AppendChild(table, buildMailTableRow(rowCells, alignments, source))
+		}
+		n.Lines().SetSliced(0, i-1)
+		n.Parent().InsertAfter(n.Parent(), n, table)
+		if n.Lines().Len() == 0 {
+			n.Parent().RemoveChild(n.Parent(), n)
+		} else {
+			last := n.Lines().At(i - 2)
+			if last.Stop > last.Start && source[last.Stop-1] == '\n' {
+				last.Stop--
+			}
+			n.Lines().Set(i-2, last)
+		}
+		return
+	}
+}
 
 // Markdown converts trusted Markdown to HTML using CommonMark and tables.
 // For example, Markdown("Hello **world**") returns a paragraph with bold text.
@@ -94,9 +279,38 @@ func safeURL(raw string, raster bool) bool {
 type markdownLinks struct{}
 
 func (markdownLinks) RegisterFuncs(register renderer.NodeRendererFuncRegisterer) {
+	register.Register(ast.KindHTMLBlock, renderHTMLBlock)
 	register.Register(ast.KindLink, renderLink)
 	register.Register(ast.KindImage, renderImage)
 	register.Register(ast.KindAutoLink, renderAutoLink)
+}
+
+func renderHTMLBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if !entering {
+		return ast.WalkContinue, nil
+	}
+	h := node.(*ast.HTMLBlock)
+	var last byte
+	for i := 0; i < h.Lines().Len(); i++ {
+		seg := h.Lines().At(i)
+		line := seg.Value(source)
+		if len(line) > 0 {
+			_, _ = w.Write(line)
+			last = line[len(line)-1]
+		}
+	}
+	if h.HasClosure() {
+		seg := h.ClosureLine
+		line := seg.Value(source)
+		if len(line) > 0 {
+			_, _ = w.Write(line)
+			last = line[len(line)-1]
+		}
+	}
+	if last != '\n' {
+		_ = w.WriteByte('\n')
+	}
+	return ast.WalkContinue, nil
 }
 
 func mdAttr(w util.BufWriter, key string, val []byte) {

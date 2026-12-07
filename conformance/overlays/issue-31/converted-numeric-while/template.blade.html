@@ -1,0 +1,5 @@
+@let(n := php.floatval(value))
+@while (n < php.floatval(bound))
+    <i>{{ php.blade_echo(n) }}</i>
+    @code(n += 1.0)
+@endwhile

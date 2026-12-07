@@ -27,10 +27,18 @@ func (v *viewRun) section(op *ir.Op, f render.Frame) error {
 				return err
 			}
 		}
-		if c, ok := v.sections[name]; ok {
-			return f.Output.WriteText(c.Text)
+		if c, ok := v.getSection(name); ok {
+			normalized, err := render.NormalizeEscapedParent(v.b, c)
+			if err != nil {
+				return err
+			}
+			return f.Output.WriteText(normalized)
 		}
 		out, err := value.Echo(fallback, v.b, false)
+		if err != nil {
+			return err
+		}
+		out, err = render.NormalizeEscapedParentText(v.b, out)
 		if err != nil {
 			return err
 		}
@@ -48,7 +56,7 @@ func (v *viewRun) section(op *ir.Op, f render.Frame) error {
 	if err != nil {
 		return err
 	}
-	if prior, ok := v.sections[name]; ok {
+	if prior, ok := v.getSection(name); ok {
 		switch op.Close {
 		case "append":
 			out := render.NewOutput(v.b)
@@ -68,15 +76,13 @@ func (v *viewRun) section(op *ir.Op, f render.Frame) error {
 			return err
 		}
 	}
-	if _, exists := v.sections[name]; !exists {
-		v.sectionOrder = append(v.sectionOrder, name)
-	}
-	if v.sections == nil {
-		v.sections = make(map[string]render.Capture)
-	}
-	v.sections[name] = body
+	v.setSection(name, body)
 	if op.Close == "show" {
-		return f.Output.WriteText(body.Text)
+		normalized, err := render.NormalizeEscapedParent(v.b, body)
+		if err != nil {
+			return err
+		}
+		return f.Output.WriteText(normalized)
 	}
 	return nil
 }

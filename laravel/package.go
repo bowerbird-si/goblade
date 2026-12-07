@@ -32,6 +32,7 @@ type Option func(*settings)
 
 type settings struct {
 	files          fs.FS
+	prepended      []prependedSource
 	namespaces     map[string]goblade.Loader
 	extensions     []goblade.Option
 	rewrite        func(goblade.Source) (string, error)
@@ -46,10 +47,47 @@ type settings struct {
 	localeResolver func(*web.Request) string
 }
 
+type prependedSource struct {
+	dir    string
+	files  fs.FS
+	loader goblade.Loader
+}
+
 // WithFS supplies production Blade files rooted at resources/blade, for
 // example WithFS(bladeFS) after fs.Sub(embedded, "resources/blade").
 // In debug mode the application always uses the live Blade directory.
 func WithFS(files fs.FS) Option { return func(s *settings) { s.files = files } }
+
+// WithPrependedDir prepends a view directory ahead of resources/blade for
+// nested views, layouts, and anonymous component overrides. The last prepended
+// location is searched first.
+func WithPrependedDir(dir string) Option {
+	return func(s *settings) {
+		if dir != "" {
+			s.prepended = append(s.prepended, prependedSource{dir: dir})
+		}
+	}
+}
+
+// WithPrependedFS prepends a confined fs.FS ahead of resources/blade. The last
+// prepended location is searched first.
+func WithPrependedFS(files fs.FS) Option {
+	return func(s *settings) {
+		if files != nil {
+			s.prepended = append(s.prepended, prependedSource{files: files})
+		}
+	}
+}
+
+// WithPrependedLoader prepends a custom Loader ahead of resources/blade. The
+// last prepended location is searched first.
+func WithPrependedLoader(loader goblade.Loader) Option {
+	return func(s *settings) {
+		if loader != nil {
+			s.prepended = append(s.prepended, prependedSource{loader: loader})
+		}
+	}
+}
 
 // WithNamespace installs a fallback loader for a key such as "mail::button".
 // A file under resources/blade/vendor/mail takes precedence.
@@ -197,8 +235,25 @@ func (p registration) Register(app *framework.Registrar) error {
 	if s.locale != "" {
 		sharedOpts = append(sharedOpts, goblade.WithLocale(s.locale))
 	}
+	roots := make([]goblade.Loader, 0, len(s.prepended)+1)
+	for i := len(s.prepended) - 1; i >= 0; i-- {
+		p := s.prepended[i]
+		switch {
+		case p.loader != nil:
+			roots = append(roots, p.loader)
+		case p.files != nil:
+			roots = append(roots, goblade.FSLoader(p.files))
+		case p.dir != "":
+			dir := p.dir
+			if !filepath.IsAbs(dir) {
+				dir = filepath.Join(cfg.BasePath, dir)
+			}
+			roots = append(roots, goblade.DirLoader(dir, cfg.Debug))
+		}
+	}
+	roots = append(roots, loader)
 	engineOpts := []goblade.Option{
-		goblade.WithLoader(goblade.ChainLoader([]goblade.Loader{loader}, s.namespaces)),
+		goblade.WithLoader(goblade.ChainLoader(roots, s.namespaces)),
 		goblade.WithDirectiveFunc("csrf", renderCSRF),
 		goblade.WithDirectiveFunc("method", renderMethod),
 		goblade.WithDirectiveFunc("vite", renderVite),

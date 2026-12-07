@@ -1,0 +1,21 @@
+@foreach(latest in ['running', 'success', 'failed', 'waiting'])
+    @code
+        label := ''
+        tone := ''
+        switch latest {
+        case 'running':
+            label = 'In progress'
+            tone = 'warning'
+        case 'success':
+            label = 'Success'
+            tone = 'success'
+        case 'failed':
+            label = 'Failed'
+            tone = 'error'
+        default:
+            label = (latest == 'waiting' ? 'Waiting' : 'Disabled')
+            tone = 'neutral'
+        }
+    @endcode
+    {{ label }}:{{ tone }}|
+@endforeach

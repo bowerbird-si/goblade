@@ -1,0 +1,22 @@
+@foreach(kind in ['gh', 'tea', 'lab'])
+    @code
+        provider := ''
+        group := ''
+        href := ''
+        switch kind {
+        case 'gh':
+            provider = 'GitHub'
+            group = 'team-a'
+            href = '/github'
+        case 'tea':
+            provider = 'Gitea'
+            group = 'team-b'
+            href = '/gitea'
+        default:
+            provider = 'GitLab'
+            group = 'team-c'
+            href = '/gitlab'
+        }
+    @endcode
+    {{ provider }}:{{ group }}:{{ href }}|
+@endforeach

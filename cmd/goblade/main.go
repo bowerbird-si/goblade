@@ -39,6 +39,12 @@ func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	var cfg check.Config
 	var pkg, policy, format string
 	flags.StringVar(&cfg.Views, "views", "resources/blade", "directory containing .blade.html sources")
+	flags.Func("prepend", "prepended view directory (repeatable; last wins)", func(v string) error {
+		if v != "" {
+			cfg.PrependViews = append(cfg.PrependViews, v)
+		}
+		return nil
+	})
 	flags.StringVar(&pkg, "pkg", "./...", "Go package pattern (empty disables discovery)")
 	flags.StringVar(&policy, "policy", "warn", "dynamic-site policy: warn, strict or ignore")
 	flags.StringVar(&format, "format", "text", "output: text or json")

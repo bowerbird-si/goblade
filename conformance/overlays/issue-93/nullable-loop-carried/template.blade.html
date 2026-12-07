@@ -1,0 +1,1 @@
+@code(n := nil)@foreach(i in [1, 2]){{ (!isset(n) ? php.blade_echo(1) : php.blade_echo(0)) }}@code(n = i)@endforeach

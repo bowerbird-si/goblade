@@ -1,0 +1,10 @@
+@code
+    grouped := collect({a: 1, b: 2})
+    services := collect(['a', 'skip']).filter(func(name) => name != 'skip').values()
+    for _, name := range grouped.keys().all() {
+        if !services.containsStrict(name) {
+            services = services.push(name)
+        }
+    }
+@endcode
+@json(services.all())

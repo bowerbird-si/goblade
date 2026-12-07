@@ -1,0 +1,5 @@
+@code
+    a := collect(arr.get({v: [{x: 1}]}, 'v'))
+    a = a.put(0, collect(a.get(0)).put('x', 7).all())
+@endcode
+{{ a.get(0)['x'] }}

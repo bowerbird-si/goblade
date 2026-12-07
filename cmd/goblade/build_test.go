@@ -357,3 +357,38 @@ func render(u User) { goblade.New(viewsgen.Option()).Render("hello",map[string]a
 	d.run(0, "--types", "./...")
 	d.goRun(true, "build", "./...")
 }
+
+func TestPrependCheckAndBuild(t *testing.T) {
+	d := newBuildTest(t)
+	d.write("resources/blade/page.blade.html", "@include('header')|@include('footer')")
+	d.write("resources/blade/header.blade.html", "base-header")
+	d.write("resources/blade/footer.blade.html", "base-footer")
+	d.write("themes/first/header.blade.html", "first-header")
+	d.write("themes/first/footer.blade.html", "first-footer")
+	d.write("themes/second/header.blade.html", "second-header")
+
+	var out, diag bytes.Buffer
+	if code := run(t.Context(), []string{"check", "--pkg", "", "--views", "resources/blade", "--prepend", "themes/first", "--prepend", "themes/second"}, &out, &diag); code != 0 {
+		t.Fatalf("check --prepend exit %d\n%s\n%s", code, out.String(), diag.String())
+	}
+
+	d.run(0, "--views", "resources/blade", "--prepend", "themes/first", "--prepend", "themes/second", "--out", "viewsgen")
+	d.write("prepend_test.go", `package app
+import (
+	"testing"
+	"github.com/bowerbird-si/goblade"
+	"example.test/app/viewsgen"
+)
+func TestPrependedBuild(t *testing.T) {
+	e := goblade.New(viewsgen.Option())
+	got, err := e.Render("page", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "second-header|first-footer"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+`)
+	d.goRun(true, "test", ".")
+}

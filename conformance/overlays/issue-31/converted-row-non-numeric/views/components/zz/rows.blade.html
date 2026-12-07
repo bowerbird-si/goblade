@@ -1,0 +1,4 @@
+@props({rows: 5})
+@for(i := 0; (php.floatval(i) < php.floatval(rows)); i += 1)
+    <i>{{ ((php.floatval(i) < php.floatval(php.arithmetic("-", rows, 1))) ? php.blade_echo("more") : php.blade_echo("last")) }}</i>
+@endfor

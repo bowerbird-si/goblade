@@ -1,0 +1,9 @@
+@code
+    w := collect(widget)
+    wrap := collect(w.get('wrapper') ?? {})
+    wrap = wrap.put('element', wrap.get('element') ?? 'div')
+    cls := php.strval(wrap.get('class') ?? w.get('wrapperClass') ?? 'narrow') + ' required'
+    wrap = wrap.put('class', cls)
+    w = w.put('wrapper', wrap.all())
+@endcode
+@json(w.all())

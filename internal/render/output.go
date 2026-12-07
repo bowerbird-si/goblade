@@ -153,3 +153,44 @@ func Substitute(b *budget.Budget, content, parent Capture) (Capture, error) {
 	}
 	return out.Capture()
 }
+
+// NormalizeEscapedParent replaces "@@parent" with "@parent" within each text
+// span separated by section parent markers, never matching across a marker.
+func NormalizeEscapedParent(b *budget.Budget, c Capture) (string, error) {
+	if err := b.ChargeWork(len(c.Text) + len(c.Parents)); err != nil {
+		return "", err
+	}
+	if !strings.Contains(c.Text, "@@parent") {
+		return c.Text, nil
+	}
+	if len(c.Parents) == 0 {
+		return strings.ReplaceAll(c.Text, "@@parent", "@parent"), nil
+	}
+	var out strings.Builder
+	out.Grow(len(c.Text))
+	start := 0
+	for _, at := range c.Parents {
+		if at < start {
+			at = start
+		}
+		if at > len(c.Text) {
+			at = len(c.Text)
+		}
+		out.WriteString(strings.ReplaceAll(c.Text[start:at], "@@parent", "@parent"))
+		start = at
+	}
+	out.WriteString(strings.ReplaceAll(c.Text[start:], "@@parent", "@parent"))
+	return out.String(), nil
+}
+
+// NormalizeEscapedParentText replaces "@@parent" with "@parent" in plain text,
+// such as a @yield fallback string.
+func NormalizeEscapedParentText(b *budget.Budget, text string) (string, error) {
+	if err := b.ChargeWork(len(text)); err != nil {
+		return "", err
+	}
+	if !strings.Contains(text, "@@parent") {
+		return text, nil
+	}
+	return strings.ReplaceAll(text, "@@parent", "@parent"), nil
+}

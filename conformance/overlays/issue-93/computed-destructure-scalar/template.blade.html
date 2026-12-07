@@ -1,0 +1,5 @@
+@let(rows := [['A', 'B'], 'not an array', false, nil])
+@foreach(index in [0, 1, 2, 3])
+    @code(row := rows[index]; a := (php.is_array(row) ? php.offset_coalesce(row, 0) : nil); b := (php.is_array(row) ? php.offset_coalesce(row, 1) : nil))
+    {{ a ?? '-' }}:{{ b ?? '-' }}|
+@endforeach

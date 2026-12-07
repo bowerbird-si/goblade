@@ -1,0 +1,52 @@
+@foreach (i in [1, 2, 3])
+    @continue(i == 2)
+    A{{ i }}
+@endforeach
+@foreach (i in [1, 2, 3, 4])
+    @code(n := i + 1; m := n * 2)@continue(n == 2 || n == 4)
+    B{{ m }}
+@endforeach
+@foreach (i in [1, 2])
+    @code(duplicate := false; seen := i)@continue(i == 1)
+    C{{ php.blade_echo(duplicate) }}:{{ seen }}
+@endforeach
+@let(result := 0.5)
+@foreach (i in [1, 2])
+    @code
+        hit := false
+        for _, j := range [2, 3] {
+            if j == 2 {
+                result = 2.0
+                hit = true
+                break
+            }
+        }
+        if !hit {
+            result = 0.0
+        }
+    @endcode
+@break(hit)
+    not reached
+@endforeach
+@code(result += 1.0)
+D{{ php.blade_echo(result) }}
+@foreach (i in [1, 2])
+    @foreach (j in [1, 2])
+        @break(j == 2)
+        E{{ i }}{{ j }}
+    @endforeach
+@continue
+    not reached
+@endforeach
+@switch (1)
+@case (1)
+    F1
+    @break
+@default
+    not reached
+@endswitch
+@foreach (i in [1, 2, 3, 4])
+    @continue(i == 2)@break(i == 4)
+    G{{ i }}
+@endforeach
+END

@@ -47,6 +47,7 @@ const (
 type Config struct {
 	Dir            string                           // Go package loading directory and base for relative Views.
 	Views          string                           // View directory, or empty when Sources is supplied.
+	PrependViews   []string                         // Optional prepended view directories; the last entry has highest precedence.
 	Sources        map[string]string                // In-memory sources keyed by logical view name.
 	Packages       []string                         // Go package patterns. Nil disables discovery.
 	ViewTypes      map[string]types.Type            // Per-view struct, pointer to struct or string-keyed map.
@@ -291,10 +292,28 @@ func (a *analyzer) read(ctx context.Context) error {
 		}
 		a.sources[key] = s
 	}
-	if a.cfg.Views == "" {
+	if a.cfg.Views == "" && len(a.cfg.PrependViews) == 0 {
 		return nil
 	}
-	dir := a.cfg.Views
+	roots := make([]string, 0, 1+len(a.cfg.PrependViews))
+	if a.cfg.Views != "" {
+		roots = append(roots, a.cfg.Views)
+	}
+	for _, p := range a.cfg.PrependViews {
+		if p != "" {
+			roots = append(roots, p)
+		}
+	}
+	for _, viewRoot := range roots {
+		if err := a.readViewRoot(ctx, viewRoot); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *analyzer) readViewRoot(ctx context.Context, viewRoot string) error {
+	dir := viewRoot
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(a.cfg.Dir, dir)
 	}
@@ -304,6 +323,7 @@ func (a *analyzer) read(ctx context.Context) error {
 	}
 	defer root.Close()
 	files := root.FS()
+	seenInRoot := map[string]bool{}
 	var walk func(string, []fs.FileInfo) error
 	walk = func(dir string, ancestors []fs.FileInfo) error {
 		info, err := root.Stat(filepath.FromSlash(dir))
@@ -313,7 +333,7 @@ func (a *analyzer) read(ctx context.Context) error {
 		for _, ancestor := range ancestors {
 			if os.SameFile(info, ancestor) {
 				a.record(Diagnostic{Outcome: OutcomeDynamic, Code: "view-directory-cycle",
-					File: filepath.Join(a.cfg.Views, filepath.FromSlash(dir)), Line: 1, Column: 1,
+					File: filepath.Join(viewRoot, filepath.FromSlash(dir)), Line: 1, Column: 1,
 					Message: "skipping recursive view directory symlink"})
 				return nil
 			}
@@ -341,7 +361,7 @@ func (a *analyzer) read(ctx context.Context) error {
 					return err
 				}
 			} else if mode.IsRegular() && strings.HasSuffix(filename, ".blade.html") {
-				if err := a.readSource(root, filename); err != nil {
+				if err := a.readSource(root, viewRoot, filename, seenInRoot); err != nil {
 					return err
 				}
 			}
@@ -351,7 +371,7 @@ func (a *analyzer) read(ctx context.Context) error {
 	return walk(".", nil)
 }
 
-func (a *analyzer) readSource(root *os.Root, filename string) error {
+func (a *analyzer) readSource(root *os.Root, viewRoot, filename string, seenInRoot map[string]bool) error {
 	name := strings.TrimSuffix(filename, ".blade.html")
 	key := strings.ReplaceAll(name, "/", ".")
 	if _, ok := a.sources[key]; !ok && strings.Contains(name, ".") {
@@ -365,10 +385,11 @@ func (a *analyzer) readSource(root *os.Root, filename string) error {
 	if !lexer.ValidViewName(key) {
 		return fmt.Errorf("invalid logical view path %q", filename)
 	}
-	if _, ok := a.sources[key]; ok {
+	if seenInRoot[key] {
 		return fmt.Errorf("duplicate source for view %q", key)
 	}
-	s := &source{key: key, file: filepath.Join(a.cfg.Views, filepath.FromSlash(path.Clean(filename)))}
+	seenInRoot[key] = true
+	s := &source{key: key, file: filepath.Join(viewRoot, filepath.FromSlash(path.Clean(filename)))}
 	a.sources[key] = s
 	f, err := root.Open(filepath.FromSlash(filename))
 	if err != nil {

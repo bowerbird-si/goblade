@@ -1,0 +1,11 @@
+@code
+    attrs := collect({[2]: 'ignore', title: 'Name'})
+    attrs = attrs.put('class', attrs.get('class') ?? 'form-control')
+    obj := php.json_decode('{"2":"object"}')
+@endcode
+@foreach(key, value in attrs.all())
+    @if(php.is_string(key)){{ key }}="{{ value }}"@endif
+@endforeach
+@foreach(key, value in obj)
+    @if(php.is_string(key)){{ key }}="{{ value }}"@endif
+@endforeach

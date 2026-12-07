@@ -1,9 +1,9 @@
 # Pinned read-only conformance oracle reference until bowerbird-si/blade-conformance
-# is extracted in oxblade 0.3.5. Never fork or copy oxblade's expected outputs here.
+# is extracted. Never fork or copy oxblade's expected outputs here.
 [oracle]
 repo = "github.com/bowerbird-si/oxblade"
-tag = "v0.3.3"
-commit = "9a1c18519b398754409f199de63856d7021b5cef"
+tag = "v0.3.5"
+commit = "99c553c7fefb167520fff739cbdd02c7347108e1"
 laravel = "13.39.0"
 php = "8.4"
 local_checkout = "../oxblade/conformance"

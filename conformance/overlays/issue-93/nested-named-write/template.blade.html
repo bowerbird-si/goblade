@@ -1,0 +1,5 @@
+@code
+    f := collect(field)
+    f = f.put('wrapper', {element: 'div', 'data-field-type': f.get('type')})
+@endcode
+@json(f.all())

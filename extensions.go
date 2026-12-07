@@ -481,6 +481,21 @@ func (e *Engine) classifyDirective(name string) (bool, bool) {
 }
 
 func (e *Engine) configure() {
+	if len(e.cfg.prepended) > 0 {
+		roots := make([]Loader, 0, len(e.cfg.prepended)+1)
+		for i := len(e.cfg.prepended) - 1; i >= 0; i-- {
+			roots = append(roots, e.cfg.prepended[i])
+		}
+		if cl, ok := e.cfg.loader.(chainLoader); ok {
+			roots = append(roots, cl.roots...)
+			e.cfg.loader = ChainLoader(roots, cl.namespaces)
+		} else {
+			if e.cfg.loader != nil {
+				roots = append(roots, e.cfg.loader)
+			}
+			e.cfg.loader = ChainLoader(roots, nil)
+		}
+	}
 	setError := func(msg string) {
 		if e.cfg.err == nil {
 			e.cfg.err = &Error{Kind: ErrSyntax, Message: msg}

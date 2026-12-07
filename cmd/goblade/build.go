@@ -17,6 +17,12 @@ func runBuild(ctx context.Context, args []string, _ io.Writer, stderr io.Writer)
 	var cfg codegen.Config
 	var patterns, tags string
 	flags.StringVar(&cfg.Views, "views", "resources/blade", "directory containing .blade.html sources")
+	flags.Func("prepend", "prepended view directory (repeatable; last wins)", func(v string) error {
+		if v != "" {
+			cfg.PrependViews = append(cfg.PrependViews, v)
+		}
+		return nil
+	})
 	flags.StringVar(&cfg.Out, "out", "viewsgen", "generated Go package directory")
 	flags.StringVar(&cfg.Package, "pkg", "", "generated package name (default: output directory name)")
 	flags.StringVar(&patterns, "types", "", "comma-separated Go package patterns (empty disables discovery)")

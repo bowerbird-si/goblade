@@ -385,13 +385,25 @@ func (r *CompiledRuntime) EvalTruth(op, arg int) (bool, error) {
 // ExecStmts executes the pre-parsed statements of a generated operation.
 func (r *CompiledRuntime) ExecStmts(op int) error { return r.frame.Scope.Exec(r.ops[op].Steps) }
 
+func (e *Engine) prependedOverrides(key string) bool {
+	if len(e.cfg.prepended) == 0 || strings.Contains(key, "::") {
+		return false
+	}
+	for i := len(e.cfg.prepended) - 1; i >= 0; i-- {
+		if e.cfg.prepended[i].Exists(key) {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) resolveView(key string, b *budget.Budget) (*compiledView, error) {
 	if err := ValidateViewName(key); err != nil {
 		return nil, err
 	}
 	a := e.artifacts[key]
-	runtimeTransforms := e.cfg.hasPrecompilers
-	if a != nil && !runtimeTransforms {
+	runtimeTransforms := e.cfg.hasPrecompilers || len(e.cfg.echoTransforms) > 0
+	if a != nil && !runtimeTransforms && !e.prependedOverrides(key) {
 		if err := b.CheckCancellation(); err != nil {
 			return nil, err
 		}

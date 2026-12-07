@@ -363,6 +363,11 @@ func (c *formatCall) result(x any) (value.Value, error) {
 		}
 		x = string(v)
 	case php.PhpValue:
+		if v.Kind() == php.KindObject {
+			if arr, ok := v.Interface().(*php.PhpArray); ok {
+				return c.phpArrayResult(arr, true)
+			}
+		}
 		out, err := c.result(v.Interface())
 		if err == nil && v.Kind() == php.KindObject {
 			obj, ok := out.Unwrap().(*collections.Collection)
@@ -378,29 +383,7 @@ func (c *formatCall) result(x any) (value.Value, error) {
 			x = v.Float64()
 		}
 	case *php.PhpArray:
-		if err := c.items(v.Len()); err != nil {
-			return value.Value{}, err
-		}
-		if err := c.b.ChargeWork(v.Len()); err != nil {
-			return value.Value{}, err
-		}
-		entries := make([]collections.Entry, 0, v.Len())
-		for _, e := range v.Entries() {
-			item, err := c.result(e.Value)
-			if err != nil {
-				return value.Value{}, err
-			}
-			var k any = e.Key.String()
-			if e.Key.IsInt() {
-				k = e.Key.Int64()
-			}
-			entries = append(entries, collections.Entry{Key: k, Value: item.Unwrap()})
-		}
-		out, err := collections.New(entries, c.b)
-		if err == nil && php.Value(v).Kind() == php.KindObject {
-			return value.Wrap(phpDecodedObject{out}), nil
-		}
-		return value.Wrap(out), err
+		return c.phpArrayResult(v, php.Value(v).Kind() == php.KindObject)
 	case []string:
 		n := 0
 		for _, s := range v {
@@ -422,6 +405,32 @@ func (c *formatCall) result(x any) (value.Value, error) {
 	// Only the host's explicit trust boundary constructs trusted HTML. The
 	// library's HTML-shaped output, including Markdown and JS, stays plain.
 	return value.Wrap(x), nil
+}
+
+func (c *formatCall) phpArrayResult(v *php.PhpArray, isObject bool) (value.Value, error) {
+	if err := c.items(v.Len()); err != nil {
+		return value.Value{}, err
+	}
+	if err := c.b.ChargeWork(v.Len()); err != nil {
+		return value.Value{}, err
+	}
+	entries := make([]collections.Entry, 0, v.Len())
+	for _, e := range v.Entries() {
+		item, err := c.result(e.Value)
+		if err != nil {
+			return value.Value{}, err
+		}
+		var k any = e.Key.String()
+		if !isObject && e.Key.IsInt() {
+			k = e.Key.Int64()
+		}
+		entries = append(entries, collections.Entry{Key: k, Value: item.Unwrap()})
+	}
+	out, err := collections.New(entries, c.b)
+	if err == nil && isObject {
+		return value.Wrap(phpDecodedObject{out}), nil
+	}
+	return value.Wrap(out), err
 }
 
 func badFormat(msg string) error { return fmt.Errorf("formatting: %s", msg) }

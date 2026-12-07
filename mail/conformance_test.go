@@ -94,6 +94,54 @@ func TestConformance(t *testing.T) {
 	}
 }
 
+func TestMarkdownDifferential(t *testing.T) {
+	inputsFile := testfixture.Path(t, "../../oxblade/conformance", "markdown", "inputs.json")
+	root := filepath.Dir(inputsFile)
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	var inputs []string
+	if err := json.Unmarshal(read("inputs.json"), &inputs); err != nil {
+		t.Fatal(err)
+	}
+	var oracle struct {
+		Mail           []string `json:"mail"`
+		MailTableCells map[string]struct {
+			Input    string `json:"input"`
+			Expected string `json:"expected"`
+		} `json:"mail_table_cells"`
+	}
+	if err := json.Unmarshal(read("laravel.json"), &oracle); err != nil {
+		t.Fatal(err)
+	}
+	if len(inputs) != 1077 || len(oracle.Mail) != 1076 || len(oracle.MailTableCells) != 75 {
+		t.Fatalf("unexpected markdown differential counts: inputs=%d mail=%d table_cells=%d",
+			len(inputs), len(oracle.Mail), len(oracle.MailTableCells))
+	}
+	for i, want := range oracle.Mail {
+		got, err := Markdown(inputs[i])
+		if err != nil {
+			t.Fatalf("mail[%d] error: %v", i, err)
+		}
+		if got.String() != want {
+			t.Fatalf("mail[%d] input %q\n got: %q\nwant: %q", i, inputs[i], got.String(), want)
+		}
+	}
+	for name, tc := range oracle.MailTableCells {
+		got, err := Markdown(tc.Input)
+		if err != nil {
+			t.Fatalf("mail_table_cells[%s] error: %v", name, err)
+		}
+		if got.String() != tc.Expected {
+			t.Fatalf("mail_table_cells[%s] input %q\n got: %q\nwant: %q", name, tc.Input, got.String(), tc.Expected)
+		}
+	}
+}
+
 func checkBytes(t *testing.T, got, want string) {
 	t.Helper()
 	if got == want {

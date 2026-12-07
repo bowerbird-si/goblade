@@ -655,7 +655,7 @@ func (w *walker) runComponent(s *scope, n *ast.Node, key string, data *scope) {
 			}
 		}
 		if name != "" {
-			data.set(name, term{tag: "slot"}, false)
+			data.set(camel(name), term{tag: "slot"}, false)
 		}
 	}
 	w.a.view(key, w.a.globals(), data, append([]map[string]term{frame}, w.ancestors...), w.insertion(n))

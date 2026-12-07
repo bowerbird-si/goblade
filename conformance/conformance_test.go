@@ -282,22 +282,25 @@ type fixtureSetup struct {
 		Level   int
 		Message string
 	} `json:"expected_warnings"`
-	Fragment     *string
-	FragmentIf   *bool `json:"fragment_if"`
-	Fragments    json.RawMessage
-	DoubleEncode *bool `json:"double_encode"`
-	Sections     bool
-	Register     string
-	Session      map[string]any
-	OldInput     map[string]any `json:"old_input"`
-	Context      map[string]any
-	User         *oracleUser
-	Abilities    map[string]bool
-	Environment  string
-	URL          string
-	Vite         string
-	Translation  *struct{ Locale, Fallback string }
-	translator   *translate.Translator
+	Fragment           *string
+	FragmentIf         *bool `json:"fragment_if"`
+	Fragments          json.RawMessage
+	DoubleEncode       *bool `json:"double_encode"`
+	Sections           bool
+	SharedSectionViews []string `json:"shared_section_views"`
+	PrependLocations   []string `json:"prepend_locations"`
+	Register           string
+	Session            map[string]any
+	OldInput           map[string]any `json:"old_input"`
+	Context            map[string]any
+	User               *oracleUser
+	Abilities          map[string]bool
+	Environment        string
+	URL                string
+	Vite               string
+	Translation        *struct{ Locale, Fallback string }
+	translator         *translate.Translator
+	prependedViews     []map[string]string
 }
 
 func readSetup(t *testing.T, dir string) (out fixtureSetup) {
@@ -322,7 +325,11 @@ func readSetup(t *testing.T, dir string) (out fixtureSetup) {
 		t.Fatal("conflicting expected errors")
 	}
 	if len(out.ExpectedWarnings) > 0 && out.ExpectedError != "ErrorException" {
-		t.Fatal("no Goblade equivalent for expected PHP warnings")
+		for _, w := range out.ExpectedWarnings {
+			if w.Level != 8192 { // PHP E_DEPRECATED warnings do not fail rendering.
+				t.Fatal("no Goblade equivalent for expected PHP warnings")
+			}
+		}
 	}
 	// The PHP fixture runner substitutes the case's lang/ directory.
 	// Missing and nested translation fixtures intentionally have no dictionary.
@@ -333,6 +340,23 @@ func readSetup(t *testing.T, dir string) (out fixtureSetup) {
 			t.Fatal(err)
 		}
 		out.translator = tr
+	}
+	for _, loc := range out.PrependLocations {
+		locDir := filepath.Join(dir, loc)
+		locViews := make(map[string]string)
+		for rel, file := range walkFiles(t, locDir, false) {
+			stem, ok := strings.CutSuffix(rel, ".blade.html")
+			if !ok {
+				continue
+			}
+			view := strings.ReplaceAll(stem, "/", ".")
+			src := readFile(t, file)
+			if !utf8.Valid(src) {
+				t.Fatalf("%s is not UTF-8", file)
+			}
+			locViews[view] = string(src)
+		}
+		out.prependedViews = append(out.prependedViews, locViews)
 	}
 	return out
 }

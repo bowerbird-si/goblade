@@ -103,15 +103,15 @@ func TestMigrationRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	if total != 1015 {
-		t.Errorf("want 1015 PHP templates, got %d", total)
+	if total != 1108 {
+		t.Errorf("want 1108 PHP templates, got %d", total)
 	}
 	if clean+pending != total || matched+errorMatched+renderExcluded != clean || checked+expectedDiagnostics != clean {
 		t.Errorf("incomplete coverage: clean=%d pending=%d, renders=%d+%d+%d, checks=%d+%d",
 			clean, pending, matched, errorMatched, renderExcluded, checked, expectedDiagnostics)
 	}
-	if clean < 878 || matched < 868 || errorMatched < 5 || checked < 877 || renderExcluded > 5 {
-		t.Errorf("migration coverage regressed: clean=%d (min 878), byte-matched=%d (min 868), error-matched=%d (min 5), checked=%d (min 877), exclusions=%d (max 5)",
+	if clean < 900 || matched < 890 || errorMatched < 5 || checked < 899 || renderExcluded > 6 {
+		t.Errorf("migration coverage regressed: clean=%d (min 900), byte-matched=%d (min 890), error-matched=%d (min 5), checked=%d (min 899), exclusions=%d (max 6)",
 			clean, matched, errorMatched, checked, renderExcluded)
 	}
 }

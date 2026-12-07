@@ -36,8 +36,33 @@ type viewRun struct {
 	slots     *slotCapture
 }
 
-func newSession(e *Engine, ctx context.Context, p preparedRender, repanic bool) *session {
-	return &session{engine: e, repanic: repanic, ctx: ctx, b: p.budget, root: p.scope, globals: p.globals, state: &RenderState{}}
+func newSession(e *Engine, ctx context.Context, p preparedRender, state *RenderState, repanic bool) *session {
+	if state == nil {
+		state = &RenderState{}
+	}
+	return &session{engine: e, repanic: repanic, ctx: ctx, b: p.budget, root: p.scope, globals: p.globals, state: state}
+}
+
+func (s *session) getSection(name string) (render.Capture, bool) {
+	if s.state != nil && s.state.sharedSections {
+		return s.state.getSection(name)
+	}
+	c, ok := s.sections[name]
+	return c, ok
+}
+
+func (s *session) setSection(name string, body render.Capture) {
+	if s.state != nil && s.state.sharedSections {
+		s.state.setSection(name, body)
+		return
+	}
+	if _, exists := s.sections[name]; !exists {
+		s.sectionOrder = append(s.sectionOrder, name)
+	}
+	if s.sections == nil {
+		s.sections = make(map[string]render.Capture)
+	}
+	s.sections[name] = body
 }
 
 func (s *session) enter() (func(), error) {

@@ -1,0 +1,5 @@
+@let(rhs := {slot: [{[3]: 4}]})
+@let(a := rhs['slot'][0])
+@foreach(k, v in a)
+    {{ k == 3 ? 'Y' : 'N' }}:{{ v }}
+@endforeach

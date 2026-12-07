@@ -1,0 +1,7 @@
+@code
+    inner := collect([5]).put(3, 4).all()
+    a := [inner]
+    b := a[0]
+@endcode
+@foreach(k, v in a[0]){{ k == 3 ? 'Y' : 'N' }}@endforeach
+@foreach(k, v in b){{ k == 3 ? 'Y' : 'N' }}@endforeach

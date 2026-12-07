@@ -89,6 +89,21 @@ func Build(ctx context.Context, c Config) (err error) {
 	if err != nil {
 		return err
 	}
+	for _, prep := range append(slices.Clone(rules.PrependViews), c.PrependViews...) {
+		if prep == "" {
+			continue
+		}
+		pRoot, _, err := rootfs.Open(relative(dir, prep), false)
+		if err != nil {
+			return err
+		}
+		overrides, scanErr := scanViews(pRoot, c.MaxSourceBytes)
+		pRoot.Close()
+		if scanErr != nil {
+			return scanErr
+		}
+		maps.Copy(views, overrides)
+	}
 	out, _, err := rootfs.Open(outPath, !c.Check)
 	if c.Check && errors.Is(err, fs.ErrNotExist) {
 		return ErrStale

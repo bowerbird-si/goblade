@@ -196,7 +196,7 @@ func (v *viewRun) test(op *ir.Op, f render.Frame) (bool, error) {
 		if op.Name == "hasstack" {
 			return v.stacks[name] != nil, nil
 		}
-		section, ok := v.sections[name]
+		section, ok := v.getSection(name)
 		if err = v.b.ChargeWork(len(section.Text)); err != nil {
 			return false, err
 		}

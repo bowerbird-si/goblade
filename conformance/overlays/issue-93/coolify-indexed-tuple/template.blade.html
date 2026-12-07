@@ -1,0 +1,9 @@
+@let(statuses := {[10]: ['Ready', 'success'], [20]: ['Down', 'error']})
+@foreach(id in [10, 20])
+    @code(status := statuses[id][0]; tone := statuses[id][1])
+    {{ status }}:{{ tone }}|
+@endforeach
+@foreach(id in [20, 10])
+    @code(status := statuses[id][0]; tone := statuses[id][1])
+    @if(tone == 'error'){{ status }}@else{{ tone }}@endif|
+@endforeach

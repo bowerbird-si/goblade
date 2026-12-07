@@ -56,6 +56,24 @@ func readData(t *testing.T, c fixture, setup fixtureSetup) map[string]any {
 		if user, ok := out["user"].(*collections.Collection); ok {
 			out["user"] = fixtureUser{fixtureField(user, "admin").(bool)}
 		}
+		if action, ok := out["action"].(*collections.Collection); ok {
+			out["action"] = fixtureAction{action}
+		}
+	}
+	return out
+}
+
+type fixtureAction struct{ attrs *collections.Collection }
+
+func (a fixtureAction) GetExtraAttributes() map[string]any {
+	out := make(map[string]any)
+	if a.attrs != nil {
+		for i := range a.attrs.Len() {
+			k, v := a.attrs.At(i)
+			if s, ok := k.Unwrap().(string); ok {
+				out[s] = v.Unwrap()
+			}
+		}
 	}
 	return out
 }

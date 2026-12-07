@@ -1,0 +1,6 @@
+@code
+    actionAttributes := collect(action.GetExtraAttributes())
+    desc := php.trim(php.strval(actionAttributes.get('aria-describedby') ?? '') + ' group result')
+    actionAttributes = actionAttributes.put('aria-describedby', desc)
+@endcode
+{{ actionAttributes.get('aria-describedby') }}|{{ action.GetExtraAttributes()['aria-describedby'] }}

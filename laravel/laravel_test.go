@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/bowerbird-si/goblade"
@@ -237,5 +240,39 @@ func TestWithRequestForBareRoute(t *testing.T) {
 	})
 	if got := request(app, "/"); got.Code != 200 || got.Body.String() != "bare-token" {
 		t.Fatalf("bare route = %d %q", got.Code, got.Body.String()[:min(400, got.Body.Len())])
+	}
+}
+
+func TestPrependedLocations(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "banner.blade.html"), []byte("dir-banner"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	baseFS := fstest.MapFS{
+		"page.blade.html":   {Data: []byte("@include('banner')|@include('footer')|@include('extra')")},
+		"banner.blade.html": {Data: []byte("base-banner")},
+		"footer.blade.html": {Data: []byte("base-footer")},
+		"extra.blade.html":  {Data: []byte("base-extra")},
+	}
+	overlayFS := fstest.MapFS{
+		"banner.blade.html": {Data: []byte("fs-banner")},
+		"footer.blade.html": {Data: []byte("fs-footer")},
+	}
+	app := openApp(t, laravel.Options{
+		Env: appEnv(t.TempDir(), false), Logger: quietLogger(),
+		Packages: []laravel.Package{blade.Package(
+			blade.WithFS(baseFS),
+			blade.WithPrependedFS(overlayFS),
+			blade.WithPrependedDir(dir),
+			blade.WithPrependedLoader(goblade.MemoryLoader(map[string]string{"extra": "loader-extra"})),
+		)},
+	})
+	got, err := blade.Render(app.Context(t.Context()), "page", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "dir-banner|fs-footer|loader-extra"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

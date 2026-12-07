@@ -1,0 +1,13 @@
+@code
+    list := collect(details)
+    seen := ''
+    for key, detail := range details {
+        first := collect(list.get(0))
+        seen = seen + php.strval(first.get('class') ?? 'none') + '|'
+        item := collect(detail)
+        item = item.put('element', item.get('element') ?? 'span')
+        item = item.put('class', item.get('class') ?? 'text-reset')
+        list = list.put(key, item.all())
+    }
+@endcode
+@json(list.all())|{{ seen }}

@@ -16,6 +16,7 @@ import (
 // Config configures a catalog build.
 type Config struct {
 	Views, Out, Package, Dir, ConfigFile, GOOS, GOARCH string
+	PrependViews                                       []string
 	Tags, Packages                                     []string
 	MaxSourceBytes, MaxParseDepth                      int
 	Check, Prune                                       bool
@@ -23,8 +24,9 @@ type Config struct {
 
 type buildRules struct {
 	Laravel          bool
-	VerifyTransforms bool `toml:"verify_transforms"`
-	AllowInvalid     bool `toml:"allow_invalid"`
+	VerifyTransforms bool     `toml:"verify_transforms"`
+	AllowInvalid     bool     `toml:"allow_invalid"`
+	PrependViews     []string `toml:"prepend_views"`
 	Directives       map[string]string
 	Regions          map[string]string
 	Conditions       []string

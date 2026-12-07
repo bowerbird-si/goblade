@@ -519,3 +519,33 @@ func TestIncrementalStarterModelTypeCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoopAndNullMigrationSoundness(t *testing.T) {
+	// Nullable local reassigned inside a loop must not fold $n === null to !isset(nil).
+	r, err := Template("nullable.blade.php", `@php($n = null)@foreach([1, 2] as $i){{ $n === null ? 1 : 0 }}@php($n = $i)@endforeach`, Config{})
+	if err != nil || r.Report.Pending != 0 {
+		t.Fatalf("nullable loop: %+v, %v", r, err)
+	}
+	if strings.Contains(r.Template, "isset(nil)") {
+		t.Fatalf("folded nullable local to nil: %q", r.Template)
+	}
+
+	// Escaped or mutated PHP loop counters and aliased foreach vars must be marked pending.
+	for _, tc := range []struct {
+		name, src string
+	}{
+		{"for counter reused", `@php($i = 8)@for($i = 0; $i < 2; $i++)@endfor{{ $i }}`},
+		{"for body mutated", `@php($i = 8)@for($i = 0; $i < 2; $i++){{ $i }}@php($i = "a")@endfor|{{ $i }}`},
+		{"foreach alias", `@foreach([6, 7] as $i => $i){{ $i }}@endforeach`},
+		{"foreach escaped key", `@foreach([3 => 'x'] as $k => $v)@endforeach{{ $k }}`},
+		{"data_get wildcard", `{{ data_get($rows, ['*.name']) }}`},
+		{"data_get collection default", `{{ data_get([], 'missing', collect([])) }}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := Template("page.blade.php", tc.src, Config{})
+			if err != nil || res.Report.Pending == 0 {
+				t.Fatalf("expected pending marker for %s: got %q pending=%d err=%v", tc.name, res.Template, res.Report.Pending, err)
+			}
+		})
+	}
+}

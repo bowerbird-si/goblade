@@ -1,0 +1,12 @@
+@code
+    n := 0.5
+    for i := 0; i < 2; i += 1 {
+        if php.boolval(flag) {
+            n = php.floatval(x)
+            break
+        }
+        n = 0.0
+    }
+    n += 1.0
+@endcode
+{{ php.blade_echo(n) }}

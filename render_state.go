@@ -1,12 +1,84 @@
 package goblade
 
-import "sync"
+import (
+	"slices"
+	"sync"
 
-// RenderState stores extension values shared inside one render only. A
-// directive can pass its State to StateSet and StateGet, including from goroutines.
+	"github.com/bowerbird-si/goblade/internal/render"
+)
+
+// RenderState stores extension values and optional shared sections across
+// renders in one request. Pass a state created with NewRenderState via
+// WithRenderState. Extension callbacks may call StateSet and StateGet from goroutines.
 type RenderState struct {
-	mu     sync.RWMutex
-	values map[any]any
+	mu             sync.RWMutex
+	values         map[any]any
+	sharedSections bool
+	sections       map[string]render.Capture
+	sectionOrder   []string
+}
+
+// RenderStateOption configures a RenderState created with NewRenderState.
+type RenderStateOption func(*RenderState)
+
+// WithSharedSections opts into sharing completed Blade sections across renders
+// that reuse the same RenderState via WithRenderState. Sections remain
+// render-local by default.
+func WithSharedSections() RenderStateOption {
+	return func(s *RenderState) { s.sharedSections = true }
+}
+
+// NewRenderState creates a request-scoped RenderState, for example
+// NewRenderState(WithSharedSections()) to share completed sections across renders.
+func NewRenderState(opts ...RenderStateOption) *RenderState {
+	s := &RenderState{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s
+}
+
+func (s *RenderState) getSection(name string) (render.Capture, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c, ok := s.sections[name]
+	if !ok {
+		return render.Capture{}, false
+	}
+	if len(c.Parents) > 0 {
+		c.Parents = slices.Clone(c.Parents)
+	}
+	return c, true
+}
+
+func (s *RenderState) setSection(name string, body render.Capture) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sections == nil {
+		s.sections = make(map[string]render.Capture)
+	}
+	if _, exists := s.sections[name]; !exists {
+		s.sectionOrder = append(s.sectionOrder, name)
+	}
+	if len(body.Parents) > 0 {
+		body.Parents = slices.Clone(body.Parents)
+	}
+	s.sections[name] = body
+}
+
+func (s *RenderState) snapshotSections() (map[string]string, []Section) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	byName := make(map[string]string, len(s.sections))
+	ordered := make([]Section, 0, len(s.sectionOrder))
+	for _, k := range s.sectionOrder {
+		text := s.sections[k].Text
+		byName[k] = text
+		ordered = append(ordered, Section{Name: k, Text: text})
+	}
+	return byName, ordered
 }
 
 type stateIdentity struct{ _ byte }

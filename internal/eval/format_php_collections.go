@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"strconv"
 
 	"github.com/bowerbird-si/goblade/internal/collections"
 	"github.com/bowerbird-si/goblade/internal/value"
@@ -168,6 +169,16 @@ func phpKey(v value.Value) (any, error) {
 type phpDecodedObject struct{ *collections.Collection }
 
 func (phpDecodedObject) GobladeObject() {}
+
+// At exposes JSON object property names as strings, matching PHP stdClass
+// iteration even for numeric property names like "2".
+func (o phpDecodedObject) At(i int) (value.Value, value.Value) {
+	k, v := o.Collection.At(i)
+	if k.Kind() == value.KindInt {
+		return value.Wrap(strconv.FormatInt(reflect.ValueOf(k.Unwrap()).Int(), 10)), v
+	}
+	return k, v
+}
 
 func phpArrayColumn(c *formatCall, rows, column value.Value, indices ...value.Value) (any, error) {
 	input, err := value.Iter(rows, c.b)

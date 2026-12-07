@@ -76,6 +76,12 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 	if setup.Register == "extensions" {
 		options = append(options,
 			goblade.WithPrecompiler(prepareExtensionSource),
+			goblade.WithEchoSourceTransform(func(expr string) (string, error) {
+				if strings.TrimSpace(expr) == "echo_source" {
+					return "'ECHO_SOURCE_REWRITTEN'", nil
+				}
+				return expr, nil
+			}),
 			goblade.WithDirectiveFunc("pair", func(ctx *goblade.DirectiveContext) (goblade.HTML, error) {
 				if len(ctx.Args) != 2 {
 					return goblade.HTML{}, fmt.Errorf("@pair expects two values")
@@ -103,6 +109,9 @@ func fixtureOptions(views map[string]string, setup fixtureSetup) []goblade.Optio
 	if setup.DoubleEncode != nil && !*setup.DoubleEncode {
 		options = append(options, goblade.WithoutDoubleEncoding())
 	}
+	for _, prepended := range setup.prependedViews {
+		options = append(options, goblade.WithPrependedLoader(goblade.MemoryLoader(prepended)))
+	}
 	return options
 }
 
@@ -114,6 +123,24 @@ func renderFixtureWith(views map[string]string, data map[string]any, setup fixtu
 	e := goblade.New(append(fixtureOptions(views, setup), extra...)...)
 	bindPaginators(context.Background(), data, e)
 	opts := []goblade.RenderOption{goblade.StrictMissingKeys(setup.ExpectedError == "ErrorException"), goblade.WithCompiledStats(stats)}
+	if setup.SharedSectionViews != nil {
+		state := goblade.NewRenderState(goblade.WithSharedSections())
+		opts = append(opts, goblade.WithRenderState(state))
+		var out strings.Builder
+		for _, view := range setup.SharedSectionViews {
+			part, err := e.Render(view, data, opts...)
+			if err != nil {
+				return "", err
+			}
+			out.WriteString(part)
+		}
+		mainPart, err := e.Render("template", data, opts...)
+		if err != nil {
+			return "", err
+		}
+		out.WriteString(mainPart)
+		return out.String(), nil
+	}
 	if setup.Sections {
 		sections, err := e.RenderSectionList("template", data, opts...)
 		if err != nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/format"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -229,7 +230,34 @@ func (m *migration) fragment(src string, base int, lexed lexer.Result) string {
 			}
 		case lexer.Directive:
 			kind = "directive"
+			if end, ok := ends[i]; ok && words("foreach forelse for while")[t.Name] {
+				for v := range assignedVarsInTokens(src, lexed.Tokens[i+1:end]) {
+					if _, exists := m.bindings[v]; exists {
+						m.bindings[v] = ""
+					}
+				}
+			}
 			converted, locals, err = m.directive(t, raw, body)
+			if err == nil && len(locals) > 0 && words("foreach forelse for")[t.Name] {
+				if end, ok := ends[i]; ok {
+					loopVars := make(map[string]bool, len(locals))
+					for _, local := range locals {
+						loopVars[local.Text] = true
+					}
+					if t.Name == "for" {
+						assigned := assignedVarsInTokens(src, lexed.Tokens[i+1:end])
+						for v := range loopVars {
+							if assigned[v] {
+								err = fmt.Errorf("PHP @for mutates loop variable $%s inside body", v)
+								break
+							}
+						}
+					}
+					if err == nil && readsVarsAfterLoop(src, lexed.Tokens, ends, end+1, len(lexed.Tokens), loopVars) {
+						err = fmt.Errorf("PHP @%s loop variable escapes the loop", t.Name)
+					}
+				}
+			}
 			if canonical := canonicalEnds[i]; canonical != "" && canonical != t.Name && err == nil {
 				converted = "@" + canonical + converted[1+len(t.Name):]
 			}
@@ -305,7 +333,7 @@ func blockEnds(tokens []lexer.Token, table *lexer.Table) (map[int]int, map[int]s
 			}
 		}
 		spec, _ := table.Lookup(t.Name)
-		if len(spec.Ends) == 0 || t.Body == nil && t.Name == "empty" {
+		if len(spec.Ends) == 0 || t.Body == nil && t.Name == "empty" || t.Body != nil && t.Name == "php" {
 			continue
 		}
 		if t.Body != nil && words("section slot lang")[t.Name] {
@@ -470,6 +498,9 @@ func (m *migration) directive(t lexer.Token, raw, body string) (string, []*php.N
 		var n []*php.Node
 		n, err = php.Loop(body)
 		if err == nil {
+			if len(n) == 3 && n[1].Text == n[2].Text {
+				return "", nil, fmt.Errorf("PHP foreach key and value alias the same variable $%s", n[1].Text)
+			}
 			var seq expression
 			seq, err = m.expr(n[0])
 			ns := []string{variable(n[1].Text)}
@@ -589,7 +620,11 @@ func (m *migration) assignment(n *php.Node, declare bool) (string, error) {
 		if declare {
 			op = ":="
 		}
-		m.bindings[lhs] = a.kind
+		if a.kind == "nil" {
+			m.bindings[lhs] = ""
+		} else {
+			m.bindings[lhs] = a.kind
+		}
 	} else if op == ".=" {
 		return name + " = " + strval(m.typed(name, m.bindings[lhs], lhs)) + " + " + strval(a), nil
 	}
@@ -839,4 +874,210 @@ func simpleInt(n *php.Node) (int64, bool) {
 		return a + b, ok && ok2
 	}
 	return 0, false
+}
+
+func assignedVarsInTokens(src string, tokens []lexer.Token) map[string]bool {
+	out := make(map[string]bool)
+	for _, t := range tokens {
+		if t.Body == nil {
+			continue
+		}
+		body := t.Body.Slice(src)
+		switch {
+		case t.Kind == lexer.PHP && !strings.HasPrefix(t.Span.Slice(src), "<?="):
+			if stmts, err := php.Statements(body); err == nil {
+				for _, s := range stmts {
+					if s.Kind == "assignment" && len(s.Args) > 0 && s.Args[0].Kind == "var" {
+						out[s.Args[0].Text] = true
+					}
+				}
+			}
+		case t.Kind == lexer.Directive && t.Name == "php":
+			if stmts, err := php.Statements(body); err == nil {
+				for _, s := range stmts {
+					if s.Kind == "assignment" && len(s.Args) > 0 && s.Args[0].Kind == "var" {
+						out[s.Args[0].Text] = true
+					}
+				}
+			}
+		case t.Kind == lexer.Directive && (t.Name == "foreach" || t.Name == "forelse"):
+			if n, err := php.Loop(body); err == nil {
+				for _, local := range n[1:] {
+					out[local.Text] = true
+				}
+			}
+		case t.Kind == lexer.Directive && t.Name == "for":
+			if n, err := php.For(body); err == nil && len(n) > 0 && len(n[0].Args) > 0 && n[0].Args[0].Kind == "var" {
+				out[n[0].Args[0].Text] = true
+			}
+		}
+	}
+	return out
+}
+
+func nodeReadsVars(n *php.Node, vars map[string]bool) bool {
+	if n == nil || len(vars) == 0 {
+		return false
+	}
+	switch n.Kind {
+	case "var":
+		return vars[n.Text]
+	case "string", "here":
+		if parts, err := php.DecodeString(n.Text, n.Kind == "here", true); err == nil {
+			for i := 1; i < len(parts); i += 2 {
+				if vars[parts[i]] {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, arg := range n.Args {
+		if nodeReadsVars(arg, vars) {
+			return true
+		}
+	}
+	return false
+}
+
+var phpVarMention = regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*)`)
+
+func rawMentionsVars(text string, vars map[string]bool) bool {
+	for _, m := range phpVarMention.FindAllStringSubmatch(text, -1) {
+		if vars[m[1]] {
+			return true
+		}
+	}
+	return false
+}
+
+func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, start, stop int, vars map[string]bool) bool {
+	remaining := maps.Clone(vars)
+	for j := start; j < stop && len(remaining) > 0; j++ {
+		t := tokens[j]
+		switch t.Kind {
+		case lexer.Text, lexer.Comment, lexer.Verbatim, lexer.Escaped:
+			continue
+		case lexer.Echo:
+			if t.Body == nil {
+				continue
+			}
+			body := t.Body.Slice(src)
+			if ns, err := php.Expressions(body); err == nil {
+				for _, n := range ns {
+					if nodeReadsVars(n, remaining) {
+						return true
+					}
+				}
+			} else if rawMentionsVars(body, remaining) {
+				return true
+			}
+		case lexer.Tag:
+			if rawMentionsVars(t.Span.Slice(src), remaining) {
+				return true
+			}
+		case lexer.PHP:
+			if t.Body == nil {
+				continue
+			}
+			body := t.Body.Slice(src)
+			if strings.HasPrefix(t.Span.Slice(src), "<?=") {
+				if rawMentionsVars(body, remaining) {
+					return true
+				}
+				continue
+			}
+			stmts, err := php.Statements(body)
+			if err != nil {
+				if rawMentionsVars(body, remaining) {
+					return true
+				}
+				continue
+			}
+			for _, s := range stmts {
+				if s.Kind == "assignment" && s.Text == "=" && len(s.Args) == 2 && s.Args[0].Kind == "var" {
+					if nodeReadsVars(s.Args[1], remaining) {
+						return true
+					}
+					delete(remaining, s.Args[0].Text)
+					continue
+				}
+				if nodeReadsVars(s, remaining) {
+					return true
+				}
+			}
+		case lexer.Directive:
+			if t.Body == nil {
+				continue
+			}
+			body := t.Body.Slice(src)
+			switch t.Name {
+			case "php":
+				stmts, err := php.Statements(body)
+				if err != nil {
+					if rawMentionsVars(body, remaining) {
+						return true
+					}
+					continue
+				}
+				for _, s := range stmts {
+					if s.Kind == "assignment" && s.Text == "=" && len(s.Args) == 2 && s.Args[0].Kind == "var" {
+						if nodeReadsVars(s.Args[1], remaining) {
+							return true
+						}
+						delete(remaining, s.Args[0].Text)
+						continue
+					}
+					if nodeReadsVars(s, remaining) {
+						return true
+					}
+				}
+			case "for":
+				if n, err := php.For(body); err == nil && len(n) == 3 {
+					if n[0].Kind == "assignment" && n[0].Text == "=" && len(n[0].Args) == 2 && n[0].Args[0].Kind == "var" {
+						if nodeReadsVars(n[0].Args[1], remaining) {
+							return true
+						}
+						delete(remaining, n[0].Args[0].Text)
+					} else if nodeReadsVars(n[0], remaining) {
+						return true
+					}
+					if nodeReadsVars(n[1], remaining) || nodeReadsVars(n[2], remaining) {
+						return true
+					}
+				} else if rawMentionsVars(body, remaining) {
+					return true
+				}
+			case "foreach", "forelse":
+				if n, err := php.Loop(body); err == nil && len(n) >= 2 {
+					if nodeReadsVars(n[0], remaining) {
+						return true
+					}
+					if end, ok := ends[j]; ok {
+						inner := maps.Clone(remaining)
+						for _, local := range n[1:] {
+							delete(inner, local.Text)
+						}
+						if readsVarsAfterLoop(src, tokens, ends, j+1, end, inner) {
+							return true
+						}
+						j = end
+					}
+				} else if rawMentionsVars(body, remaining) {
+					return true
+				}
+			default:
+				if ns, err := php.Expressions(body); err == nil {
+					for _, n := range ns {
+						if nodeReadsVars(n, remaining) {
+							return true
+						}
+					}
+				} else if rawMentionsVars(body, remaining) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

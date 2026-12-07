@@ -16,6 +16,21 @@ status = "diverged"
 reason = "Goblade does not reproduce Laravel’s substring replacement of an earlier directive after an ASCII word byte."
 
 [[case]]
+id = "issue-31/converted-comparisons"
+status = "diverged"
+reason = "Go-first comparisons do not implement PHP 8 spaceship (<=>) or mixed numeric/non-numeric string relational ordering."
+
+[[case]]
+id = "issue-31/converted-non-numeric-while-bound"
+status = "diverged"
+reason = "Go-first range and loop bounds reject non-numeric strings rather than comparing numbers against strings."
+
+[[case]]
+id = "placeholder-tokens/verbatim-raw-echo"
+status = "diverged"
+reason = "Goblade does not leak Laravel’s internal @__raw_block_0__ placeholder after @endverbatim; it renders the verbatim body and the adjacent raw echo."
+
+[[case]]
 id = "wp55/non-numeric-prop"
 status = "diverged"
 reason = "Go-first range bounds reject non-numeric strings rather than comparing integer loop counters to strings."

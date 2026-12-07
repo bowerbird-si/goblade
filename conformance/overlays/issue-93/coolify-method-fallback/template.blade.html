@@ -1,0 +1,5 @@
+@let(links := collect([['/docs', 'Docs']]))
+@foreach(step in [0, 1])
+    @code(pair := links.get(step) ?? [nil, nil]; link := pair[0]; label := pair[1])
+    {{ link ?? '-' }}:{{ label ?? '-' }}|
+@endforeach

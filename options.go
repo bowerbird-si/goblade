@@ -25,11 +25,13 @@ type config struct {
 	clock                 func() time.Time
 	withoutDoubleEncoding bool
 	loader                Loader
+	prepended             []Loader
 	translator            Translator
 	locale                string
 	templates             map[string]CompiledTemplate
 	hasPrecompilers       bool
 	precompilers          []func(Source) (string, error)
+	echoTransforms        []func(string) (string, error)
 	limits                limits
 	strictMissingKeys     bool
 	cacheEntries          int
@@ -64,6 +66,7 @@ type renderConfig struct {
 	localeShare       string
 	selectFragment    bool
 	ctx               context.Context
+	state             *RenderState
 	strictMissingKeys bool
 	shared            map[string]any
 	compiledStats     *CompiledStats
@@ -78,6 +81,37 @@ type RenderOption func(*renderConfig)
 
 // WithLoader sets the view source resolver, as in WithLoader(FSLoader(views)).
 func WithLoader(loader Loader) Option { return func(c *config) { c.loader = loader } }
+
+// WithPrependedLoader prepends a view loader ahead of the engine's main loader,
+// as in WithPrependedLoader(DirLoader("themes/dark", true)). Each call prepends
+// ahead of earlier prepends, so the last prepended loader is searched first.
+// Namespaced lookups keep their registered fallback namespaces.
+func WithPrependedLoader(loader Loader) Option {
+	return func(c *config) {
+		if loader != nil {
+			c.prepended = append(c.prepended, loader)
+		}
+	}
+}
+
+// WithEchoSourceTransform appends a source transform applied to the expression
+// source inside each escaped echo (`{{ ... }}`) before parsing. Raw echoes,
+// escaped `@{{ ... }}`, `@verbatim` blocks, and comments are not rewritten.
+// Rewritten templates are bounded by MaxSourceBytes and charged to MaxWork.
+func WithEchoSourceTransform(fn func(string) (string, error)) Option {
+	return func(c *config) {
+		if fn != nil {
+			c.echoTransforms = append(c.echoTransforms, fn)
+		}
+	}
+}
+
+// WithRenderState attaches a request-scoped RenderState to a render, for example
+// Render("page", data, WithRenderState(state)) to share sections or extension
+// state across multiple renders in the same response.
+func WithRenderState(state *RenderState) RenderOption {
+	return func(c *renderConfig) { c.state = state }
+}
 
 // WithTranslator installs a dictionary or adapter, as in New(WithTranslator(translator)).
 // Nil uses the built-in translator, which treats missing keys as literal messages.

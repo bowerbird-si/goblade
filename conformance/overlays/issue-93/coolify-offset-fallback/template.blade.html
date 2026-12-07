@@ -1,0 +1,5 @@
+@let(badges := {action: ['Needs action', 'warning']})
+@foreach(step in ['action', 'missing'])
+    @code(pair := php.offset_coalesce(badges, step) ?? ['Not checked yet', 'neutral']; label := pair[0]; tone := pair[1])
+    {{ label }}:{{ tone }}|
+@endforeach
