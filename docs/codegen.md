@@ -27,6 +27,7 @@ Rendering does not require the source files for compatible generated views. They
 | Flag | Default and use |
 | --- | --- |
 | `--views` | `resources/blade`. Read `*.blade.html` recursively. For instance, `articles/show.blade.html` becomes `articles.show` and `vendor/ui/card.blade.html` becomes `ui::card`. |
+| `--prepend` | Prepended view directories (`prepend_views` in TOML) checked before `--views` when resolving overrides. |
 | `--out` | `viewsgen`. Write a dedicated Go package. |
 | `--pkg` | Output directory basename. Set it if the directory name is not a Go identifier or if an existing package uses a different name. |
 | `--types`, `--go-pkg` | Disabled. Pass Go package patterns such as `./...` to discover model types from calls like `Render("account", map[string]any{"user": user})` and discover literal extension registrations. |
@@ -37,7 +38,12 @@ Rendering does not require the source files for compatible generated views. They
 | `--check` | Off. Exit nonzero if generation or pruning would change the output. |
 | `--prune` | On. Remove only obsolete, regular files listed in the ownership manifest and marked with the generated header. |
 
-With model discovery enabled, generated selectors can use direct Go fields, maps, and slices. Unsupported types, mismatched runtime shapes, ambiguous fields, and types that would introduce an import cycle use the cached expression evaluator instead. A type in the output package never needs a self-import.
+With model discovery enabled, generated code lowers direct Go field reads, map/slice indexing, exported Go method calls, and `WithShare` global helper functions without reflection:
+
+- **User methods:** Exported methods on structs (value and addressable pointer receivers), pointers, and named interfaces, including optional leading `context.Context`, `T` or `(T, error)` returns, variadic and defined/typed arguments, chained calls (`user.Profile().DisplayName()`, `user.Profile().Handle`), and optional navigation (`user?.Profile()?.DisplayName()`).
+- **Loop element inference:** `@foreach(u in users)` infers the slice, array, or map element and key types directly from the iterable expression without needing extra `build.toml` entries.
+- **Engine-level `WithShare` globals:** Functions and typed values registered via `goblade.WithShare("formatCents", formatCents)` are discovered alongside render data and lowered to direct Go calls.
+- **Parity & safety:** Field-shadows-method precedence, nil-receiver checks (`IsNilReceiver`), single-execution semantics on chained nil errors (`ErrNilSelect`), depth checks (`EnterCall`/`LeaveCall`), and work accounting (`ChargeMethod`) match the interpreter. Unsupported types, mismatched runtime shapes, ambiguous fields, and types that would introduce an import cycle fall back cleanly to the shared expression evaluator. A type in the output package never needs a self-import.
 
 ## Transforms and custom grammar
 
@@ -69,20 +75,21 @@ For a smoke test, pass `goblade.WithCompiledStats(&stats)` to a render. `Compile
 
 ## Performance and when to use codegen
 
-Both execution paths share the same conformance suite, resource limits, and escaping rules. In the M7 benchmark suite (10 warm string workloads on Linux/amd64, AMD Ryzen 5 3600, Go 1.27.4, `benchstat` across 6 samples), generated code was **1.36× faster** overall (geometric mean `-26.64%` time, `-12.06%` allocations) than the cached-IR interpreter:
+Both execution paths share the same 1,110-case conformance suite, resource limits, and escaping rules. In the M9 benchmark suite (10 warm string workloads on Linux/amd64, AMD Ryzen 5 3600, Go 1.27.4, `benchstat` across 6 samples), generated code was **1.49× faster** overall (geometric mean `-32.88%` time, `-13.81%` allocations) than the cached-IR interpreter, and used **16.40% fewer allocations** than `html/template`:
 
 | Workload | Goblade interpreter | Goblade compiled | Speedup vs. interpreter | Speedup vs. `html/template` |
 | --- | ---: | ---: | ---: | ---: |
-| `Includes1000` (1,000 partials) | 4.63 ms | 2.19 ms | 2.12× (`-52.8%`) | 1.37× (`-26.8%`) |
-| `Loop1000` (1,000 dynamic rows) | 2.50 ms | 1.35 ms | 1.84× (`-45.7%`) | 1.83× (`-45.3%`) |
-| `PlainText` | 2.51 µs | 1.37 µs | 1.82× (`-45.2%`) | 0.19× |
-| `Layout` (inheritance + stack) | 16.6 µs | 10.8 µs | 1.53× (`-34.9%`) | 0.47× |
-| `Interpolation` | 4.04 µs | 2.67 µs | 1.51× (`-33.8%`) | ~ (`0.99×`) |
-| `ComponentsNamedSlots1000` | 16.5 ms | 13.0 ms | 1.27× (`-21.0%`) | 0.38× |
-| `StructToHTML1000` (1,000 Go structs) | 2.38 ms | 2.17 ms | ~ (`1.10×`) | 1.55× (`-35.5%`) |
-| **10-workload geometric mean** | — | — | **1.36× (`-26.6%`)** | **0.64×** |
+| `Includes1000` (1,000 partials) | 4.59 ms | 1.70 ms | 2.70× (`-62.9%`) | 1.74× (`-42.5%`) |
+| `StructToHTML1000` (1,000 Go structs) | 2.76 ms | 1.17 ms | 2.37× (`-57.8%`) | 3.47× (`-71.2%`) |
+| `PlainText` | 1.90 µs | 1.06 µs | 1.78× (`-43.9%`) | 0.21× |
+| `Loop1000` (1,000 dynamic rows) | 1.56 ms | 1.12 ms | 1.39× (`-28.2%`) | 2.44× (`-59.0%`) |
+| `Interpolation` | 3.67 µs | 2.77 µs | 1.33× (`-24.5%`) | ~ (`0.95×`) |
+| `ComponentsNamedSlots1000` | 9.50 ms | 7.30 ms | 1.30× (`-23.2%`) | 0.54× |
+| `Layout` (inheritance + stack) | 10.1 µs | 7.84 µs | 1.29× (`-22.6%`) | 0.43× |
+| `CollectionPipeline1000` | 2.48 ms | 2.16 ms | 1.15× (`-12.9%`) | ~ (`0.97×`) |
+| **10-workload geometric mean** | — | — | **1.49× (`-32.9%`)** | **0.89× (`-16.4%` allocs)** |
 
-A tilde (`~`) means `benchstat` did not detect a statistically significant difference at the 5% level. Compiled views did not beat the interpreter on anonymous components (`Components1000`) or collection pipelines (`CollectionPipeline1000`), where shared scope, iterator, and `AttributeBag` work still dominates, and cold startup on tiny templates favors the interpreter when you construct a fresh engine per render (always reuse one `*goblade.Engine`). Against `html/template`, compiled Goblade was faster on `Loop1000`, `StructToHTML1000`, and `Includes1000`, while `html/template` remained faster on plain text, layouts, components, and pipelines because stdlib templates do not model Blade's dynamic layout, slot, and attribute-bag semantics.
+See [Performance and benchmarks](performance.md) for the full 10-workload table, fragment/region timings, and multi-engine comparison against `html/template`, `pongo2 v6`, and `Jet v6`.
 
 **Choosing a mode:**
 

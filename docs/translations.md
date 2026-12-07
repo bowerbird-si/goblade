@@ -37,9 +37,23 @@ dictionary files during rendering.
 | `vendor/shop/nl/messages.json` | `__('shop::messages.checkout')` |
 
 Group keys support nested maps and zero-based list indexes. A literal group
-item such as `"account.name"` wins over walking the nested path. Use
-`GetValue` in Go if you need a whole list or map. In a template, collection
-lines display as their key.
+item such as `"account.name"` wins over walking the nested path. When a key
+resolves to a group or nested object/list, `trans()` and `__()` return an
+ordered collection or slice preserving the dictionary's JSON key order with
+placeholders applied to every string leaf:
+
+```blade
+<ul>
+@foreach(code, label in trans('settings.language_select', {code: 'iso'}))
+    <li>{{ code }}={{ label }}</li>
+@endforeach
+</ul>
+```
+
+In Go code, call `GetValue` for a plain `map[string]any`/`[]any` copy, or
+`GetOrderedValue` to preserve JSON object key order in a `translate.OrderedMap`.
+Raw `@lang` and `@choice` directives always render printable text (falling back
+to the key for non-scalar collections).
 
 For tests or dictionaries already held in Go, call
 `translate.New("en", "en", files)` with a `translate.MemoryLoader`. Its map

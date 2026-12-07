@@ -2,6 +2,8 @@ package goblade_test
 
 import (
 	"fmt"
+	"html"
+	"strings"
 
 	"github.com/bowerbird-si/goblade"
 )
@@ -95,4 +97,167 @@ func ExampleEngine_RenderFragment() {
 	}
 	fmt.Println(output)
 	// Output: <b>Pen &amp; Paper</b>
+}
+
+func ExampleWithPrependedLoader() {
+	base := goblade.MemoryLoader(map[string]string{
+		"banner": "<p>Default banner</p>",
+		"footer": "<p>Base footer</p>",
+	})
+	override := goblade.MemoryLoader(map[string]string{
+		"banner": "<p>Override banner</p>",
+	})
+	engine := goblade.New(
+		goblade.WithLoader(base),
+		goblade.WithPrependedLoader(override),
+	)
+	top, err := engine.Render("banner", nil)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	bottom, err := engine.Render("footer", nil)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(top + bottom)
+	// Output: <p>Override banner</p><p>Base footer</p>
+}
+
+func ExampleNewRenderState() {
+	views := goblade.MemoryLoader(map[string]string{
+		"define": `@section('notice', 'Maintenance at 02:00 UTC')`,
+		"page":   `<aside>@yield('notice')</aside>`,
+	})
+	engine := goblade.New(goblade.WithLoader(views))
+	state := goblade.NewRenderState(goblade.WithSharedSections())
+
+	if _, err := engine.Render("define", nil, goblade.WithRenderState(state)); err != nil {
+		fmt.Println(err)
+		return
+	}
+	out, err := engine.Render("page", nil, goblade.WithRenderState(state))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <aside>Maintenance at 02:00 UTC</aside>
+}
+
+func ExampleWithEchoSourceTransform() {
+	engine := goblade.New(
+		goblade.WithEchoSourceTransform(func(expr string) (string, error) {
+			if strings.TrimSpace(expr) == "label" {
+				return "shout(label)", nil
+			}
+			return expr, nil
+		}),
+		goblade.WithShare("shout", strings.ToUpper),
+	)
+	out, err := engine.RenderString(`<p>{{ label }}</p>`, map[string]any{"label": "ready"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <p>READY</p>
+}
+
+type exampleAccount struct {
+	Handle string
+	Active bool
+}
+
+func (a exampleAccount) DisplayName() string { return "@" + a.Handle }
+
+func ExampleWithShare() {
+	engine := goblade.New(
+		goblade.WithShare("formatCents", func(cents int) string {
+			return fmt.Sprintf("$%d.%02d", cents/100, cents%100)
+		}),
+	)
+	out, err := engine.RenderString(
+		`<p>{{ account.DisplayName() }}: {{ formatCents(total) }}</p>`,
+		map[string]any{
+			"account": exampleAccount{Handle: "reader", Active: true},
+			"total":   1250,
+		},
+	)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <p>@reader: $12.50</p>
+}
+
+func ExampleWithDirectiveFunc() {
+	engine := goblade.New(
+		goblade.WithDirectiveFunc("pill", func(ctx *goblade.DirectiveContext) (goblade.HTML, error) {
+			if len(ctx.Args) != 1 {
+				return goblade.HTML{}, fmt.Errorf("@pill expects one label")
+			}
+			return goblade.TrustedHTML(`<span class="pill">` + html.EscapeString(fmt.Sprint(ctx.Args[0].Value)) + `</span>`), nil
+		}),
+		goblade.WithCondition("feature", func(ctx *goblade.DirectiveContext) (bool, error) {
+			return len(ctx.Args) == 1 && ctx.Args[0].Value == "beta", nil
+		}),
+	)
+	out, err := engine.RenderString(`@feature('beta')@pill('v0.6 & ready')@endfeature`, nil)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <span class="pill">v0.6 &amp; ready</span>
+}
+
+func ExampleEngine_Render_layoutsAndStacks() {
+	views := goblade.MemoryLoader(map[string]string{
+		"layout": `<main>@yield('content')</main>@stack('scripts')`,
+		"home": "@extends('layout')\n" +
+			"@section('content')<h1>{{ title }}</h1>@endsection\n" +
+			"@push('scripts')<script src=\"/app.js\"></script>@endpush",
+	})
+	engine := goblade.New(goblade.WithLoader(views))
+	out, err := engine.Render("home", map[string]any{"title": "Dashboard"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <main><h1>Dashboard</h1></main><script src="/app.js"></script>
+}
+
+func ExampleEngine_Render_componentsAndSlots() {
+	views := goblade.MemoryLoader(map[string]string{
+		"components.panel": `@props({tone: 'neutral'})<section {{ attributes.Merge({class: 'panel'}) }}><h2>{{ heading }}</h2><div>{{ slot }}</div><small>{{ tone }}</small></section>`,
+		"page":             `<x-panel tone="info" class="summary"><x-slot:heading>{{ title }}</x-slot:heading><p>{{ body }}</p></x-panel>`,
+	})
+	engine := goblade.New(goblade.WithLoader(views))
+	out, err := engine.Render("page", map[string]any{"title": "Status", "body": "All checks passed"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <section class="panel summary"><h2>Status</h2><div><p>All checks passed</p></div><small>info</small></section>
+}
+
+func ExampleEngine_Render_loopsAndCollections() {
+	engine := goblade.New()
+	src := `@foreach(item in collect(tags).unique().values())` +
+		`{{ loop.Iteration }}.{{ item }}@if(!loop.Last), @endif()` +
+		`@endforeach`
+	out, err := engine.RenderString(src, map[string]any{
+		"tags": []string{"go", "blade", "go"},
+	})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: 1.go, 2.blade
 }

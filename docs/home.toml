@@ -23,7 +23,7 @@ text = "Configure explicit budgets for source bytes, parse depth, render depth, 
 
 [[feature]]
 title = "Core without the framework"
-text = "Depend on `github.com/bowerbird-si/goblade` directly with `MemoryLoader`, `DirLoader`, `FSLoader` or `ChainLoader` and zero Laravel dependency."
+text = "Depend on `github.com/bowerbird-si/goblade` directly with zero Laravel dependency — or build with `-tags goblade_no_format` for a 5.8 MB stripped core binary with zero third-party runtime dependencies."
 
 [[feature]]
 title = "Blade migration CLI and corpus baseline"
@@ -31,7 +31,7 @@ text = "Convert `*.blade.php` trees and PHP language files without running PHP u
 
 [[feature]]
 title = "Ahead-of-time Go code generation"
-text = "Compile `.blade.html` trees into Go with `goblade build` (1.36× faster geomean across 10 warm workloads, up to 2.12× on partials and 1.84× on loops vs. the interpreter), verify in CI with `--check`, and mix compiled and interpreted views via `viewsgen.Option()`."
+text = "Compile `.blade.html` trees into Go with `goblade build` (1.49× faster geomean across 10 warm workloads and 16.4% fewer allocations than `html/template`), including direct zero-reflection calls to exported Go methods and `WithShare` functions."
 
 [[example]]
 title = "Render a Blade template in Go"

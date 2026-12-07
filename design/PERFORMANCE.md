@@ -248,8 +248,8 @@ The reference column uses the WP20b **final** warm medians published with
 [Oxblade v0.3.4](https://github.com/bowerbird-si/oxblade/blob/ad46dcaa2a8332fe9e7b77ad0421348d7fe59fdb/design/PERFORMANCE.md#wp20b-paired-render-measurements)
 at `ad46dcaa2a8332fe9e7b77ad0421348d7fe59fdb`. It consistently uses the table
 for all ten workloads, not the later guard spot checks published for just
-four. Goblade's conformance fixture pin is Oxblade v0.3.5 at
-`99c553c7fefb167520fff739cbdd02c7347108e1`.
+four. Goblade's conformance fixture pin is Oxblade v0.3.6 at
+`63f0c685dc8cd1e8a85809ac4cef222444691b3b`.
 
 Oxblade used Rust 1.100.0 and three Criterion invocations with 20 samples
 each. Its numbers are medians of the three median estimates. Goblade used

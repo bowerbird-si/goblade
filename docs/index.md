@@ -26,9 +26,12 @@ The core module (`github.com/bowerbird-si/goblade`) runs with zero framework dep
 - [Static checking](checker.md) — run `goblade check` to type-check templates against Go view models, catch unsafe HTML output and enforce CI policies.
 - [Ahead-of-time generation](codegen.md) — build a Go view catalog, register it on an engine and check generated files in CI.
 
-## Recipes and reference
+## Recipes, performance, and reference
 
 - [Cookbook](cookbook.md) — compiled, test-backed recipes for layouts, components, formatting helpers, extensions, limits and Laravel views.
+- [Performance and benchmarks](performance.md) — warm/cold `benchstat` results for interpreter vs. `goblade build` vs. `html/template`, `pongo2 v6`, and `Jet v6`.
+- [Dependencies and binary footprint](dependencies.md) — package isolation matrix, measured binary sizes, and zero-third-party-dependency builds via `-tags goblade_no_format`.
+- [API and CLI reference](api-reference.md) — quick index of every exported Go package and `goblade` CLI command.
 - [Troubleshooting](troubleshooting.md) — common fixes for Go-first booleans, `ErrMissingKey`, `??`, `RenderFragment`, `resources/blade` and `@csrf`.
 
 Community package, not affiliated with Laravel.

@@ -1,8 +1,10 @@
 # Components and slots
 
-An anonymous component is a Blade view under the loader's components directory.
+Build reusable UI elements with anonymous Blade views or Go-backed `Component` types, passing typed props, merged HTML attributes, and named slots.
 
-Save the component in `components/panel.blade.html`.
+## Anonymous components
+
+Place a template under the loader's `components/` directory, such as `components/panel.blade.html`:
 
 ```blade
 @props({tone: 'neutral'})
@@ -13,7 +15,7 @@ Save the component in `components/panel.blade.html`.
 </section>
 ```
 
-Call it from another view.
+Invoke it from any view using `<x-panel>`:
 
 ```blade
 <x-panel tone="info" class="summary" :title="summary">
@@ -22,23 +24,48 @@ Call it from another view.
 </x-panel>
 ```
 
-A plain attribute is literal, and a `:` prefix evaluates a Go-first expression.
-`@props` declares inputs and removes them from the attribute bag. Use
-`@aware({tone: 'neutral'})` when a nested component needs an explicitly
-supplied parent prop. The default body is `slot`, and named slots are
-available by name. Both contain rendered markup, so ordinary echoes
-preserve the markup while data inside the slot escapes at its original echo.
+- Plain attributes (`tone="info"`) pass literal strings (interpolations like `id="row-{{ id }}"` are supported).
+- Bound attributes (`:title="summary"`) evaluate a Go-first expression; shorthand `:$title` binds `title`.
+- Dotted subdirectories map to dotted tag names: `components/forms/input.blade.html` is `<x-forms.input />`, and `components/card/index.blade.html` resolves for `<x-card>`.
+- Override stock or package components without editing them by layering a higher-priority loader with `WithPrependedLoader`.
 
-`attributes.Merge({class: 'panel'})` adds defaults. The bag's explicit
-values normally win, with special composition for class, style and
-prepended defaults. In Go, use `InsertBound` for dynamic input and
-`RenderHTML` when you need serialization errors. `HTML` returns empty
-markup on error. Do not write `String()` directly into a tag. Attributes
-are safely quoted, but names such as event handlers and values such as URLs
-still require application policy.
+## `@props`, `@aware`, and slots
 
-Use `<x-dynamic-component :component="name"/>` with names chosen from
-an application allow-list. Go applications can register a class component with
-`WithComponent`, or a component family with `WithComponentPrefix` and,
-optionally, `WithTagNamespace`. These hooks receive rendered slots and
-request-local state. They do not execute PHP component classes.
+- `@props({tone: 'neutral', size: 'md'})` declares component props with defaults and removes those keys from `attributes`. Camel-case and kebab-case prop names match automatically (for example `maxWidth` matches `max-width`).
+- `@aware({tone: 'neutral'})` reads an ancestor component's explicitly supplied prop, falling back to the given default when absent.
+- The component's body is exposed as `slot` (a `goblade.Slot`), and `<x-slot:heading>` or `<x-slot name="heading">` exposes named slots (`heading`). Both hold already-rendered markup, so `{{ slot }}` and `{{ heading }}` emit the markup intact while inner echoes escape at their own sites.
+- Named slots also carry their own `attributes` bag (`heading.Attributes()`).
+
+## Working with `AttributeBag`
+
+Inside templates, `attributes` is a `goblade.AttributeBag`:
+
+| Method | Behavior |
+| --- | --- |
+| `attributes.Merge({class: 'panel'})` | Adds defaults; merges `class` and `style`, lets explicit caller values win for other attributes. |
+| `attributes.Class(['panel', {'active': on}])` | Appends conditional CSS classes. |
+| `attributes.Style({'display: none': hidden})` | Appends conditional inline styles. |
+| `attributes.Only(['id', 'class'])` / `Except(['class'])` | Filters attributes by name. |
+| `attributes.WhereStartsWith('data-')` / `WhereDoesntStartWith('x-')` | Filters attributes by prefix. |
+| `attributes.Get('id', 'fallback')` / `Has('id')` / `First()` | Inspects individual attribute values. |
+| `attributes.Prepends(value)` | Prepends a default value before the caller's attribute value. |
+
+In Go code, construct and serialize bags with `NewAttributeBag`, `Merge`, `InsertBound`, and `RenderHTML` (which returns serialization errors; `HTML()` returns empty markup on error):
+
+```go
+bag, _ := goblade.NewAttributeBag(goblade.Attribute{Name: "class", Value: "active"})
+bag, _ = bag.Merge(goblade.Attributes{{Name: "class", Value: "card"}}, true)
+bag, _ = bag.InsertBound("title", `"Go" & Blade`)
+markup, err := bag.RenderHTML()
+// markup: class="card active" title="&quot;Go&quot; &amp; Blade"
+```
+
+Do not interpolate `bag.String()` directly into an HTML tag, and validate application-controlled URL or event-handler attribute names separately (see [Security and limits](security.md)).
+
+## Dynamic and Go-backed components
+
+- Use `<x-dynamic-component :component="name" />` only with component names selected from an application allow-list.
+- Register Go-backed class components with `WithComponent(name, factory)` (implementing `goblade.Component`, plus optional `ShouldRender() bool` or `View() string`).
+- Register component families with `WithComponentPrefix(prefix, factory)` and custom tag prefixes such as `<ui:panel>` with `WithTagNamespace("ui", "ui")`.
+
+Go component factories receive a `*goblade.ComponentContext` containing resolved props, attributes, slots, and the request `context.Context`. Goblade never executes PHP component classes.

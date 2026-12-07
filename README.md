@@ -54,7 +54,7 @@ See the [guide](docs/index.md).
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-286 tests · 12 fuzz targets (counted by `kit readme`)
+299 tests · 12 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 The [conformance suite](conformance/README.md) compares Go-first Blade renders
