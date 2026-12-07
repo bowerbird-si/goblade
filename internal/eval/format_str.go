@@ -291,9 +291,8 @@ func strMask(c *formatCall, s, mask string, index int, length ...int) (string, e
 
 func markdown(inline bool) func(*formatCall, string, ...string) (string, error) {
 	return func(c *formatCall, s string, policy ...string) (string, error) {
-		// The pinned parser does not accept a limited writer. Cap parser input
-		// and preflight only constructs that can amplify more than linearly.
-		// The registry checks the actual output size for both variants.
+		// Cap parser input and pass the render budget to the bounded Markdown
+		// renderer so reference/table amplification fails before unbounded growth.
 		const maxInput = 64 << 10
 		if len(s) > maxInput {
 			return "", formattingLimit("Markdown input bytes")
@@ -328,9 +327,9 @@ func markdown(inline bool) func(*formatCall, string, ...string) (string, error) 
 			}
 		}
 		if inline {
-			return str.InlineMarkdown(s), nil
+			return str.InlineMarkdownWithLimits(s, c.limits())
 		}
-		return str.Markdown(s, str.MarkdownOptions{HTMLInput: optional(policy, 0, "allow")}), nil
+		return str.MarkdownWithLimits(s, c.limits(), str.MarkdownOptions{HTMLInput: optional(policy, 0, "allow")})
 	}
 }
 

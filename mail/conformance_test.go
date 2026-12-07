@@ -11,6 +11,7 @@ import (
 
 	"github.com/bowerbird-si/goblade"
 	"github.com/bowerbird-si/goblade/internal/testfixture"
+	formatstr "github.com/bowerbird-si/laravel-go-format/str"
 )
 
 func TestConformance(t *testing.T) {
@@ -109,6 +110,8 @@ func TestMarkdownDifferential(t *testing.T) {
 		t.Fatal(err)
 	}
 	var oracle struct {
+		Markdown       []string `json:"markdown"`
+		InlineMarkdown []string `json:"inline_markdown"`
 		Mail           []string `json:"mail"`
 		MailTableCells map[string]struct {
 			Input    string `json:"input"`
@@ -118,9 +121,21 @@ func TestMarkdownDifferential(t *testing.T) {
 	if err := json.Unmarshal(read("laravel.json"), &oracle); err != nil {
 		t.Fatal(err)
 	}
-	if len(inputs) != 1077 || len(oracle.Mail) != 1076 || len(oracle.MailTableCells) != 75 {
-		t.Fatalf("unexpected markdown differential counts: inputs=%d mail=%d table_cells=%d",
-			len(inputs), len(oracle.Mail), len(oracle.MailTableCells))
+	if len(inputs) != 1077 || len(oracle.Markdown) != 1077 || len(oracle.InlineMarkdown) != 1077 || len(oracle.Mail) != 1076 || len(oracle.MailTableCells) != 75 {
+		t.Fatalf("unexpected markdown differential counts: inputs=%d markdown=%d inline=%d mail=%d table_cells=%d",
+			len(inputs), len(oracle.Markdown), len(oracle.InlineMarkdown), len(oracle.Mail), len(oracle.MailTableCells))
+	}
+	for i, want := range oracle.Markdown {
+		got := formatstr.Markdown(inputs[i])
+		if got != want {
+			t.Fatalf("markdown[%d] input %q\n got: %q\nwant: %q", i, inputs[i], got, want)
+		}
+	}
+	for i, want := range oracle.InlineMarkdown {
+		got := formatstr.InlineMarkdown(inputs[i])
+		if got != want {
+			t.Fatalf("inline_markdown[%d] input %q\n got: %q\nwant: %q", i, inputs[i], got, want)
+		}
 	}
 	for i, want := range oracle.Mail {
 		got, err := Markdown(inputs[i])
