@@ -78,17 +78,26 @@ func codeEnd(s []byte, body int, close string) int {
 				continue
 			}
 			if j := QuoteEnd(s, i, false); j >= 0 {
+				if (unclosed[0] || unclosed[1]) && bytes.IndexAny(s[i:j+1], "\r\n") >= 0 {
+					unclosed[0], unclosed[1] = false, false
+				}
 				i = j
 			} else {
 				unclosed[qi] = true
 			}
 		} else if bytes.HasPrefix(s[i:], []byte("{{--")) {
 			if j := BladeCommentEnd(s, i); j >= 0 {
+				if (unclosed[0] || unclosed[1]) && bytes.IndexAny(s[i:j], "\r\n") >= 0 {
+					unclosed[0], unclosed[1] = false, false
+				}
 				i = j - 1
 			} else {
 				return -1
 			}
 		} else if j := commentEnd(s, i, false); j > i {
+			if (unclosed[0] || unclosed[1]) && bytes.IndexAny(s[i:j], "\r\n") >= 0 {
+				unclosed[0], unclosed[1] = false, false
+			}
 			i = j - 1
 		}
 	}
@@ -452,7 +461,7 @@ func (r *EchoReader) AttributeQuoteEnd(start int) int {
 			return i
 		}
 		if qi >= 0 && r.attrDead[qi] != nil && r.attrDead[qi][i] {
-			return -1
+			break
 		}
 		if s[i] == '\\' {
 			i++

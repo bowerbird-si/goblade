@@ -204,19 +204,42 @@ func TestReviewHardeningRegressions(t *testing.T) {
 		}
 	})
 
+	t.Run("attribute_quote_end_nested_echo_linear", func(t *testing.T) {
+		src := `<x-a b=" {{ '` + strings.Repeat(`<x-b c=\" `, 20_000) + `' }} ` + strings.Repeat("z", 400)
+		start := time.Now()
+		_ = lexer.Lex(1, src, nil, lexer.TemplateMode, 4<<20)
+		if d := time.Since(start); d > 2*time.Second {
+			t.Fatalf("nested-echo AttributeQuoteEnd took %v (expected linear time)", d)
+		}
+	})
+
 	t.Run("code_end_resets_unclosed_quote_on_newline", func(t *testing.T) {
 		// Unclosed double quote on line 1 of @code must not disable quote
-		// skipping on line 2, so "@endcode" inside a string on line 2 stays
-		// inside the @code block rather than leaking a stray @endcode/comment.
-		e := goblade.New()
-		src := "@code\na := \"unclosed\ns := \"@endcode\"\n@endcode\n{{-- tail --}}"
-		_, err := e.RenderString(src, nil)
-		if !errors.Is(err, goblade.ErrSyntax) {
-			t.Fatalf("expected ErrSyntax, got %v", err)
-		}
-		var bladeErr *goblade.Error
-		if errors.As(err, &bladeErr) && bladeErr.Line != 2 {
-			t.Fatalf("expected error on line 2 inside @code, got line %d: %v", bladeErr.Line, bladeErr)
+		// skipping on subsequent lines (including across a multi-line comment),
+		// so "@endcode" inside a string on line 2 stays inside the @code token.
+		for _, tc := range []struct {
+			name string
+			src  string
+		}{
+			{"direct_newline", "@code\na := \"unclosed\ns := \"@endcode\"\n@endcode\n"},
+			{"multiline_comment", "@code\na := \"unclosed /*\n*/ s := \"@endcode\"\n@endcode\n"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				res := lexer.Lex(1, tc.src, nil, lexer.TemplateMode, 4<<20)
+				found := false
+				for _, tok := range res.Tokens {
+					if tok.Kind == lexer.Code {
+						found = true
+						body := tc.src[tok.Span.Start:tok.Span.End]
+						if !strings.Contains(body, `s := "@endcode"`) {
+							t.Fatalf("codeEnd closed prematurely: token=%q", body)
+						}
+					}
+				}
+				if !found {
+					t.Fatalf("expected lexer.Code token in %q", tc.src)
+				}
+			})
 		}
 	})
 
@@ -232,11 +255,12 @@ func TestReviewHardeningRegressions(t *testing.T) {
 			t.Fatalf("unexpected false-positive limit or output: got=%q err=%v", got, err)
 		}
 
-		// Case 2: prior HAS @parent across shared renders; substituting parent
-		// into prior must charge output/retained budget for prior.Text.
+		// Case 2: prior HAS @parent across shared renders; keep totalSectionBytes
+		// and render output within MaxOutputBytes(64) on their own so ONLY
+		// layouts.go's shared @parent ChargeOutput(len(prior.Text)) triggers ErrLimit.
 		e2 := goblade.New(goblade.MaxOutputBytes(64), goblade.WithLoader(goblade.MemoryLoader(map[string]string{
 			"first":  "@section('s')@parent\n{{ '" + strings.Repeat("b", 40) + "' }}@endsection",
-			"second": "@section('s'){{ '" + strings.Repeat("c", 30) + "' }}@show",
+			"second": "{{ '" + strings.Repeat("x", 30) + "' }}@section('s'){{ '" + strings.Repeat("c", 10) + "' }}@endsection",
 		})))
 		state := goblade.NewRenderState(goblade.WithSharedSections())
 		if _, err := e2.Render("first", nil, goblade.WithRenderState(state)); err != nil {
