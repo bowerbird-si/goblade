@@ -78,7 +78,7 @@ func codeEnd(s []byte, body int, close string) int {
 				continue
 			}
 			if j := QuoteEnd(s, i, false); j >= 0 {
-				if (unclosed[0] || unclosed[1]) && bytes.IndexAny(s[i:j+1], "\r\n") >= 0 {
+				if (unclosed[0] || unclosed[1]) && bytes.ContainsAny(s[i:j+1], "\r\n") {
 					unclosed[0], unclosed[1] = false, false
 				}
 				i = j
@@ -87,7 +87,7 @@ func codeEnd(s []byte, body int, close string) int {
 			}
 		} else if bytes.HasPrefix(s[i:], []byte("{{--")) {
 			if j := BladeCommentEnd(s, i); j >= 0 {
-				if (unclosed[0] || unclosed[1]) && bytes.IndexAny(s[i:j], "\r\n") >= 0 {
+				if (unclosed[0] || unclosed[1]) && bytes.ContainsAny(s[i:j], "\r\n") {
 					unclosed[0], unclosed[1] = false, false
 				}
 				i = j - 1
@@ -95,7 +95,7 @@ func codeEnd(s []byte, body int, close string) int {
 				return -1
 			}
 		} else if j := commentEnd(s, i, false); j > i {
-			if (unclosed[0] || unclosed[1]) && bytes.IndexAny(s[i:j], "\r\n") >= 0 {
+			if (unclosed[0] || unclosed[1]) && bytes.ContainsAny(s[i:j], "\r\n") {
 				unclosed[0], unclosed[1] = false, false
 			}
 			i = j - 1
