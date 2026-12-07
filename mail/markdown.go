@@ -21,6 +21,8 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
+var mailTableCellsKey = parser.NewContextKey()
+
 var markdown = goldmark.New(
 	goldmark.WithExtensions(mailMarkdownTable{}),
 	goldmark.WithRendererOptions(mdhtml.WithXHTML(), mdhtml.WithUnsafe(),
@@ -164,7 +166,7 @@ func buildMailTableRow(cells []text.Segment, alignments []extast.Alignment, sour
 
 const maxMailTableCells = 50_000
 
-func (mailTableTransformer) Transform(n *ast.Paragraph, r text.Reader, _ parser.Context) {
+func (mailTableTransformer) Transform(n *ast.Paragraph, r text.Reader, pc parser.Context) {
 	lines := n.Lines()
 	if lines.Len() < 2 {
 		return
@@ -184,9 +186,13 @@ func (mailTableTransformer) Transform(n *ast.Paragraph, r text.Reader, _ parser.
 		if len(headerCells) != len(alignments) {
 			continue
 		}
-		if rows := lines.Len() - i; len(alignments) > 0 && rows > maxMailTableCells/len(alignments) {
+		usedCells, _ := pc.Get(mailTableCellsKey).(int)
+		remaining := maxMailTableCells - usedCells
+		rows := lines.Len() - i
+		if remaining <= 0 || (len(alignments) > 0 && rows > remaining/len(alignments)) {
 			return
 		}
+		pc.Set(mailTableCellsKey, usedCells+rows*len(alignments))
 		table := extast.NewTable()
 		table.Alignments = alignments
 		table.AppendChild(table, extast.NewTableHeader(buildMailTableRow(headerCells, alignments, source)))

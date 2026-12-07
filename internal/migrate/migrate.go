@@ -922,6 +922,17 @@ func nodeReadsVars(n *php.Node, vars map[string]bool) bool {
 	switch n.Kind {
 	case "var":
 		return vars[n.Text]
+	case "closure":
+		if len(n.Args) == 0 {
+			return false
+		}
+		inner := maps.Clone(vars)
+		for _, param := range n.Args[:len(n.Args)-1] {
+			if param.Kind == "var" {
+				delete(inner, param.Text)
+			}
+		}
+		return nodeReadsVars(n.Args[len(n.Args)-1], inner)
 	case "string", "here":
 		if parts, err := php.DecodeString(n.Text, n.Kind == "here", true); err == nil {
 			for i := 1; i < len(parts); i += 2 {
@@ -940,17 +951,6 @@ func nodeReadsVars(n *php.Node, vars map[string]bool) bool {
 	return false
 }
 
-var phpVarMention = regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*)`)
-
-func rawMentionsVars(text string, vars map[string]bool) bool {
-	for _, m := range phpVarMention.FindAllStringSubmatch(text, -1) {
-		if vars[m[1]] {
-			return true
-		}
-	}
-	return false
-}
-
 func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, start, stop int, vars map[string]bool) bool {
 	remaining := maps.Clone(vars)
 	nestedDepth := 0
@@ -961,7 +961,7 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 		}
 		t := tokens[j]
 		switch t.Kind {
-		case lexer.Text, lexer.Comment, lexer.Verbatim, lexer.Escaped:
+		case lexer.Text, lexer.Comment, lexer.Verbatim, lexer.Escaped, lexer.Tag:
 			continue
 		case lexer.Echo:
 			if t.Body == nil {
@@ -974,12 +974,6 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 						return true
 					}
 				}
-			} else if rawMentionsVars(body, remaining) {
-				return true
-			}
-		case lexer.Tag:
-			if rawMentionsVars(t.Span.Slice(src), remaining) {
-				return true
 			}
 		case lexer.PHP:
 			if t.Body == nil {
@@ -987,16 +981,17 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 			}
 			body := t.Body.Slice(src)
 			if strings.HasPrefix(t.Span.Slice(src), "<?=") {
-				if rawMentionsVars(body, remaining) {
-					return true
+				if ns, err := php.Expressions(strings.TrimSuffix(strings.TrimSpace(body), ";")); err == nil {
+					for _, n := range ns {
+						if nodeReadsVars(n, remaining) {
+							return true
+						}
+					}
 				}
 				continue
 			}
 			stmts, err := php.Statements(body)
 			if err != nil {
-				if rawMentionsVars(body, remaining) {
-					return true
-				}
 				continue
 			}
 			for _, s := range stmts {
@@ -1032,13 +1027,11 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 				}
 				continue
 			}
-			if t.Name != "foreach" && t.Name != "forelse" {
+			if t.Body == nil {
 				if end, ok := ends[j]; ok && end < stop {
 					nestedDepth++
 					nestedEnds[end] = true
 				}
-			}
-			if t.Body == nil {
 				continue
 			}
 			body := t.Body.Slice(src)
@@ -1046,9 +1039,6 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 			case "php":
 				stmts, err := php.Statements(body)
 				if err != nil {
-					if rawMentionsVars(body, remaining) {
-						return true
-					}
 					continue
 				}
 				for _, s := range stmts {
@@ -1067,28 +1057,41 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 				}
 			case "for":
 				if n, err := php.For(body); err == nil && len(n) == 3 {
+					var bound string
 					if n[0].Kind == "assignment" && n[0].Text == "=" && len(n[0].Args) == 2 && n[0].Args[0].Kind == "var" {
 						if nodeReadsVars(n[0].Args[1], remaining) {
 							return true
 						}
-						if nestedDepth == 0 {
-							delete(remaining, n[0].Args[0].Text)
-						}
+						bound = n[0].Args[0].Text
 					} else if nodeReadsVars(n[0], remaining) {
 						return true
 					}
-					if nodeReadsVars(n[1], remaining) || nodeReadsVars(n[2], remaining) {
+					inner := maps.Clone(remaining)
+					if bound != "" {
+						delete(inner, bound)
+					}
+					if nodeReadsVars(n[1], inner) || nodeReadsVars(n[2], inner) {
 						return true
 					}
-				} else if rawMentionsVars(body, remaining) {
-					return true
+					if end, ok := ends[j]; ok && end < stop {
+						if readsVarsAfterLoop(src, tokens, ends, j+1, end, inner) {
+							return true
+						}
+						j = end
+					}
+					if bound != "" && nestedDepth == 0 {
+						delete(remaining, bound)
+					}
+				} else if end, ok := ends[j]; ok && end < stop {
+					nestedDepth++
+					nestedEnds[end] = true
 				}
 			case "foreach", "forelse":
 				if n, err := php.Loop(body); err == nil && len(n) >= 2 {
 					if nodeReadsVars(n[0], remaining) {
 						return true
 					}
-					if end, ok := ends[j]; ok {
+					if end, ok := ends[j]; ok && end < stop {
 						inner := maps.Clone(remaining)
 						for _, local := range n[1:] {
 							delete(inner, local.Text)
@@ -1098,8 +1101,9 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 						}
 						j = end
 					}
-				} else if rawMentionsVars(body, remaining) {
-					return true
+				} else if end, ok := ends[j]; ok && end < stop {
+					nestedDepth++
+					nestedEnds[end] = true
 				}
 			default:
 				if ns, err := php.Expressions(body); err == nil {
@@ -1108,8 +1112,10 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 							return true
 						}
 					}
-				} else if rawMentionsVars(body, remaining) {
-					return true
+				}
+				if end, ok := ends[j]; ok && end < stop {
+					nestedDepth++
+					nestedEnds[end] = true
 				}
 			}
 		}
