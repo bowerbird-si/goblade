@@ -104,7 +104,7 @@ Built-in `arr`, `collect`, and `collection` helpers work on slices, ordered maps
 ```blade
 <p>{{ str.slug('Account Details') }}</p>
 <p>{{ number.currency(1250, 'USD') }}</p>
-<p>{{ carbon.parse('2026-06-15').format('Y-m-d') }}</p>
+<p>{{ carbon.format(carbon.parse('2026-06-15'), 'Y-m-d') }}</p>
 <p>{{ arr.get(profile, 'contact.city', 'Unknown') }}</p>
 <p>{{ collect(items).pluck('Name').join(', ') }}</p>
 <p>{{ collection.times(3, func(n) => n * 2).join('-') }}</p>

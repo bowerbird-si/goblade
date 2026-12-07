@@ -134,7 +134,7 @@ subFS, err := fs.Sub(embeddedViews, "resources/views")
 if err != nil {
 	log.Fatal(err)
 }
-app.Register(blade.Package(blade.WithFS(subFS)))
+opts.Packages = append(opts.Packages, blade.Package(blade.WithFS(subFS)))
 ```
 
 ## `@csrf` renders nothing or `config('app.name')` is empty

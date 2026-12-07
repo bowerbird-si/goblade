@@ -186,4 +186,64 @@ func TestReviewHardeningRegressions(t *testing.T) {
 			t.Fatalf("expected escaped HTML policy in inlineMarkdown, got %q", got)
 		}
 	})
+
+	t.Run("attribute_quote_end_does_not_poison_following_component", func(t *testing.T) {
+		e := goblade.New(goblade.WithLoader(goblade.MemoryLoader(map[string]string{
+			"components.b": `[B:{{ c }}]`,
+		})))
+		shortOut, err := e.RenderString(`<x-a b=" <x-b c="y" />`+strings.Repeat("z", 100), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		longOut, err := e.RenderString(`<x-a b=" <x-b c="y" />`+strings.Repeat("z", 400), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(shortOut, "[B:y]") || !strings.Contains(longOut, "[B:y]") {
+			t.Fatalf("component dropped after unclosed quote: short=%q long=%q", shortOut, longOut)
+		}
+	})
+
+	t.Run("code_end_resets_unclosed_quote_on_newline", func(t *testing.T) {
+		// Unclosed double quote on line 1 of @code must not disable quote
+		// skipping on line 2, so "@endcode" inside a string on line 2 stays
+		// inside the @code block rather than leaking a stray @endcode/comment.
+		e := goblade.New()
+		src := "@code\na := \"unclosed\ns := \"@endcode\"\n@endcode\n{{-- tail --}}"
+		_, err := e.RenderString(src, nil)
+		if !errors.Is(err, goblade.ErrSyntax) {
+			t.Fatalf("expected ErrSyntax, got %v", err)
+		}
+		var bladeErr *goblade.Error
+		if errors.As(err, &bladeErr) && bladeErr.Line != 2 {
+			t.Fatalf("expected error on line 2 inside @code, got line %d: %v", bladeErr.Line, bladeErr)
+		}
+	})
+
+	t.Run("section_parent_substitution_budget_direction", func(t *testing.T) {
+		// Case 1: prior has NO @parent; parent @section with @parent is a no-op
+		// and must not falsely exhaust retained output budget.
+		e1 := goblade.New(goblade.MaxOutputBytes(120), goblade.WithLoader(goblade.MemoryLoader(map[string]string{
+			"layout": "@for(i := 0; i < 10; i++)\n@section('s')@parent\n@endsection\n@endfor\n@yield('s')",
+			"child":  "@extends('layout')@section('s'){{ '" + strings.Repeat("a", 50) + "' }}@endsection",
+		})))
+		got, err := e1.Render("child", nil)
+		if err != nil || got != strings.Repeat("a", 50) {
+			t.Fatalf("unexpected false-positive limit or output: got=%q err=%v", got, err)
+		}
+
+		// Case 2: prior HAS @parent across shared renders; substituting parent
+		// into prior must charge output/retained budget for prior.Text.
+		e2 := goblade.New(goblade.MaxOutputBytes(64), goblade.WithLoader(goblade.MemoryLoader(map[string]string{
+			"first":  "@section('s')@parent\n{{ '" + strings.Repeat("b", 40) + "' }}@endsection",
+			"second": "@section('s'){{ '" + strings.Repeat("c", 30) + "' }}@show",
+		})))
+		state := goblade.NewRenderState(goblade.WithSharedSections())
+		if _, err := e2.Render("first", nil, goblade.WithRenderState(state)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e2.Render("second", nil, goblade.WithRenderState(state)); !errors.Is(err, goblade.ErrLimit) {
+			t.Fatalf("expected ErrLimit when shared @parent substitution exceeds MaxOutputBytes, got %v", err)
+		}
+	})
 }

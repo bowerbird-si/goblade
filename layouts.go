@@ -80,12 +80,17 @@ func (v *viewRun) section(op *ir.Op, f render.Frame) error {
 		case "overwrite":
 			return body, nil
 		default:
-			if len(body.Parents) > 0 && len(prior.Text) > 0 {
+			if len(prior.Parents) > 0 && len(prior.Text) > 0 {
 				if err := v.b.ChargeWork(len(prior.Text)); err != nil {
 					return render.Capture{}, err
 				}
 				if err := v.b.ChargeRetainedOutput(len(prior.Text)); err != nil {
 					return render.Capture{}, err
+				}
+				if shared {
+					if err := v.b.ChargeOutput(len(prior.Text)); err != nil {
+						return render.Capture{}, err
+					}
 				}
 			}
 			return render.Substitute(v.b, prior, body)

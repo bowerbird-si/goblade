@@ -63,6 +63,12 @@ func quoteIndex(b byte) int {
 func codeEnd(s []byte, body int, close string) int {
 	var unclosed [3]bool
 	for i := body; i < len(s); i++ {
+		if s[i] == '\n' || s[i] == '\r' {
+			// Single- and double-quoted literals in @code cannot cross lines,
+			// so an unclosed quote on an earlier line only applies to that line.
+			unclosed[0], unclosed[1] = false, false
+			continue
+		}
 		if s[i] == '@' && asciiEqual(s[i:], close) &&
 			!word(at(s, i-1)) && at(s, i-1) != '@' && !word(at(s, i+len(close))) {
 			return i
@@ -442,11 +448,11 @@ func (r *EchoReader) AttributeQuoteEnd(start int) int {
 		return -1
 	}
 	for i := start + 1; i < len(s); i++ {
-		if qi >= 0 && r.attrDead[qi] != nil && r.attrDead[qi][i] {
-			return -1
-		}
 		if s[i] == q {
 			return i
+		}
+		if qi >= 0 && r.attrDead[qi] != nil && r.attrDead[qi][i] {
+			return -1
 		}
 		if s[i] == '\\' {
 			i++
