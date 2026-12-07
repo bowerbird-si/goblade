@@ -48,9 +48,9 @@ See the [guide](docs/index.md).
 ## Compatibility
 
 <!-- kit:compatibility -->
-| Module | Framework | Go |
-| --- | --- | --- |
-| `github.com/bowerbird-si/goblade` | `go.laravel.com` v0.2.0 | 1.27 |
+| Module | Framework | Lowest supported | Latest tested | Go |
+| --- | --- | --- | --- | --- |
+| `github.com/bowerbird-si/goblade` | `go.laravel.com` v0.2.0 | v0.2.0 | v0.2.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
