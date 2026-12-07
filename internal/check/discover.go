@@ -317,6 +317,30 @@ func (a *analyzer) discoverRegistration(info *types.Info, fn string, args []goas
 		if _, explicit := a.cfg.Directives[name]; !explicit {
 			a.cfg.Directives[name] = end
 		}
+	case "WithShare":
+		if len(args) > 1 {
+			t := info.TypeOf(args[1])
+			if t != nil {
+				if b, ok := t.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
+					t = types.Default(t)
+				}
+				if b, ok := t.(*types.Basic); ok && b.Kind() == types.Invalid {
+					t = nil
+				}
+			}
+			if a.shared == nil {
+				a.shared = map[string]types.Type{}
+				a.sharedConflict = map[string]bool{}
+			}
+			if prev, exists := a.shared[name]; exists {
+				if prev == nil || t == nil || !types.Identical(prev, t) {
+					a.shared[name] = nil
+					a.sharedConflict[name] = true
+				}
+			} else if !a.sharedConflict[name] {
+				a.shared[name] = t
+			}
+		}
 	case "WithComponent":
 		if _, explicit := a.cfg.Components[name]; !explicit {
 			a.cfg.Components[name] = ""

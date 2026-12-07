@@ -202,3 +202,63 @@ func TestTranslationChecks(t *testing.T) {
 		})
 	}
 }
+
+func TestUserMethodChecks(t *testing.T) {
+	pkg := types.NewPackage("example.test/models", "models")
+	userObj := types.NewTypeName(0, pkg, "User", nil)
+	userStruct := types.NewStruct([]*types.Var{
+		types.NewField(0, pkg, "Name", types.Typ[types.String], false),
+	}, nil)
+	userType := types.NewNamed(userObj, userStruct, nil)
+	ptrUser := types.NewPointer(userType)
+
+	// Value receiver method: FullName() string
+	valRecv := types.NewVar(0, pkg, "u", userType)
+	valSig := types.NewSignatureType(valRecv, nil, nil, nil, types.NewTuple(types.NewVar(0, pkg, "", types.Typ[types.String])), false)
+	userType.AddMethod(types.NewFunc(0, pkg, "FullName", valSig))
+
+	// Pointer receiver method: Badge(prefix string) string
+	ptrRecv := types.NewVar(0, pkg, "u", ptrUser)
+	ptrSig := types.NewSignatureType(ptrRecv, nil, nil,
+		types.NewTuple(types.NewVar(0, pkg, "prefix", types.Typ[types.String])),
+		types.NewTuple(types.NewVar(0, pkg, "", types.Typ[types.String])), false)
+	userType.AddMethod(types.NewFunc(0, pkg, "Badge", ptrSig))
+
+	// Global function: FormatPrice(cents int64) string
+	fnSig := types.NewSignatureType(nil, nil, nil,
+		types.NewTuple(types.NewVar(0, pkg, "cents", types.Typ[types.Int64])),
+		types.NewTuple(types.NewVar(0, pkg, "", types.Typ[types.String])), false)
+
+	for _, tc := range []struct {
+		name    string
+		src     string
+		outcome Outcome
+		code    string
+	}{
+		{"value and ptr methods on pointer", `{{ ptr.FullName() }} {{ ptr.Badge("VIP") }}`, OutcomeValid, ""},
+		{"ptr method on foreach slice element", `@foreach(u in users){{ u.FullName() }} {{ u.Badge("M") }}@endforeach`, OutcomeValid, ""},
+		{"ptr method rejected on non-addressable value", `{{ val.Badge("VIP") }}`, OutcomeInvalid, "member"},
+		{"optional call on nil literal", `{{ nil?.FullName() }}`, OutcomeValid, ""},
+		{"optional call on pointer", `{{ ptr?.Badge("VIP") }}`, OutcomeValid, ""},
+		{"wrong argument type on method", `{{ ptr.Badge(42) }}`, OutcomeInvalid, "argument"},
+		{"global function valid", `{{ formatPrice(499) }}`, OutcomeValid, ""},
+		{"global function wrong arg", `{{ formatPrice("bad") }}`, OutcomeInvalid, "argument"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := Check(t.Context(), Config{
+				Sources: map[string]string{"root": tc.src},
+				Globals: map[string]types.Type{"formatPrice": fnSig},
+				Bindings: map[string]map[string]types.Type{
+					"root": {
+						"ptr":   ptrUser,
+						"val":   userType,
+						"users": types.NewSlice(userType),
+					},
+				},
+			})
+			if err != nil || r.Outcome != tc.outcome || (tc.code != "" && len(diagnostics(r, tc.code)) == 0) {
+				t.Fatalf("want %s %s, got %+v (%v)", tc.outcome, tc.code, r, err)
+			}
+		})
+	}
+}

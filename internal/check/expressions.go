@@ -172,6 +172,9 @@ func (w *walker) dispatch(s *scope, x *ast.Expr, probe, callee bool) term {
 		return w.index(s, x, probe)
 	case ast.Call:
 		fn := w.expression(s, x.X, probe, true)
+		if fn.nilValue && (probe || optionalCallee(x.X)) {
+			return nilTerm
+		}
 		args := make([]term, 0, len(x.Args))
 		for _, arg := range x.Args {
 			probeArg := fn.fn != nil && (fn.fn.name == "empty" || fn.fn.name == "isset")
@@ -239,6 +242,21 @@ func (w *walker) dispatch(s *scope, x *ast.Expr, probe, callee bool) term {
 		return f
 	}
 	return w.deferSite(at, "expression-dynamic", "unsupported expression shape")
+}
+
+func optionalCallee(x *ast.Expr) bool {
+	for x != nil {
+		if x.Kind == ast.Select && x.Op == "?." {
+			return true
+		}
+		switch x.Kind {
+		case ast.Group, ast.Select, ast.Index, ast.Slice, ast.Call:
+			x = x.X
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func literal(x *ast.Expr) term {

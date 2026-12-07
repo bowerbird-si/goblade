@@ -1,6 +1,7 @@
 package goblade
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/gob"
 	"encoding/json"
@@ -459,6 +460,48 @@ func ChargeField[T any](r *CompiledRuntime, member string, pointer bool) error {
 	}
 	return value.ChargeDirectField(reflect.TypeFor[T](), pointer, r.v.b)
 }
+
+// ChargeMethod accounts for a generated direct Go method call, including the
+// runtime's shared descriptor initialization on first use.
+func ChargeMethod[T any](r *CompiledRuntime, member string, pointer bool) error {
+	if err := r.ChargeWork(1); err != nil {
+		return err
+	}
+	if err := r.ChargeWork(len(member)); err != nil {
+		return err
+	}
+	return value.ChargeDirectMethod(reflect.TypeFor[T](), pointer, r.v.b)
+}
+
+// Context returns the active render context for direct generated host calls.
+func (r *CompiledRuntime) Context() context.Context {
+	if r.v.ctx == nil {
+		return context.Background()
+	}
+	return r.v.ctx
+}
+
+// EnterCall reserves dispatch, argument work, and recursion depth for a direct
+// generated host call. Pair with LeaveCall.
+func (r *CompiledRuntime) EnterCall(offset, argc int) error {
+	r.ExpressionsAt(offset)
+	if err := r.CheckDone(); err != nil {
+		return err
+	}
+	if err := r.ChargeWork(1 + argc); err != nil {
+		return err
+	}
+	return r.v.b.PushDepth()
+}
+
+// LeaveCall releases the recursion depth reserved by EnterCall.
+func (r *CompiledRuntime) LeaveCall() { r.v.b.PopDepth() }
+
+// ErrNilSelect returns the canonical error for selecting a field or method on nil.
+func ErrNilSelect() error { return errors.New("cannot select field through nil") }
+
+// IsNilReceiver reports whether an interface value wraps a nil pointer.
+func IsNilReceiver(v any) bool { return value.IsNilReceiver(v) }
 
 // ChargeConcat checks and charges the allocation for generated string addition.
 func (r *CompiledRuntime) ChargeConcat(offset int, a, b string) error {

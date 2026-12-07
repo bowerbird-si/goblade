@@ -420,3 +420,22 @@ func ChargeDirectField(t reflect.Type, pointer bool, b *budget.Budget) error {
 	}
 	return s.step(depth)
 }
+
+// ChargeDirectMethod preserves descriptor accounting for a generated direct
+// Go method call on a known receiver type.
+func ChargeDirectMethod(t reflect.Type, pointer bool, b *budget.Budget) error {
+	if pointer {
+		t = reflect.PointerTo(t)
+	}
+	_, err := describe(t, b)
+	return err
+}
+
+// IsNilReceiver reports whether a non-nil interface value wraps a nil pointer.
+func IsNilReceiver(v any) bool {
+	if v == nil {
+		return true
+	}
+	r := reflect.ValueOf(v)
+	return r.Kind() == reflect.Pointer && r.IsNil()
+}

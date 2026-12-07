@@ -111,6 +111,18 @@ func loadModels(ctx context.Context, c Config, r *buildRules, out *os.Root, abs 
 		return m, err
 	}
 	m.discovery, m.bindings = d, d.Bindings
+	if len(d.Shared) > 0 {
+		for _, view := range views {
+			if m.bindings[view] == nil {
+				m.bindings[view] = map[string]types.Type{}
+			}
+			for k, t := range d.Shared {
+				if _, exists := m.bindings[view][k]; !exists && t != nil {
+					m.bindings[view][k] = t
+				}
+			}
+		}
+	}
 	paths := map[string]*packages.Package{}
 	visited := map[string]bool{}
 	var reaches func(*packages.Package) bool

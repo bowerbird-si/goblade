@@ -294,14 +294,21 @@ func (w *walker) iterable(at span.Span, v term, goRange bool) (key, item term, o
 		}
 		return k, el, false
 	}
-	switch r := under(peel(v).t).(type) {
+	base := peel(v)
+	switch r := under(base.t).(type) {
 	case *types.Array:
-		return integer, typed(r.Elem()), false
+		el := typed(r.Elem())
+		el.addr = !goRange && base.addr
+		return integer, el, false
 	case *types.Slice:
 		if v.items != nil {
-			return integer, common(v.items), false
+			el := common(v.items)
+			el.addr = !goRange
+			return integer, el, false
 		}
-		return integer, typed(r.Elem()), false
+		el := typed(r.Elem())
+		el.addr = !goRange
+		return integer, el, false
 	case *types.Map:
 		k := typed(r.Key())
 		if intlike(k) || stringlike(k) {

@@ -119,6 +119,8 @@ type analyzer struct {
 	result          Result
 	sources         map[string]*source
 	discovered      map[string][]*scope
+	shared          map[string]types.Type
+	sharedConflict  map[string]bool
 	active, reached map[string]bool
 	seen            map[Diagnostic]bool
 	visits          map[string]int

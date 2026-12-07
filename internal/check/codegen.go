@@ -22,6 +22,7 @@ type RegistrationArg struct {
 type Discovery struct {
 	Packages                                    []*packages.Package
 	Bindings                                    map[string]map[string]types.Type
+	Shared                                      map[string]types.Type
 	Types                                       []types.Type
 	Directives, Components, Regions, Namespaces map[string]string
 	Conditions                                  map[string]bool
@@ -30,7 +31,7 @@ type Discovery struct {
 
 // Discover finds registered directives and render data without running host code.
 func Discover(config *packages.Config, patterns, views []string) (Discovery, error) {
-	out := Discovery{Bindings: map[string]map[string]types.Type{}, Conditions: map[string]bool{}, Regions: map[string]string{}, Namespaces: map[string]string{}}
+	out := Discovery{Bindings: map[string]map[string]types.Type{}, Shared: map[string]types.Type{}, Conditions: map[string]bool{}, Regions: map[string]string{}, Namespaces: map[string]string{}}
 	a := analyzer{cfg: Config{Packages: patterns}, sources: map[string]*source{}, discovered: map[string][]*scope{}, seen: map[Diagnostic]bool{}, codegen: &out}
 	for _, key := range views {
 		a.sources[key] = &source{}
@@ -39,6 +40,12 @@ func Discover(config *packages.Config, patterns, views []string) (Discovery, err
 		return out, err
 	}
 	out.Directives, out.Components = a.cfg.Directives, a.cfg.Components
+	for name, t := range a.shared {
+		out.Shared[name] = t
+		if t != nil {
+			out.Types = append(out.Types, t)
+		}
+	}
 	for view, scopes := range a.discovered {
 		bindings := map[string]types.Type{}
 		for _, s := range scopes {

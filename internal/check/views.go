@@ -16,6 +16,13 @@ import (
 
 func (a *analyzer) globals() *scope {
 	s := child(nil)
+	for name, t := range a.shared {
+		if t != nil {
+			s.set(name, typed(t), false)
+		} else {
+			s.set(name, dynamic, false)
+		}
+	}
 	for name, t := range a.cfg.Globals {
 		s.set(name, typed(t), false)
 	}

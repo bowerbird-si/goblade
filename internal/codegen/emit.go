@@ -93,7 +93,13 @@ func generate(c Config, v *view, m models, rules buildRules) ([]byte, error) {
 	candNames := map[string]string{}
 	candCount := 0
 	if v.program != nil {
-		v.program.Blocks(func(ops []ir.Op) bool {
+		var emitBlock func([]ir.Op, map[string]types.Type)
+		emitBlock = func(ops []ir.Op, bindings map[string]types.Type) {
+			if len(ops) == 0 {
+				return
+			}
+			prevBindings := e.bindings
+			e.bindings = bindings
 			if blocks > 0 {
 				fmt.Fprintf(&b, "%s_%d,\n", name, blocks)
 			}
@@ -155,8 +161,20 @@ func generate(c Config, v *view, m models, rules buildRules) ([]byte, error) {
 			}
 			bodies.WriteString("return nil\n}\n")
 			blocks++
-			return true
-		})
+			e.bindings = prevBindings
+			for i := range ops {
+				op := &ops[i]
+				bodyBindings := e.foreachBindings(op, bindings)
+				emitBlock(op.Body, bodyBindings)
+				for _, branch := range op.Branches {
+					emitBlock(branch.Body, bindings)
+				}
+				for _, attr := range op.Attributes {
+					emitBlock(attr.Parts, bindings)
+				}
+			}
+		}
+		emitBlock(v.program.Ops, e.bindings)
 	}
 	if blocks == 0 {
 		fmt.Fprintf(&bodies, "func %s_0(*goblade.CompiledRuntime) error {return nil}\n", name)
@@ -256,9 +274,26 @@ func spellable(t types.Type, out string) bool {
 		// unsafe.Pointer is spelled with a package qualifier, but TypeString
 		// doesn't call our qualifier for basic types.
 		return x.Kind() != types.UnsafePointer && x.Kind() != types.Invalid && x.Info()&types.IsUntyped == 0
+	case *types.Interface:
+		return x.Empty()
+	case *types.Signature:
+		if x.Recv() != nil || x.TypeParams().Len() != 0 {
+			return false
+		}
+		for i := 0; i < x.Params().Len(); i++ {
+			if !spellable(x.Params().At(i).Type(), out) {
+				return false
+			}
+		}
+		for i := 0; i < x.Results().Len(); i++ {
+			if !spellable(x.Results().At(i).Type(), out) {
+				return false
+			}
+		}
+		return true
 	default:
-		// Reject free type parameters and anonymous struct, interface, and
-		// function types rather than attempting to spell them.
+		// Reject free type parameters and anonymous struct and non-empty
+		// interface types rather than attempting to spell them.
 		return false
 	}
 }
@@ -297,9 +332,13 @@ type expression struct {
 	*emitter
 	probe, steps strings.Builder
 	next, depth  int
+	hasCall      bool
 }
 type operand struct {
 	value, kind string
+	typ         types.Type
+	addr        bool
+	inSteps     bool
 	constant    bool
 }
 
@@ -311,8 +350,8 @@ func (e *emitter) expression(x *ast.Expr, want string) string {
 	copy := *e
 	copy.imports = staged
 	p := expression{emitter: &copy}
-	o, ok := p.lower(x, want)
-	if !ok {
+	o, ok := p.lowerExpr(x, want, true)
+	if !ok || !canBoxReturn(o.typ) {
 		return "nil"
 	}
 	e.imports = staged
@@ -383,28 +422,32 @@ func literal(x *ast.Expr) (operand, bool) {
 	}
 	switch a := v.Unwrap().(type) {
 	case nil:
-		return operand{"nil", "", false}, true
+		return operand{value: "nil"}, true
 	case string:
-		return operand{strconv.Quote(a), "string", true}, true
+		return operand{value: strconv.Quote(a), kind: "string", typ: types.Typ[types.String], constant: true}, true
 	case bool:
-		return operand{strconv.FormatBool(a), "bool", true}, true
+		return operand{value: strconv.FormatBool(a), kind: "bool", typ: types.Typ[types.Bool], constant: true}, true
 	case int:
 		// Keep generated source valid on both 32- and 64-bit targets.
 		if a < math.MinInt32 || a > math.MaxInt32 {
 			return operand{}, false
 		}
-		return operand{strconv.Itoa(a), "int", true}, true
+		return operand{value: strconv.Itoa(a), kind: "int", typ: types.Typ[types.Int], constant: true}, true
 	case float64:
 		if math.IsInf(a, 0) || math.IsNaN(a) {
 			return operand{}, false
 		}
-		return operand{fmt.Sprintf("float64(%s)", strconv.FormatFloat(a, 'g', -1, 64)), "float64", true}, true
+		return operand{value: fmt.Sprintf("float64(%s)", strconv.FormatFloat(a, 'g', -1, 64)), kind: "float64", typ: types.Typ[types.Float64], constant: true}, true
 	}
 	return operand{}, false
 }
 
 func (p *expression) lower(x *ast.Expr, want string) (operand, bool) {
-	if x == nil || p.next > 12 || p.depth >= 32 {
+	return p.lowerExpr(x, want, false)
+}
+
+func (p *expression) lowerExpr(x *ast.Expr, want string, topOpt bool) (operand, bool) {
+	if x == nil || p.next > 24 || p.depth >= 32 {
 		return operand{}, false
 	}
 	p.depth++
@@ -430,12 +473,12 @@ func (p *expression) lower(x *ast.Expr, want string) (operand, bool) {
 		if want != "" {
 			v = p.typed(v, want)
 		}
-		return operand{v, want, false}, true
+		return operand{value: v, kind: want}, true
 	case ast.Group:
 		p.step(x, 0)
-		return p.lower(x.X, want)
+		return p.lowerExpr(x.X, want, topOpt)
 	case ast.Select, ast.Index:
-		return p.selectValue(x, want)
+		return p.selectValue(x, want, topOpt)
 	case ast.Unary:
 		if x.Op != "!" || want != "" && want != "bool" {
 			return operand{}, false
@@ -446,26 +489,11 @@ func (p *expression) lower(x *ast.Expr, want string) (operand, bool) {
 			return operand{}, false
 		}
 		p.charge(x, "r.ChargeWork(1)")
-		return operand{"!" + a.value, "bool", a.constant}, true
+		return operand{value: "!" + a.value, kind: "bool", typ: types.Typ[types.Bool], inSteps: a.inSteps, constant: a.constant}, true
 	case ast.Binary:
 		return p.binary(x, want)
 	case ast.Call:
-		if x.X == nil || x.X.Kind != ast.Ident || x.X.Value != "len" && x.X.Value != "count" || len(x.Args) != 1 || want != "" && want != "int" {
-			return operand{}, false
-		}
-		if !atomicOperand(x.Args[0]) {
-			return operand{}, false
-		}
-		p.step(x, 0)
-		fmt.Fprintf(&p.probe, "if r.HasBinding(%q) {return nil,false,nil}\n", x.X.Value)
-		p.step(x.X, len(x.X.Value))
-		p.charge(x, "r.ChargeWork(1)") // s.slots(1, 128)
-		a, ok := p.lower(x.Args[0], "string")
-		if !ok {
-			return operand{}, false
-		}
-		p.charge(x, fmt.Sprintf("r.LenCall(%d)", x.Span.Start))
-		return operand{"len(" + a.value + ")", "int", false}, true
+		return p.lowerCall(x, want, topOpt)
 	}
 	return operand{}, false
 }
@@ -513,7 +541,7 @@ func (p *expression) binary(x *ast.Expr, want string) (operand, bool) {
 			return operand{}, false
 		}
 		p.steps.WriteString("}\n")
-		return operand{"(" + a.value + " " + x.Op + " " + b.value + ")", "bool", a.constant && b.constant}, true
+		return operand{value: "(" + a.value + " " + x.Op + " " + b.value + ")", kind: "bool", typ: types.Typ[types.Bool], inSteps: a.inSteps || b.inSteps, constant: a.constant && b.constant}, true
 	}
 	k := p.kind(x.X)
 	if k == "" {
@@ -577,7 +605,7 @@ func (p *expression) binary(x *ast.Expr, want string) (operand, bool) {
 			p.charge(x, fmt.Sprintf("r.ChargeWork(min(len(%s),len(%s)))", a.value, b.value))
 		}
 	}
-	return operand{"(" + a.value + " " + x.Op + " " + b.value + ")", result, a.constant && b.constant}, true
+	return operand{value: "(" + a.value + " " + x.Op + " " + b.value + ")", kind: result, inSteps: a.inSteps || b.inSteps, constant: a.constant && b.constant}, true
 }
 
 // Atomic operands never allocate or invoke a helper during speculative type
@@ -619,21 +647,68 @@ func (p *expression) kind(x *ast.Expr) string {
 	return ""
 }
 
-func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
-	if x.X == nil || x.X.Kind != ast.Ident || x.X.Value == "_" || x.X.Value == "loop" {
+func (p *expression) selectValue(x *ast.Expr, want string, topOpt bool) (operand, bool) {
+	if x.X == nil {
+		return operand{}, false
+	}
+	if x.Kind == ast.Select && x.Op == "?." && !topOpt {
+		return operand{}, false
+	}
+	// Chained field selection on a non-Ident receiver (e.g. user.Profile.Name or user.Profile().Name).
+	if x.Kind == ast.Select && x.X.Kind != ast.Ident {
+		recv, ok := p.lowerExpr(x.X, "", topOpt)
+		if !ok || recv.typ == nil {
+			return operand{}, false
+		}
+		field, named, _, ptr, _, ok := p.field(recv.typ, x.Value)
+		if !ok {
+			return operand{}, false
+		}
+		p.step(x, 0)
+		if ptr {
+			if x.Op == "?." {
+				fmt.Fprintf(&p.steps, "if %s==nil {return nil,true,nil}\n", recv.value)
+			} else if recv.inSteps || p.hasCall {
+				fmt.Fprintf(&p.steps, "if %s==nil {return nil,false,goblade.ErrNilSelect()}\n", recv.value)
+			} else {
+				p.guard("%s==nil", recv.value)
+			}
+		}
+		p.charge(x, fmt.Sprintf("goblade.ChargeField[%s](r,%q,%t)", named, x.Value, ptr))
+		access := recv.value + "." + field.Name()
+		actual := basic(field.Type())
+		if want != "" && actual != want {
+			return operand{}, false
+		}
+		return operand{value: access, kind: actual, typ: field.Type(), addr: ptr || recv.addr, inSteps: recv.inSteps}, true
+	}
+	if x.X.Kind != ast.Ident || x.X.Value == "_" || x.X.Value == "loop" {
 		return operand{}, false
 	}
 	p.step(x, 0)
 	t := p.bindings[x.X.Value]
 	var access, actual string
+	var outType types.Type
+	var outAddr bool
 	switch x.Kind {
 	case ast.Select:
 		if field, named, spelling, ptr, allowBoxed, ok := p.field(t, x.Value); ok {
-			v := p.fieldReceiver(x.X, named, spelling, ptr, allowBoxed)
+			var v string
+			if ptr && x.Op == "?." {
+				v = p.typed(p.lookup(x.X), spelling)
+				fmt.Fprintf(&p.steps, "if %s==nil {return nil,true,nil}\n", v)
+			} else {
+				v = p.fieldReceiver(x.X, named, spelling, ptr, allowBoxed)
+			}
 			access = v + "." + field.Name()
-			actual = basic(field.Type())
+			outType = field.Type()
+			actual = basic(outType)
+			outAddr = ptr || !allowBoxed
 			p.charge(x, fmt.Sprintf("goblade.ChargeField[%s](r,%q,%t)", named, x.Value, ptr))
 			break
+		}
+		if x.Op == "?." {
+			return operand{}, false
 		}
 		root := p.lookup(x.X)
 		container := "map[string]any"
@@ -641,7 +716,8 @@ func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
 			if mt, ok := t.Underlying().(*types.Map); ok && basic(mt.Key()) == "string" {
 				if s, safe := p.typeString(t); safe {
 					container = s
-					actual = basic(mt.Elem())
+					outType = mt.Elem()
+					actual = basic(outType)
 				} else {
 					return operand{}, false
 				}
@@ -671,7 +747,8 @@ func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
 				if mt, ok := t.Underlying().(*types.Map); ok && basic(mt.Key()) == "string" {
 					if s, safe := p.typeString(t); safe {
 						container = s
-						actual = basic(mt.Elem())
+						outType = mt.Elem()
+						actual = basic(outType)
 					} else {
 						return operand{}, false
 					}
@@ -689,7 +766,9 @@ func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
 				if st, ok := t.Underlying().(*types.Slice); ok {
 					if s, safe := p.typeString(t); safe {
 						container = s
-						actual = basic(st.Elem())
+						outType = st.Elem()
+						actual = basic(outType)
+						outAddr = true
 					} else {
 						return operand{}, false
 					}
@@ -711,7 +790,7 @@ func (p *expression) selectValue(x *ast.Expr, want string) (operand, bool) {
 		}
 		access = p.typed("any("+access+")", want)
 	}
-	return operand{access, want, false}, true
+	return operand{value: access, kind: want, typ: outType, addr: outAddr}, true
 }
 
 func basic(t types.Type) string {

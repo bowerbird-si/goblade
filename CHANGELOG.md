@@ -8,6 +8,7 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ### Added
 
+- First-class user method and function lowering in `goblade build` (`internal/codegen`) and `goblade check` (`internal/check`): direct zero-reflection calls for exported Go methods on user structs, pointers, and named interfaces (including optional leading `context.Context`, `(T, error)` returns, variadic and typed arguments, chained method/field calls, optional navigation `?.`, `@foreach` slice/array/map element type inference, and engine-level `WithShare` globals).
 - Shared sections across renders (`NewRenderState(WithSharedSections())`), prepended view loaders (`WithPrependedLoader`, `laravel.WithPrependedDir`/`FS`/`Loader`, `--prepend` / `prepend_views`), and `WithEchoSourceTransform` with source/work bounds.
 - Isolated multi-engine benchmark suite (`tools/benchcmp`) comparing Goblade (interpreter and compiled) against `html/template`, `pongo2`, and `Jet`.
 
