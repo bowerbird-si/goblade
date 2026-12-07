@@ -591,8 +591,8 @@ func (m *migration) call(n *php.Node) (expression, error) {
 				return expression{}, fmt.Errorf("data_get expects 2 or 3 arguments")
 			}
 			keyNode := n.Args[2]
-			if keyNode.Kind != "string" && keyNode.Kind != "number" {
-				return expression{}, fmt.Errorf("data_get non-literal or array path requires manual review")
+			if keyNode.Kind == "array" {
+				return expression{}, fmt.Errorf("data_get array path requires manual review")
 			}
 			if keyNode.Kind == "string" {
 				parts, err := php.DecodeString(keyNode.Text, false, true)

@@ -953,7 +953,12 @@ func rawMentionsVars(text string, vars map[string]bool) bool {
 
 func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, start, stop int, vars map[string]bool) bool {
 	remaining := maps.Clone(vars)
+	nestedDepth := 0
+	nestedEnds := map[int]bool{}
 	for j := start; j < stop && len(remaining) > 0; j++ {
+		if nestedEnds[j] {
+			nestedDepth--
+		}
 		t := tokens[j]
 		switch t.Kind {
 		case lexer.Text, lexer.Comment, lexer.Verbatim, lexer.Escaped:
@@ -999,7 +1004,9 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 					if nodeReadsVars(s.Args[1], remaining) {
 						return true
 					}
-					delete(remaining, s.Args[0].Text)
+					if nestedDepth == 0 {
+						delete(remaining, s.Args[0].Text)
+					}
 					continue
 				}
 				if nodeReadsVars(s, remaining) {
@@ -1007,6 +1014,30 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 				}
 			}
 		case lexer.Directive:
+			if nestedDepth == 0 && (t.Name == "else" || t.Name == "elseif" || t.Name == "case" || t.Name == "default" || (t.Name == "empty" && t.Body == nil)) {
+				// Mutually exclusive sibling branch of an enclosing block; skip to its closer.
+				for j+1 < stop {
+					j++
+					next := tokens[j]
+					if next.Kind != lexer.Directive {
+						continue
+					}
+					if nestedEnd, ok := ends[j]; ok {
+						j = nestedEnd
+						continue
+					}
+					if words("endif endunless endisset endempty endforelse endswitch endauth endguest endenv endproduction endcan endcannot endcanany endsession endcontext enderror")[next.Name] {
+						break
+					}
+				}
+				continue
+			}
+			if t.Name != "foreach" && t.Name != "forelse" {
+				if end, ok := ends[j]; ok && end < stop {
+					nestedDepth++
+					nestedEnds[end] = true
+				}
+			}
 			if t.Body == nil {
 				continue
 			}
@@ -1025,7 +1056,9 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 						if nodeReadsVars(s.Args[1], remaining) {
 							return true
 						}
-						delete(remaining, s.Args[0].Text)
+						if nestedDepth == 0 {
+							delete(remaining, s.Args[0].Text)
+						}
 						continue
 					}
 					if nodeReadsVars(s, remaining) {
@@ -1038,7 +1071,9 @@ func readsVarsAfterLoop(src string, tokens []lexer.Token, ends map[int]int, star
 						if nodeReadsVars(n[0].Args[1], remaining) {
 							return true
 						}
-						delete(remaining, n[0].Args[0].Text)
+						if nestedDepth == 0 {
+							delete(remaining, n[0].Args[0].Text)
+						}
 					} else if nodeReadsVars(n[0], remaining) {
 						return true
 					}
