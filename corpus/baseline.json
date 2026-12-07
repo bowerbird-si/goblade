@@ -3,9 +3,9 @@
   "mode": "full",
   "totals": {
     "files": 7003,
-    "clean": 2917,
-    "pending": 4086,
-    "pending_markers": 18032,
+    "clean": 2915,
+    "pending": 4088,
+    "pending_markers": 18037,
     "compile_failures": 0,
     "migration_errors": 0,
     "panics": 0,
@@ -286,7 +286,7 @@
       "files": 326,
       "clean": 111,
       "pending": 215,
-      "pending_markers": 660,
+      "pending_markers": 661,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -302,7 +302,7 @@
       "mismatches": 1,
       "pending_reasons": {
         "expression": 340,
-        "directive": 299,
+        "directive": 300,
         "php-block": 19,
         "template-structure": 2
       }
@@ -335,9 +335,9 @@
     "snipe-it": {
       "commit": "b9dd911281ebce6d61552dd6491084abb166fe6b",
       "files": 529,
-      "clean": 138,
-      "pending": 391,
-      "pending_markers": 1826,
+      "clean": 136,
+      "pending": 393,
+      "pending_markers": 1828,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -353,7 +353,7 @@
       "mismatches": 1,
       "pending_reasons": {
         "expression": 647,
-        "directive": 641,
+        "directive": 643,
         "attribute": 463,
         "php-block": 57,
         "template-structure": 18
@@ -567,7 +567,7 @@
       "files": 196,
       "clean": 54,
       "pending": 142,
-      "pending_markers": 666,
+      "pending_markers": 667,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -583,7 +583,7 @@
       "mismatches": 1,
       "pending_reasons": {
         "expression": 306,
-        "directive": 295,
+        "directive": 296,
         "php-block": 49,
         "template-structure": 16
       }
@@ -639,7 +639,7 @@
       "files": 27,
       "clean": 13,
       "pending": 14,
-      "pending_markers": 42,
+      "pending_markers": 43,
       "compile_failures": 0,
       "migration_errors": 0,
       "panics": 0,
@@ -655,7 +655,7 @@
       "mismatches": 0,
       "pending_reasons": {
         "expression": 26,
-        "directive": 16
+        "directive": 17
       }
     },
     "attendize": {
