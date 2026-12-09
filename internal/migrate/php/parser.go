@@ -393,8 +393,16 @@ func ControlContinues(body string, shortEcho bool) bool {
 	var err error
 	if shortEcho {
 		_, err = Expressions(strings.TrimSuffix(strings.TrimSpace(body), ";"))
-	} else {
-		_, err = Statements(body)
+		return err != nil
 	}
-	return err != nil
+	stmts, err := Statements(body)
+	if err != nil {
+		return true
+	}
+	for _, s := range stmts {
+		if s.Kind == "assignment" && len(s.Args) > 0 && s.Args[0].Kind != "var" {
+			return true
+		}
+	}
+	return false
 }
