@@ -6,7 +6,8 @@ func TestOptionsApplyAndValidate(t *testing.T) {
 	cfg := config{limits: defaultLimits()}
 	if cfg.limits.maxSourceBytes != 4<<20 || cfg.limits.maxParseDepth != 256 || cfg.limits.maxDepth != 64 ||
 		cfg.limits.maxOutputBytes != 8<<20 || cfg.limits.maxIterations != 100_000 ||
-		cfg.limits.maxExpansion != 100_000 || cfg.limits.maxDataDepth != 128 || cfg.limits.maxWork != 0 {
+		cfg.limits.maxExpansion != 100_000 || cfg.limits.maxDataDepth != 128 ||
+		cfg.limits.maxWork != DefaultMaxWork || cfg.limits.unlimitedWork {
 		t.Fatalf("unexpected defaultLimits: %+v", cfg.limits)
 	}
 
@@ -42,8 +43,13 @@ func TestOptionsApplyAndValidate(t *testing.T) {
 		t.Fatalf("unexpected configured limits: %+v", cfg.limits)
 	}
 	MaxWork(0)(&cfg)
-	if cfg.limits.maxWork != 0 {
-		t.Fatalf("MaxWork(0) should disable work limit, got %d", cfg.limits.maxWork)
+	if cfg.limits.maxWork != 0 || !cfg.limits.unlimitedWork {
+		t.Fatalf("MaxWork(0) should disable work limit, got %+v", cfg.limits)
+	}
+	MaxWork(500)(&cfg)
+	UnlimitedMaxWork()(&cfg)
+	if cfg.limits.maxWork != 0 || !cfg.limits.unlimitedWork {
+		t.Fatalf("UnlimitedMaxWork() should disable work limit, got %+v", cfg.limits)
 	}
 
 	var rcfg renderConfig

@@ -25,8 +25,8 @@ func TestStringDoublingUsesDefaultOutputCeiling(t *testing.T) {
 	}
 	size := budget.DefaultLimits().MaxOutputBytes
 	want(t, s, "len(s)", size)
-	if b.RemainingOutput() != size || b.RemainingWork() != math.MaxInt {
-		t.Fatalf("intermediate concatenation spent output or default unlimited work")
+	if b.RemainingOutput() != size || b.RemainingWork() >= budget.DefaultMaxWork {
+		t.Fatalf("intermediate concatenation spent output or failed to charge default work: output=%d work=%d", b.RemainingOutput(), b.RemainingWork())
 	}
 }
 

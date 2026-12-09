@@ -33,11 +33,22 @@ func Parse(file span.FileID, source string, table *lexer.Table, maxSourceBytes, 
 			if t.Kind == lexer.Text {
 				text := t.Span.Slice(stripped)
 				if skipNewline {
-					t.Span.Start += lexer.NewlineLen(text)
+					if nl := lexer.NewlineLen(text); nl > 0 {
+						t.Span.Start += nl
+						if p.lastClosedComponent != nil {
+							p.lastClosedComponent.ClosingNewline = text[:nl]
+						}
+					}
 					consumedCR = text == "\r"
 				} else if skipLF && strings.HasPrefix(text, "\n") {
 					t.Span.Start++
+					if p.lastClosedComponent != nil {
+						p.lastClosedComponent.ClosingNewline += "\n"
+					}
 				}
+			}
+			if !consumedCR {
+				p.lastClosedComponent = nil
 			}
 			skipNewline, skipLF = t.StripNewline, consumedCR
 		}
@@ -175,12 +186,13 @@ type frame struct {
 }
 
 type parser struct {
-	source       string
-	table        *lexer.Table
-	maxDepth     int
-	stack        []frame
-	discardDepth int
-	ds           []ast.Diagnostic
+	source              string
+	table               *lexer.Table
+	maxDepth            int
+	stack               []frame
+	discardDepth        int
+	lastClosedComponent *ast.Node
+	ds                  []ast.Diagnostic
 }
 
 func (p *parser) error(s span.Span, message string) {
@@ -213,7 +225,7 @@ func (p *parser) slotSpace(at span.Span) {
 		return
 	}
 	at.End = at.Start
-	p.append(&ast.Node{Span: at, Kind: ast.Text, Text: " "})
+	p.append(&ast.Node{Span: at, Kind: ast.Text, Text: " ", Synthetic: true})
 }
 
 func (p *parser) markers(t lexer.Token) (i int, branch bool) {
@@ -539,6 +551,9 @@ func (p *parser) close(t lexer.Token) {
 	}
 	f := p.pop()
 	f.node.Span.End = t.Span.End
+	if t.Kind == lexer.Tag && !t.IsSlot() && f.node.Kind == ast.Component {
+		p.lastClosedComponent = f.node
+	}
 	if t.Kind == lexer.Directive {
 		f.node.Close = t.Name
 	}

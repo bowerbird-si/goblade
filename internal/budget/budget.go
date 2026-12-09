@@ -7,15 +7,22 @@ import (
 	"math"
 )
 
-// Limits specifies render ceilings. Nonpositive limits use defaults, except MaxWork,
-// where zero disables metering.
+// DefaultMaxWork is the default finite per-render aggregate work budget.
+const DefaultMaxWork = 1 << 30
+
+// Limits specifies render ceilings. Nonpositive limits use defaults unless
+// UnlimitedWork is set for MaxWork.
 type Limits struct {
 	MaxOutputBytes, MaxIterations, MaxExpansion, MaxDepth, MaxDataDepth, MaxWork int
+	UnlimitedWork                                                                bool
 }
 
 // DefaultLimits matches the public options' default configuration.
 func DefaultLimits() Limits {
-	return Limits{MaxOutputBytes: 8 << 20, MaxIterations: 100_000, MaxExpansion: 100_000, MaxDepth: 64, MaxDataDepth: 128}
+	return Limits{
+		MaxOutputBytes: 8 << 20, MaxIterations: 100_000, MaxExpansion: 100_000,
+		MaxDepth: 64, MaxDataDepth: 128, MaxWork: DefaultMaxWork,
+	}
 }
 
 // Kind classifies a budget error.
@@ -67,6 +74,11 @@ func New(l Limits) *Budget {
 	}
 	if l.MaxDataDepth <= 0 {
 		l.MaxDataDepth = d.MaxDataDepth
+	}
+	if l.UnlimitedWork {
+		l.MaxWork = 0
+	} else if l.MaxWork <= 0 {
+		l.MaxWork = d.MaxWork
 	}
 	return &Budget{limits: l}
 }

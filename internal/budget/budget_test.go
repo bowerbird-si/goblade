@@ -49,10 +49,25 @@ func TestBoundariesAndOverflow(t *testing.T) {
 
 func TestDefaultAndDisabledWork(t *testing.T) {
 	d := DefaultLimits()
-	if d != (Limits{8 << 20, 100_000, 100_000, 64, 128, 0}) {
+	want := Limits{
+		MaxOutputBytes: 8 << 20, MaxIterations: 100_000, MaxExpansion: 100_000,
+		MaxDepth: 64, MaxDataDepth: 128, MaxWork: DefaultMaxWork,
+	}
+	if d != want {
 		t.Fatalf("wrong defaults %+v", d)
 	}
-	b := New(Limits{})
+	// Default budget enforces finite DefaultMaxWork.
+	def := New(Limits{})
+	if def.RemainingWork() != DefaultMaxWork {
+		t.Fatalf("RemainingWork = %d, want %d", def.RemainingWork(), DefaultMaxWork)
+	}
+	if err := def.ChargeWork(DefaultMaxWork); err != nil {
+		t.Fatal(err)
+	}
+	wantLimit(t, def.ChargeWork(1), "work")
+
+	// UnlimitedWork opts out of work metering.
+	b := New(Limits{UnlimitedWork: true})
 	if err := b.ChargeWork(math.MaxInt); err != nil {
 		t.Fatal(err)
 	}

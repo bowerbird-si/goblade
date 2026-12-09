@@ -77,7 +77,13 @@ type Node struct {
 	// Close records the canonical closing directive name.
 	Close string
 	// SelfClosing distinguishes paired tags from self-closing tags.
+	// SelfClosing marks a self-closing component or slot tag.
 	SelfClosing bool
+	// ClosingNewline holds the line ending stripped immediately after a paired
+	// component closing tag, if any, so opt-in prefix components can preserve it.
+	ClosingNewline string
+	// Synthetic marks parser-inserted text nodes (such as inter-slot spaces).
+	Synthetic bool
 }
 
 // Branch is one alternate body of a block.

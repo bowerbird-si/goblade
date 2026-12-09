@@ -567,6 +567,10 @@ func (e *Engine) configure() {
 			continue
 		}
 		e.table.RegisterTagNamespace(ns, prefix)
+		if e.tagNamespaces == nil {
+			e.tagNamespaces = make(map[string]string)
+		}
+		e.tagNamespaces[ns] = prefix
 	}
 	for prefix := range e.cfg.prefixes {
 		if ValidateComponentName(prefix) != nil {
@@ -575,6 +579,10 @@ func (e *Engine) configure() {
 		}
 		if _, ok := e.cfg.namespaces[prefix]; !ok && validTagNamespace(prefix) {
 			e.table.RegisterTagNamespace(prefix, prefix)
+			if e.tagNamespaces == nil {
+				e.tagNamespaces = make(map[string]string)
+			}
+			e.tagNamespaces[prefix] = prefix
 		}
 	}
 	for name := range e.cfg.components {

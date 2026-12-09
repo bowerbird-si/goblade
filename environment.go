@@ -23,10 +23,11 @@ import (
 // Engine compiles and renders views. Construct one with New(WithLoader(views))
 // and reuse it across requests. Registered callbacks and translators must be concurrency-safe.
 type Engine struct {
-	cfg       config
-	table     lexer.Table
-	cache     programCache
-	artifacts map[string]*artifact
+	cfg           config
+	table         lexer.Table
+	tagNamespaces map[string]string
+	cache         programCache
+	artifacts     map[string]*artifact
 }
 
 // Environment is another name for Engine, for adapters storing an environment.
@@ -283,10 +284,16 @@ func (e *Engine) compile(view string, src Source, b *budget.Budget) (*compiledVi
 	}
 
 	for _, rewrite := range e.cfg.precompilers {
-		if rewrite == nil {
+		if !rewrite.valid() {
 			continue
 		}
-		text, err := rewrite(src)
+		var text string
+		var err error
+		if rewrite.withCtx != nil {
+			text, err = rewrite.withCtx(src, PrecompilerContext{tagNamespaces: e.tagNamespaces})
+		} else {
+			text, err = rewrite.plain(src)
+		}
 		if canceled := b.CheckCancellation(); canceled != nil {
 			return nil, canceled
 		}

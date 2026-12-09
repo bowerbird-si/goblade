@@ -27,13 +27,112 @@ type ComponentFactory func(*ComponentContext) (Component, error)
 // through ctx.RenderSlots, or delegate to another trusted view through RenderView.
 type ComponentPrefix func(*ComponentContext) (HTML, error)
 
+// PrefixComponentOption configures a component prefix registered with
+// WithComponentPrefixOptions.
+type PrefixComponentOption func(*prefixRegistration)
+
+// PreserveSlots keeps authored slot names (without camel-casing), untrimmed
+// default and named slot bytes, and omits synthetic slot-boundary spaces for a
+// prefix component handler.
+func PreserveSlots() PrefixComponentOption {
+	return func(r *prefixRegistration) { r.preserveSlots = true }
+}
+
+// PreserveClosingNewline retains the line ending immediately following a paired
+// closing tag (`</prefix:name>\n`) for a prefix component handler instead of
+// consuming it like stock Blade component tags.
+func PreserveClosingNewline() PrefixComponentOption {
+	return func(r *prefixRegistration) { r.preserveClosingNewline = true }
+}
+
+// ComponentOpener describes the template tag that invoked a component.
+type ComponentOpener struct {
+	name        string
+	sourceName  string
+	namespace   string
+	selfClosing bool
+	dynamic     bool
+}
+
+// Name returns the resolved logical component name (e.g. "livewire-counter").
+func (o ComponentOpener) Name() string { return o.name }
+
+// SourceName returns the tag name as written after its namespace prefix in source
+// (for example "counter" for <livewire:counter> or "dynamic-component" for <x-dynamic-component>).
+func (o ComponentOpener) SourceName() string { return o.sourceName }
+
+// Namespace returns the custom tag namespace written in source (for example
+// "livewire" for <livewire:counter>), or "" for standard <x-...> tags.
+func (o ComponentOpener) Namespace() string { return o.namespace }
+
+// SelfClosing reports whether the calling tag was self-closing (`<... />`).
+func (o ComponentOpener) SelfClosing() bool { return o.selfClosing }
+
+// IsDynamic reports whether the component was invoked via <x-dynamic-component>.
+func (o ComponentOpener) IsDynamic() bool { return o.dynamic }
+
+// ForwardedKeys reports the post-merge attribute keys introduced by spread
+// AttributeBag expressions (such as `{{ attributes }}` or `{{ bag }}`) on a
+// component opener, outside template-writable bindings.
+type ForwardedKeys struct {
+	available bool
+	keys      map[string]struct{}
+}
+
+// Available reports whether forwarded-key tracking was recorded for this opener.
+func (f ForwardedKeys) Available() bool { return f.available }
+
+// Contains reports whether key survived in the component's final AttributeBag
+// from a spread AttributeBag expression.
+func (f ForwardedKeys) Contains(key string) bool {
+	if !f.available || len(f.keys) == 0 {
+		return false
+	}
+	_, ok := f.keys[key]
+	return ok
+}
+
+// Keys returns the recorded forwarded attribute keys in sorted order.
+func (f ForwardedKeys) Keys() []string {
+	if !f.available || len(f.keys) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(f.keys))
+	for k := range f.keys {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // ComponentContext describes one tag invocation. Props uses camel-case names.
 type ComponentContext struct {
 	*DirectiveContext
-	Name        string
-	Props       map[string]any
-	Attributes  AttributeBag
-	renderSlots func() (Slot, map[string]any, error)
+	Name          string
+	Props         map[string]any
+	Attributes    AttributeBag
+	opener        *ComponentOpener
+	forwardedKeys ForwardedKeys
+	renderSlots   func() (Slot, map[string]any, error)
+}
+
+// Opener returns metadata about the template tag that invoked this component,
+// or nil if the component was not invoked from a template tag.
+func (c *ComponentContext) Opener() *ComponentOpener {
+	if c == nil || c.opener == nil {
+		return nil
+	}
+	cp := *c.opener
+	return &cp
+}
+
+// ForwardedKeys returns the exact post-merge attribute keys introduced by spread
+// AttributeBag expressions on the component's opening tag.
+func (c *ComponentContext) ForwardedKeys() ForwardedKeys {
+	if c == nil {
+		return ForwardedKeys{}
+	}
+	return c.forwardedKeys
 }
 
 // RenderSlots renders and returns the default slot and any named slots.
@@ -57,11 +156,27 @@ func WithComponent(name string, factory ComponentFactory) Option {
 // WithComponentPrefix registers a family, as in WithComponentPrefix("livewire", handle).
 // The handler receives both <livewire:counter> and <x-livewire-counter>.
 func WithComponentPrefix(prefix string, handler ComponentPrefix) Option {
+	return WithComponentPrefixOptions(prefix, handler)
+}
+
+// WithComponentPrefixOptions registers a component prefix family with opt-in
+// slot and closing-newline behavior such as PreserveSlots and PreserveClosingNewline.
+func WithComponentPrefixOptions(prefix string, handler ComponentPrefix, opts ...PrefixComponentOption) Option {
+	reg := prefixRegistration{handler: handler}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&reg)
+		}
+	}
 	return func(c *config) {
 		if c.prefixes == nil {
-			c.prefixes = make(map[string]ComponentPrefix)
+			c.prefixes = make(map[string]prefixRegistration)
 		}
-		c.prefixes[prefix] = handler
+		if handler == nil {
+			delete(c.prefixes, prefix)
+			return
+		}
+		c.prefixes[prefix] = reg
 	}
 }
 
@@ -82,9 +197,10 @@ type componentFrame struct {
 }
 
 type attributeValue struct {
-	name  string
-	val   value.Value
-	bound bool
+	name      string
+	val       value.Value
+	bound     bool
+	forwarded bool
 }
 
 type attributes struct {
@@ -168,7 +284,7 @@ func (v *viewRun) evalAttributes(out *attributes, attrs []ir.Attribute, s *eval.
 					if err = v.b.ChargeWork(len(e.Name)); err != nil {
 						return err
 					}
-					out.put(attributeValue{e.Name, value.Wrap(e.Value), false})
+					out.put(attributeValue{name: e.Name, val: value.Wrap(e.Value), bound: false, forwarded: true})
 				}
 				continue
 			}
@@ -195,7 +311,7 @@ func (v *viewRun) evalAttributes(out *attributes, attrs []ir.Attribute, s *eval.
 		if err = validateAttributeName(name); err != nil {
 			return err
 		}
-		out.put(attributeValue{name, data, bound})
+		out.put(attributeValue{name: name, val: data, bound: bound, forwarded: false})
 	}
 	return nil
 }
@@ -330,11 +446,13 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 			return err
 		}
 		for _, k := range sortedMapKeys(data) {
-			a.put(attributeValue{k, value.Wrap(data[k]), true})
+			a.put(attributeValue{name: k, val: value.Wrap(data[k]), bound: true})
 		}
 	}
 	var excluded map[string]bool
+	isDynamic := false
 	if !legacy && name == "dynamic-component" {
+		isDynamic = true
 		entry, ok := a.get("component")
 		if !ok {
 			return badType("dynamic component requires component attribute")
@@ -358,17 +476,36 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 		}
 	}
 	factory := v.engine.cfg.components[name]
-	prefix, short := v.prefix(name)
+	prefixReg, short := v.prefix(name)
 	if candidates != nil && v.stats != nil {
-		if factory == nil && prefix == nil {
+		if factory == nil && prefixReg.handler == nil {
 			v.stats.FastOps++
 		} else {
 			v.stats.FallbackOps++
 		}
 	}
 	var ctx *ComponentContext
-	if !legacy && (factory != nil || prefix != nil) {
-		ctx = &ComponentContext{DirectiveContext: v.callback(op, f, nil), Name: name}
+	if !legacy && (factory != nil || prefixReg.handler != nil) {
+		var opener *ComponentOpener
+		if op.TagKey != "" {
+			ns, srcName, _ := strings.Cut(op.TagKey, ":")
+			if ns == "x" {
+				ns = ""
+			}
+			opener = &ComponentOpener{
+				name:        name,
+				sourceName:  srcName,
+				namespace:   ns,
+				selfClosing: op.SelfClosing,
+				dynamic:     isDynamic,
+			}
+		}
+		ctx = &ComponentContext{
+			DirectiveContext: v.callback(op, f, nil),
+			Name:             name,
+			opener:           opener,
+			forwardedKeys:    recordedForwardedKeys(&a, excluded),
+		}
 		defer ctx.gate.close()
 		ctx.Props, err = snapshotData(v.b, props)
 		if err != nil {
@@ -433,7 +570,7 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 	var bag AttributeBag
 	// Anonymous components defer bag materialization until @props can
 	// distinguish Go-valued inputs from actual HTML attributes.
-	if legacy || class != nil || prefix != nil {
+	if legacy || class != nil || prefixReg.handler != nil {
 		if !legacy {
 			bag, err = v.attributeBag(&a, excluded)
 			if err != nil {
@@ -442,15 +579,17 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 		}
 		if ctx != nil {
 			ctx.Attributes = bag
+			ctx.forwardedKeys = recordedForwardedKeys(&a, excluded)
 		}
 	}
-	if class == nil && !legacy && prefix != nil {
+	if class == nil && !legacy && prefixReg.handler != nil {
 		ctx.Name = short
 		ctx.gate.component = frame
+		preserveSlots := prefixReg.preserveSlots
 		ctx.renderSlots = func() (out Slot, named map[string]any, err error) {
 			g := ctx.gate
 			err = g.use(func() error {
-				out, named, err = g.v.collectSlots(g.op, g.frame, g.component)
+				out, named, err = g.v.collectSlots(g.op, g.frame, g.component, preserveSlots)
 				if err == nil {
 					out.html = g.credit(render.Capture{Text: out.String()})
 				}
@@ -458,7 +597,7 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 			})
 			return
 		}
-		h, err := prefix(ctx)
+		h, err := prefixReg.handler(ctx)
 		if err != nil {
 			return err
 		}
@@ -466,7 +605,13 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 		if err = v.b.CheckCancellation(); err != nil {
 			return err
 		}
-		return f.Output.Append(c, charged)
+		if err = f.Output.Append(c, charged); err != nil {
+			return err
+		}
+		if prefixReg.preserveClosingNewline && !op.SelfClosing && op.ClosingNewline != "" {
+			return f.Output.WriteText(op.ClosingNewline)
+		}
+		return nil
 	}
 	var view string
 	var inline *string
@@ -507,7 +652,7 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 	if class != nil {
 		f.Scope = f.Scope.Overlay(map[string]any{"component": class})
 	}
-	slot, named, err := v.collectSlots(op, f, frame)
+	slot, named, err := v.collectSlots(op, f, frame, false)
 	if err != nil {
 		return err
 	}
@@ -566,9 +711,23 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 	return f.Output.Append(result, true)
 }
 
-func (v *viewRun) prefix(name string) (ComponentPrefix, string) {
+func recordedForwardedKeys(a *attributes, excluded map[string]bool) ForwardedKeys {
+	var keys map[string]struct{}
+	for _, e := range a.order {
+		if !e.forwarded || excluded[e.name] {
+			continue
+		}
+		if keys == nil {
+			keys = make(map[string]struct{})
+		}
+		keys[e.name] = struct{}{}
+	}
+	return ForwardedKeys{available: true, keys: keys}
+}
+
+func (v *viewRun) prefix(name string) (prefixRegistration, string) {
 	if len(v.engine.cfg.prefixes) == 0 {
-		return nil, ""
+		return prefixRegistration{}, ""
 	}
 	best := ""
 	for p := range v.engine.cfg.prefixes {
@@ -577,12 +736,12 @@ func (v *viewRun) prefix(name string) (ComponentPrefix, string) {
 		}
 	}
 	if best == "" {
-		return nil, ""
+		return prefixRegistration{}, ""
 	}
 	return v.engine.cfg.prefixes[best], name[len(best)+1:]
 }
 
-func (v *viewRun) collectSlots(op *ir.Op, f render.Frame, component *componentFrame) (Slot, map[string]any, error) {
+func (v *viewRun) collectSlots(op *ir.Op, f render.Frame, component *componentFrame, preserve bool) (Slot, map[string]any, error) {
 	if err := v.enter(); err != nil {
 		return Slot{}, nil, err
 	}
@@ -591,9 +750,10 @@ func (v *viewRun) collectSlots(op *ir.Op, f render.Frame, component *componentFr
 		return Slot{}, nil, nil
 	}
 	old, parent := v.slots, v.component
-	var slots slotCapture
+	slots := slotCapture{preserve: preserve}
 	v.slots, v.component = &slots, component
 	defer func() { v.slots, v.component = old, parent }()
+	f.PreserveSlots = preserve
 	c, err := v.body(op, f)
 	if err != nil {
 		return Slot{}, nil, err
@@ -601,7 +761,11 @@ func (v *viewRun) collectSlots(op *ir.Op, f render.Frame, component *componentFr
 	if err = v.b.ChargeWork(len(c.Text)); err != nil {
 		return Slot{}, nil, err
 	}
-	return Slot{html: TrustedHTML(render.TrimSlot(c.Text))}, slots.named, nil
+	text := c.Text
+	if !preserve {
+		text = render.TrimSlot(text)
+	}
+	return Slot{html: TrustedHTML(text)}, slots.named, nil
 }
 
 func (v *viewRun) anonymous(name string, candidates []string) (string, error) {

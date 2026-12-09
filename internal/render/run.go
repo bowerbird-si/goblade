@@ -34,9 +34,10 @@ func cross(err error) (stop bool, rest error) {
 }
 
 type Frame struct {
-	Scope  *eval.Scope
-	Output *Output
-	Loop   eval.LoopRef
+	Scope         *eval.Scope
+	Output        *Output
+	Loop          eval.LoopRef
+	PreserveSlots bool
 }
 
 type Machine struct {
@@ -97,6 +98,9 @@ func (m Machine) step(op *ir.Op, f Frame) error {
 	s := f.Scope
 	switch op.Kind {
 	case ir.Text:
+		if op.Synthetic && f.PreserveSlots {
+			return nil
+		}
 		return f.Output.WriteText(op.Text)
 	case ir.Echo:
 		var text string

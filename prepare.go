@@ -24,7 +24,7 @@ func prepareRender(ctx context.Context, c config, rc renderConfig, data map[stri
 	l := c.limits
 	b := budget.New(budget.Limits{
 		MaxOutputBytes: l.maxOutputBytes, MaxIterations: l.maxIterations, MaxExpansion: l.maxExpansion,
-		MaxDepth: l.maxDepth, MaxDataDepth: l.maxDataDepth, MaxWork: l.maxWork,
+		MaxDepth: l.maxDepth, MaxDataDepth: l.maxDataDepth, MaxWork: l.maxWork, UnlimitedWork: l.unlimitedWork,
 	})
 	if err := b.CheckContext(ctx); err != nil {
 		return preparedRender{}, err

@@ -2,23 +2,64 @@ package goblade
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"time"
 
+	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/lexer"
 )
+
+// DefaultMaxWork is the default finite aggregate work limit applied to renders
+// when neither MaxWork nor UnlimitedMaxWork is configured.
+const DefaultMaxWork = budget.DefaultMaxWork
 
 type limits struct {
 	maxSourceBytes, maxParseDepth, maxDepth, maxOutputBytes int
 	maxIterations, maxExpansion, maxDataDepth, maxWork      int
+	unlimitedWork                                           bool
 }
 
 func defaultLimits() limits {
 	return limits{
 		maxSourceBytes: lexer.DefaultMaxSourceBytes, maxParseDepth: 256, maxDepth: 64,
 		maxOutputBytes: 8 << 20, maxIterations: 100_000,
-		maxExpansion: 100_000, maxDataDepth: 128,
+		maxExpansion: 100_000, maxDataDepth: 128, maxWork: DefaultMaxWork,
 	}
+}
+
+// PrecompilerContext exposes finalized engine configuration to a context-aware
+// precompiler registered with WithPrecompilerContext.
+type PrecompilerContext struct {
+	tagNamespaces map[string]string
+}
+
+// TagNamespaces returns a copy of the engine's finalized tag-namespace map
+// (including namespaces auto-registered for component prefixes).
+func (c PrecompilerContext) TagNamespaces() map[string]string {
+	if len(c.tagNamespaces) == 0 {
+		return nil
+	}
+	return maps.Clone(c.tagNamespaces)
+}
+
+// TagNamespace reports the component prefix registered for a tag namespace.
+func (c PrecompilerContext) TagNamespace(namespace string) (string, bool) {
+	p, ok := c.tagNamespaces[namespace]
+	return p, ok
+}
+
+type precompilerPass struct {
+	plain   func(Source) (string, error)
+	withCtx func(Source, PrecompilerContext) (string, error)
+}
+
+func (p precompilerPass) valid() bool { return p.plain != nil || p.withCtx != nil }
+
+type prefixRegistration struct {
+	handler                ComponentPrefix
+	preserveSlots          bool
+	preserveClosingNewline bool
 }
 
 type config struct {
@@ -30,7 +71,7 @@ type config struct {
 	locale                string
 	templates             map[string]CompiledTemplate
 	hasPrecompilers       bool
-	precompilers          []func(Source) (string, error)
+	precompilers          []precompilerPass
 	echoTransforms        []func(string) (string, error)
 	limits                limits
 	strictMissingKeys     bool
@@ -40,7 +81,7 @@ type config struct {
 	directives            map[string]directiveRegistration
 	conditions            map[string]Condition
 	components            map[string]ComponentFactory
-	prefixes              map[string]ComponentPrefix
+	prefixes              map[string]prefixRegistration
 	namespaces            map[string]string
 	regionViews           map[string]bool
 	err                   error
@@ -150,8 +191,26 @@ func WithPrecompiler(fn func(Source) (string, error)) Option {
 func WithPrecompilerPasses(passes ...func(Source) (string, error)) Option {
 	owned := slices.Clone(passes)
 	return func(c *config) {
-		c.precompilers = owned
-		c.hasPrecompilers = slices.ContainsFunc(owned, func(f func(Source) (string, error)) bool { return f != nil })
+		c.precompilers = make([]precompilerPass, 0, len(owned))
+		c.hasPrecompilers = false
+		for _, f := range owned {
+			if f != nil {
+				c.precompilers = append(c.precompilers, precompilerPass{plain: f})
+				c.hasPrecompilers = true
+			}
+		}
+	}
+}
+
+// WithPrecompilerContext appends a source rewriting pass that can inspect the
+// engine's finalized tag-namespace map (including namespaces registered later
+// in New(...)). Nil passes are ignored.
+func WithPrecompilerContext(fn func(Source, PrecompilerContext) (string, error)) Option {
+	return func(c *config) {
+		if fn != nil {
+			c.precompilers = append(c.precompilers, precompilerPass{withCtx: fn})
+			c.hasPrecompilers = true
+		}
 	}
 }
 
@@ -219,12 +278,27 @@ func MaxDataDepth(n int) Option {
 	}
 }
 
-// MaxWork sets the optional aggregate work budget, as in MaxWork(50000). Zero disables it.
+// MaxWork sets the aggregate per-render work budget, as in MaxWork(50000).
+// By default New uses DefaultMaxWork. Zero disables work metering (equivalent
+// to UnlimitedMaxWork); negative values keep the current limit.
 func MaxWork(n int) Option {
 	return func(c *config) {
-		if n >= 0 {
+		if n > 0 {
 			c.limits.maxWork = n
+			c.limits.unlimitedWork = false
+		} else if n == 0 {
+			c.limits.maxWork = 0
+			c.limits.unlimitedWork = true
 		}
+	}
+}
+
+// UnlimitedMaxWork explicitly opts out of the default finite per-render work
+// budget (DefaultMaxWork) for templates known to require unbounded work.
+func UnlimitedMaxWork() Option {
+	return func(c *config) {
+		c.limits.maxWork = 0
+		c.limits.unlimitedWork = true
 	}
 }
 

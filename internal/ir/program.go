@@ -43,6 +43,8 @@ type Op struct {
 	Kind                      Kind
 	Span, Open                span.Span
 	Name, Text, Close, TagKey string
+	ClosingNewline            string
+	SelfClosing, Synthetic    bool
 	Args                      []*ast.Expr
 	Labels                    []string
 	ArgSpans                  []span.Span
@@ -112,6 +114,7 @@ func (c *compiler) lower(nodes []*ast.Node, n nesting) []Op {
 	for _, x := range nodes {
 		body := n
 		op := Op{Span: x.Span, Open: x.Open, Name: x.Name, Text: x.Text, Close: x.Close,
+			ClosingNewline: x.ClosingNewline, SelfClosing: x.SelfClosing, Synthetic: x.Synthetic,
 			Args: x.Args, ArgSpans: x.ArgSpans, Labels: x.Labels, Steps: x.Steps, Bindings: x.Bindings, TagKey: x.TagKey}
 		if op.Open.File == 0 {
 			op.Open = op.Span

@@ -48,7 +48,10 @@ func (s Slot) HasActualContent() bool {
 // Attributes returns an immutable bag for the named slot's attributes.
 func (s Slot) Attributes() AttributeBag { return s.attrs }
 
-type slotCapture struct{ named map[string]any }
+type slotCapture struct {
+	named    map[string]any
+	preserve bool
+}
 
 func (s *slotCapture) set(name string, v any) {
 	if s.named == nil {
@@ -112,7 +115,11 @@ func (v *viewRun) captureSlot(op *ir.Op, f render.Frame) error {
 			if err = ValidateComponentName(name); err != nil {
 				return err
 			}
-			v.slots.set(camel(name), x.Unwrap())
+			slotKey := camel(name)
+			if v.slots.preserve {
+				slotKey = name
+			}
+			v.slots.set(slotKey, x.Unwrap())
 			return nil
 		} else {
 			c, err := v.body(op, f)
@@ -152,6 +159,12 @@ func (v *viewRun) captureSlot(op *ir.Op, f render.Frame) error {
 	if err = ValidateComponentName(name); err != nil {
 		return err
 	}
-	v.slots.set(camel(name), Slot{html: TrustedHTML(render.TrimSlot(text)), attrs: attrs})
+	slotKey := camel(name)
+	slotText := render.TrimSlot(text)
+	if v.slots.preserve {
+		slotKey = name
+		slotText = text
+	}
+	v.slots.set(slotKey, Slot{html: TrustedHTML(slotText), attrs: attrs})
 	return nil
 }
