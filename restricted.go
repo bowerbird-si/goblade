@@ -79,7 +79,7 @@ func defaultRestrictedCeilings() restrictedCeilings {
 		maxJSONScalarBytes: 256 << 10,
 		maxJSONStringBytes: 32 << 10,
 		maxJSONNumberBytes: 128,
-		maxRawJSONBytes:    1 << 20,
+		maxRawJSONBytes:    512 << 10,
 
 		compileWork:     8_000_000,
 		compileAlloc:    16 << 20,
@@ -442,27 +442,11 @@ func (e *RestrictedEngine) compileAndEval(
 	pWork, dWork, dAlloc *restrictedMeter,
 ) (string, error) {
 	if art == nil {
-		if !e.acquireCompilePermit() {
-			return "", e.formatFail(source, nil, failNoSite(ErrLimit, "restricted.limit-compile-busy"), dWork, dAlloc)
-		}
 		var fail *restrictedFail
-		art, fail = e.probeSlot(source, hash, pWork)
+		art, fail = e.compileOrLoadSlot(source, hash, pWork)
 		if fail != nil {
-			e.releaseCompilePermit()
 			return "", e.formatFail(source, nil, fail, dWork, dAlloc)
 		}
-		if art == nil {
-			cWork := newRestrictedMeter(e.ceilings.compileWork)
-			cAlloc := newRestrictedMeter(e.ceilings.compileAlloc)
-			e.compileRuns.Add(1)
-			art, fail = admitRestricted(source, hash, e.policy, &cWork, &cAlloc, e.ceilings)
-			if fail != nil {
-				e.releaseCompilePermit()
-				return "", e.formatFail(source, nil, fail, dWork, dAlloc)
-			}
-			e.publishSlot(art)
-		}
-		e.releaseCompilePermit()
 	}
 
 	e.evalRuns.Add(1)
@@ -471,4 +455,29 @@ func (e *RestrictedEngine) compileAndEval(
 		return "", e.formatFail(source, art, fail, dWork, dAlloc)
 	}
 	return out, nil
+}
+
+func (e *RestrictedEngine) compileOrLoadSlot(source string, hash [32]byte, pWork *restrictedMeter) (*restrictedCompiled, *restrictedFail) {
+	if !e.acquireCompilePermit() {
+		return nil, failNoSite(ErrLimit, "restricted.limit-compile-busy")
+	}
+	defer e.releaseCompilePermit()
+
+	art, fail := e.probeSlot(source, hash, pWork)
+	if fail != nil {
+		return nil, fail
+	}
+	if art != nil {
+		return art, nil
+	}
+
+	cWork := newRestrictedMeter(e.ceilings.compileWork)
+	cAlloc := newRestrictedMeter(e.ceilings.compileAlloc)
+	e.compileRuns.Add(1)
+	art, fail = admitRestricted(source, hash, e.policy, &cWork, &cAlloc, e.ceilings)
+	if fail != nil {
+		return nil, fail
+	}
+	e.publishSlot(art)
+	return art, nil
 }

@@ -145,4 +145,69 @@ d['self'] = d
 			t.Fatalf("caller slice mutated: %v", caller)
 		}
 	})
+
+	t.Run("prepend mutates handle in place and preserves identity", func(t *testing.T) {
+		e := goblade.New()
+		src := `@code
+c := php.collect([2, 3])
+alias := c
+same := c.prepend(1)
+@endcode{{ php.echo(alias) }}|@bool(php.strict_eq(c, same))`
+		out, err := e.RenderString(src, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != `[1,2,3]|true` {
+			t.Fatalf("got %q, want %q", out, `[1,2,3]|true`)
+		}
+	})
+
+	t.Run("re-entrant getOrPut and pull preserve mutations inside callbacks", func(t *testing.T) {
+		e := goblade.New()
+		src := `@code
+c := php.collect({})
+v := c.getOrPut('k', func() { c.put('other', 1); return 2 })
+p := c.pull('missing', func() { c.put('pulled', 3); return 4 })
+@endcode{!! php.echo(c) !!}|{{ v }}|{{ p }}`
+		out, err := e.RenderString(src, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != `{"other":1,"k":2,"pulled":3}|2|4` {
+			t.Fatalf("got %q, want %q", out, `{"other":1,"k":2,"pulled":3}|2|4`)
+		}
+	})
+
+	t.Run("tap when unless pipe pass handle and preserve identity", func(t *testing.T) {
+		e := goblade.New()
+		src := `@code
+c := php.collect([1])
+t := c.tap(func(col) { col.push(2); c.push(3) })
+w := c.when(true, func(col) { col.push(4); return nil })
+@endcode{{ php.echo(c) }}|{{ php.echo(t) }}|@bool(php.strict_eq(c, t))|@bool(php.strict_eq(c, w))`
+		out, err := e.RenderString(src, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != `[1,2,3,4]|[1,2,3,4]|true|true` {
+			t.Fatalf("got %q, want %q", out, `[1,2,3,4]|[1,2,3,4]|true|true`)
+		}
+	})
+
+	t.Run("multi-level groupBy wraps nested groups as handles", func(t *testing.T) {
+		e := goblade.New()
+		src := `@code
+rows := php.collect([{a: 'x', b: 'y', v: 1}])
+g := rows.groupBy(['a', 'b'])
+inner := g.get('x').get('y')
+inner.push({v: 2})
+@endcode{{ g.get('x').get('y').count() }}`
+		out, err := e.RenderString(src, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != `2` {
+			t.Fatalf("got %q, want 2", out)
+		}
+	})
 }

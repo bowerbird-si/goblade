@@ -225,6 +225,9 @@ func (r *CompiledRuntime) TextOp(index int, text string) error {
 	if r.Done() {
 		return nil
 	}
+	if index >= 0 && index < len(r.ops) && r.ops[index].Synthetic && r.frame.PreserveSlots {
+		return nil
+	}
 	if err := r.begin(index); err != nil {
 		return err
 	}

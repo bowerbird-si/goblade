@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"errors"
 	"fmt"
 	"go/constant"
 	"reflect"
@@ -106,6 +107,9 @@ func (s *Scope) expression(x *ast.Expr, probe, callee bool) (datum, error) {
 			}
 			item, ok, err := value.GetIndexWith(v, idx, b, fitKey)
 			if err != nil {
+				if x.Op == "?." && errors.Is(err, value.ErrIndexBounds) && isNonNegativeIndex(idx) {
+					return datum{missing: true}, nil
+				}
 				return datum{}, err
 			}
 			if !ok {
@@ -458,4 +462,15 @@ func exprSpan(x *ast.Expr) span.Span {
 		return x.Span
 	}
 	return span.Span{}
+}
+
+func isNonNegativeIndex(v value.Value) bool {
+	switch v.Kind() {
+	case value.KindUint:
+		return true
+	case value.KindInt:
+		return reflect.ValueOf(v.Unwrap()).Int() >= 0
+	default:
+		return false
+	}
 }

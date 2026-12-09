@@ -242,7 +242,7 @@ func (w *walker) index(s *scope, x *ast.Expr, probe bool) term {
 	l, lk := lo.count()
 	if x.Kind == ast.Index {
 		if lk && limit >= 0 && l >= limit {
-			if probe {
+			if x.Op == "?." {
 				return nilTerm
 			}
 			return w.err(at, "index", "constant index out of bounds")

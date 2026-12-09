@@ -2,6 +2,7 @@ package collections
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/bowerbird-si/goblade/internal/budget"
 	"github.com/bowerbird-si/goblade/internal/value"
@@ -121,6 +122,130 @@ func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, err
 			return Result{}, err
 		}
 		return Result{Value: &Handle{c: cp}}, nil
+	case "prepend":
+		out, err := snap.Invoke(name, b, args...)
+		if err != nil {
+			return Result{}, err
+		}
+		if col, ok := out.Value.(*Collection); ok {
+			h.c = col
+			return Result{Value: h}, nil
+		}
+		return out, nil
+	case "get_or_put":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		k, err := chargedKey(arg(args, 0), b)
+		if err != nil {
+			return Result{}, err
+		}
+		if existing, found := snap.get(k); found {
+			return Result{Value: existing}, nil
+		}
+		v, err := fallback(b, arg(args, 1))
+		if err != nil {
+			return Result{}, err
+		}
+		// Apply onto the latest snapshot so re-entrant mutations inside the callback survive.
+		latest := h.Snapshot()
+		out, err := latest.Invoke("put", b, arg(args, 0), v)
+		if err != nil {
+			return Result{}, err
+		}
+		if out.Receiver != nil {
+			h.c = out.Receiver
+		}
+		return Result{Value: v}, nil
+	case "pull":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		k, err := chargedKey(arg(args, 0), b)
+		if err != nil {
+			return Result{}, err
+		}
+		if _, found := snap.get(k); !found {
+			// Do not overwrite h.c with the pre-callback snapshot if the fallback mutates h.
+			v, err := fallback(b, arg(args, 1))
+			return Result{Value: v}, err
+		}
+	case "tap":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		if _, err := call(b, arg(args, 0), h); err != nil {
+			return Result{}, err
+		}
+		return Result{Value: h}, nil
+	case "pipe":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		x, err := call(b, arg(args, 0), h)
+		if err != nil {
+			return Result{}, err
+		}
+		if col, ok := x.(*Collection); ok {
+			return Result{Value: &Handle{c: col}}, nil
+		}
+		return Result{Value: x}, nil
+	case "pipe_through":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		fs, err := Collect(arg(args, 0), b)
+		if err != nil {
+			return Result{}, err
+		}
+		var acc any = h
+		for _, f := range fs.entries {
+			if err := b.ChargeIteration(); err != nil {
+				return Result{}, err
+			}
+			acc, err = call(b, f.v, acc)
+			if err != nil {
+				return Result{}, err
+			}
+		}
+		if col, ok := acc.(*Collection); ok {
+			return Result{Value: &Handle{c: col}}, nil
+		}
+		return Result{Value: acc}, nil
+	case "when", "unless", "when_empty", "when_not_empty", "unless_empty", "unless_not_empty":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		condition := arg(args, 0)
+		whenFn, otherwiseFn := arg(args, 1), arg(args, 2)
+		if norm != "when" && norm != "unless" {
+			condition = (h.Len() == 0) == !strings.HasSuffix(norm, "not_empty")
+			whenFn, otherwiseFn = arg(args, 0), arg(args, 1)
+		} else if f, ok := callback(condition); ok {
+			var err error
+			condition, err = call(b, f, h)
+			if err != nil {
+				return Result{}, err
+			}
+		}
+		fn := whenFn
+		if truth(condition) == strings.HasPrefix(norm, "unless") {
+			fn = otherwiseFn
+		}
+		if fn == nil {
+			return Result{Value: h}, nil
+		}
+		x, err := call(b, fn, h, condition)
+		if err != nil {
+			return Result{}, err
+		}
+		if x == nil {
+			return Result{Value: h}, nil
+		}
+		if col, ok := x.(*Collection); ok {
+			return Result{Value: &Handle{c: col}}, nil
+		}
+		return Result{Value: x}, nil
 	}
 
 	out, err := snap.Invoke(name, b, args...)
@@ -141,7 +266,7 @@ func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, err
 	switch norm {
 	case "chunk", "chunk_while", "chunk_by", "split", "split_in", "sliding", "partition", "group_by", "map_to_groups":
 		if outer, ok := out.Value.(*Collection); ok {
-			wrapped, err := wrapNestedHandleCollection(outer, b)
+			wrapped, err := wrapNestedHandleCollection(outer, b, 0)
 			if err != nil {
 				return Result{}, err
 			}
@@ -154,7 +279,10 @@ func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, err
 	return Result{Value: out.Value}, nil
 }
 
-func wrapNestedHandleCollection(outer *Collection, b *budget.Budget) (*Handle, error) {
+func wrapNestedHandleCollection(outer *Collection, b *budget.Budget, depth int) (*Handle, error) {
+	if err := b.CheckDataDepth(depth); err != nil {
+		return nil, err
+	}
 	d, err := build(b, outer.Len())
 	if err != nil {
 		return nil, err
@@ -165,7 +293,11 @@ func wrapNestedHandleCollection(outer *Collection, b *budget.Budget) (*Handle, e
 		}
 		v := e.v
 		if inner, ok := v.(*Collection); ok {
-			v = &Handle{c: inner}
+			nested, err := wrapNestedHandleCollection(inner, b, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			v = nested
 		}
 		if err := d.put(e.k, v); err != nil {
 			return nil, err

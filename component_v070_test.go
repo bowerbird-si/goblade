@@ -192,14 +192,19 @@ func TestWithPrecompilerContextSeesFinalTagNamespaces(t *testing.T) {
 	var observed map[string]string
 	var wirePrefix string
 	var wireOK bool
+	var leaked bool
 	e := goblade.New(
 		// Registered BEFORE tag namespaces and prefixes; must still see finalized map.
 		goblade.WithPrecompilerContext(func(src goblade.Source, ctx goblade.PrecompilerContext) (string, error) {
-			observed = ctx.TagNamespaces()
+			m := ctx.TagNamespaces()
+			if _, exists := m["tampered"]; exists {
+				leaked = true
+			}
+			observed = m
 			wirePrefix, wireOK = ctx.TagNamespace("wire")
-			// Mutating the returned map must not affect engine state.
-			if observed != nil {
-				observed["tampered"] = "bad"
+			// Mutating the returned map must not affect engine state on subsequent compiles.
+			if m != nil {
+				m["tampered"] = "bad"
 			}
 			return strings.ReplaceAll(src.Text, "[[wire]]", wirePrefix), nil
 		}),
@@ -220,7 +225,43 @@ func TestWithPrecompilerContextSeesFinalTagNamespaces(t *testing.T) {
 	if _, err := e.RenderString("second=[[wire]]", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, tampered := observed["tampered"]; !tampered {
-		t.Fatal("expected local mutation test")
+	if leaked {
+		t.Fatal("mutation of TagNamespaces() map leaked into subsequent compile")
+	}
+}
+
+type mountForwardedComponent struct {
+	Title string
+	Saw   string
+}
+
+func (c *mountForwardedComponent) ShouldRender() bool { return true }
+func (c *mountForwardedComponent) Template() string   { return "{{ Title }}|{{ Saw }}" }
+func (c *mountForwardedComponent) Mount(ctx *goblade.ComponentContext) error {
+	fk := ctx.ForwardedKeys()
+	c.Saw = fmt.Sprintf("avail=%v,title=%v,id=%v", fk.Available(), fk.Contains("title"), fk.Contains("id"))
+	return nil
+}
+
+func TestClassComponentMountForwardedKeysExcludesBoundProps(t *testing.T) {
+	e := goblade.New(
+		goblade.WithComponent("card", func(*goblade.ComponentContext) (goblade.Component, error) {
+			return &mountForwardedComponent{}, nil
+		}),
+	)
+	bag, err := goblade.NewAttributeBag(
+		goblade.Attribute{Name: "title", Value: "Hello"},
+		goblade.Attribute{Name: "id", Value: "c1"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.RenderString(`<x-card {{ bag }} />`, map[string]any{"bag": bag})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Hello|avail=true,title=false,id=true"
+	if out != want {
+		t.Fatalf("got %q, want %q", out, want)
 	}
 }

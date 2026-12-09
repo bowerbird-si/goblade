@@ -204,7 +204,7 @@ func (b *Budget) DataDepth() int {
 	return b.limits.MaxDataDepth
 }
 
-// ChargeWork counts units when opt-in metering is enabled.
+// ChargeWork counts units when work metering is enabled (finite DefaultMaxWork by default).
 func (b *Budget) ChargeWork(units int) error {
 	if b == nil || b.limits.MaxWork <= 0 {
 		return nil

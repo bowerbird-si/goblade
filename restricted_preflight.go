@@ -100,13 +100,19 @@ func parseStrictJSONNumber(s string) (restrictedNum, *restrictedFail) {
 	return restrictedNum{kind: rNumFloat, f: f}, nil
 }
 
+type ancestorKey struct {
+	ptr     uintptr
+	length  int
+	isSlice bool
+}
+
 type preflightState struct {
 	work        *restrictedMeter
 	alloc       *restrictedMeter
 	c           restrictedCeilings
 	values      int
 	scalarBytes int
-	ancestors   []uintptr
+	ancestors   []ancestorKey
 }
 
 func (p *preflightState) addValue() *restrictedFail {
@@ -134,12 +140,12 @@ func (p *preflightState) addStringBytes(s string) *restrictedFail {
 	return nil
 }
 
-func (p *preflightState) hasAncestor(ptr uintptr) bool {
-	if ptr == 0 {
+func (p *preflightState) hasAncestor(key ancestorKey) bool {
+	if key.ptr == 0 {
 		return false
 	}
 	for _, a := range p.ancestors {
-		if a == ptr {
+		if a == key {
 			return true
 		}
 	}
@@ -147,7 +153,7 @@ func (p *preflightState) hasAncestor(ptr uintptr) bool {
 }
 
 func preflightMap(data map[string]any, pWork, pAlloc *restrictedMeter, c restrictedCeilings) *restrictedFail {
-	var ancBuf [32]uintptr
+	var ancBuf [32]ancestorKey
 	st := preflightState{
 		work:      pWork,
 		alloc:     pAlloc,
@@ -173,11 +179,11 @@ func (p *preflightState) walkMap(m map[string]any, depth int) *restrictedFail {
 	if !p.alloc.charge(64) {
 		return failNoSite(ErrLimit, "restricted.limit-prep-alloc")
 	}
-	ptr := reflect.ValueOf(m).Pointer()
-	if p.hasAncestor(ptr) {
+	key := ancestorKey{ptr: reflect.ValueOf(m).Pointer()}
+	if p.hasAncestor(key) {
 		return failNoSite(ErrRender, "restricted.data-cycle")
 	}
-	p.ancestors = append(p.ancestors, ptr)
+	p.ancestors = append(p.ancestors, key)
 	defer func() { p.ancestors = p.ancestors[:len(p.ancestors)-1] }()
 
 	for k, v := range m {
@@ -201,11 +207,11 @@ func (p *preflightState) walkSlice(s []any, depth int) *restrictedFail {
 	if len(s) == 0 {
 		return nil
 	}
-	ptr := reflect.ValueOf(s).Pointer()
-	if p.hasAncestor(ptr) {
+	key := ancestorKey{ptr: reflect.ValueOf(s).Pointer(), length: len(s), isSlice: true}
+	if p.hasAncestor(key) {
 		return failNoSite(ErrRender, "restricted.data-cycle")
 	}
-	p.ancestors = append(p.ancestors, ptr)
+	p.ancestors = append(p.ancestors, key)
 	defer func() { p.ancestors = p.ancestors[:len(p.ancestors)-1] }()
 
 	for _, elem := range s {
@@ -382,6 +388,9 @@ func (d *strictJSONDecoder) parseObject(depth int) (map[string]any, *restrictedF
 		if fail != nil {
 			return nil, fail
 		}
+		if !d.alloc.charge(64) {
+			return nil, failNoSite(ErrLimit, "restricted.limit-prep-alloc")
+		}
 		out[key] = val
 		d.skipWS()
 		if d.pos >= len(d.raw) {
@@ -424,6 +433,9 @@ func (d *strictJSONDecoder) parseArray(depth int) ([]any, *restrictedFail) {
 		val, fail := d.parseValue(depth)
 		if fail != nil {
 			return nil, fail
+		}
+		if !d.alloc.charge(16) {
+			return nil, failNoSite(ErrLimit, "restricted.limit-prep-alloc")
 		}
 		out = append(out, val)
 		d.skipWS()
@@ -541,6 +553,9 @@ func (d *strictJSONDecoder) parseString() (string, *restrictedFail) {
 				if !d.work.chargeInt(len(rawSlice) + 1) {
 					return "", failNoSite(ErrLimit, "restricted.limit-prep-work")
 				}
+				if !d.alloc.chargeInt(len(rawSlice) + 16) {
+					return "", failNoSite(ErrLimit, "restricted.limit-prep-alloc")
+				}
 				return string(rawSlice), nil
 			}
 			return d.unescapeJSONString(rawSlice)
@@ -566,12 +581,35 @@ func (d *strictJSONDecoder) unescapeJSONString(raw []byte) (string, *restrictedF
 		return "", failNoSite(ErrLimit, "restricted.limit-prep-work")
 	}
 	var out strings.Builder
+	bufCap := 0
+	ensureCap := func(add int) *restrictedFail {
+		need := out.Len() + add
+		if need <= bufCap {
+			return nil
+		}
+		nextCap := max(bufCap*2, need)
+		if nextCap < 32 {
+			nextCap = 32
+		}
+		if nextCap > d.c.maxJSONStringBytes {
+			nextCap = d.c.maxJSONStringBytes
+		}
+		if !d.alloc.chargeInt(nextCap) {
+			return failNoSite(ErrLimit, "restricted.limit-prep-alloc")
+		}
+		out.Grow(nextCap - out.Len())
+		bufCap = out.Cap()
+		return nil
+	}
 	writeByte := func(b byte) *restrictedFail {
 		if out.Len()+1 > d.c.maxJSONStringBytes {
 			return failNoSite(ErrLimit, "restricted.limit-json-string-bytes")
 		}
 		if d.scalarBytes+out.Len()+1 > d.c.maxJSONScalarBytes {
 			return failNoSite(ErrLimit, "restricted.limit-json-scalar-bytes")
+		}
+		if fail := ensureCap(1); fail != nil {
+			return fail
 		}
 		out.WriteByte(b)
 		return nil
@@ -586,6 +624,9 @@ func (d *strictJSONDecoder) unescapeJSONString(raw []byte) (string, *restrictedF
 		}
 		if d.scalarBytes+out.Len()+n > d.c.maxJSONScalarBytes {
 			return failNoSite(ErrLimit, "restricted.limit-json-scalar-bytes")
+		}
+		if fail := ensureCap(n); fail != nil {
+			return fail
 		}
 		out.WriteRune(r)
 		return nil

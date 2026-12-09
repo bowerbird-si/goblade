@@ -246,7 +246,7 @@ func (w *walker) dispatch(s *scope, x *ast.Expr, probe, callee bool) term {
 
 func optionalCallee(x *ast.Expr) bool {
 	for x != nil {
-		if x.Kind == ast.Select && x.Op == "?." {
+		if (x.Kind == ast.Select || x.Kind == ast.Index || x.Kind == ast.Slice) && x.Op == "?." {
 			return true
 		}
 		switch x.Kind {

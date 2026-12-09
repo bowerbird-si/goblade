@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -699,6 +700,104 @@ func TestRestrictedDiagnosticsLocationsAndNoLeak(t *testing.T) {
 	// Repeat warm (from cache slot): exact same location.
 	_, err = eng.RenderString(selSrc, map[string]any{"n": 0})
 	assertRestrictedErr(t, err, ErrRender, "restricted.select-receiver", 2, 6)
+}
+
+func TestRestrictedAuditHardening(t *testing.T) {
+	t.Run("RenderJSON charges prepAlloc for strings, unescape, maps, and slices", func(t *testing.T) {
+		c := defaultRestrictedCeilings()
+		c.prepAlloc = 512
+		eng := newRestrictedWithCeilings(RestrictedPolicyV1(), c)
+
+		// Long plain string exceeds prepAlloc
+		_, err := eng.RenderJSON("", []byte(`{"a":"`+strings.Repeat("x", 1024)+`"}`))
+		assertRestrictedErr(t, err, ErrLimit, "restricted.limit-prep-alloc", 1, 1)
+
+		// Escaped string exceeds prepAlloc
+		_, err = eng.RenderJSON("", []byte(`{"a":"`+strings.Repeat(`\n`, 600)+`"}`))
+		assertRestrictedErr(t, err, ErrLimit, "restricted.limit-prep-alloc", 1, 1)
+
+		// Slice elements exceed prepAlloc
+		_, err = eng.RenderJSON("", []byte(`{"a":[`+strings.Repeat("1,", 60)+`1]}`))
+		assertRestrictedErr(t, err, ErrLimit, "restricted.limit-prep-alloc", 1, 1)
+	})
+
+	t.Run("preflightMap allows acyclic subslice and rejects cyclic subslice", func(t *testing.T) {
+		eng := NewRestricted(RestrictedPolicyV1())
+		acyclic := []any{"ok", nil}
+		acyclic[1] = acyclic[:1]
+		got, err := eng.RenderString(`{{ s[1][0] }}`, map[string]any{"s": acyclic})
+		if err != nil || got != "ok" {
+			t.Fatalf("acyclic subslice failed: got=%q err=%v", got, err)
+		}
+
+		cyclic := []any{nil, nil}
+		cyclic[0] = cyclic[:1]
+		_, err = eng.RenderString(`{{ s[0] }}`, map[string]any{"s": cyclic})
+		assertRestrictedErr(t, err, ErrRender, "restricted.data-cycle", 1, 1)
+	})
+
+	t.Run("adjacent comments do not overcount Blade token splits", func(t *testing.T) {
+		c := defaultRestrictedCeilings()
+		c.maxBladeTokens = 4
+		eng := newRestrictedWithCeilings(RestrictedPolicyV1(), c)
+		// "a{{--1--}}{{--2--}}b": 2 text pieces ("a", "b") + 2 comments = 4 Blade tokens.
+		if err := eng.CheckString(`a{{--1--}}{{--2--}}b`); err != nil {
+			t.Fatalf("expected 4 tokens to fit maxBladeTokens=4, got %v", err)
+		}
+	})
+
+	t.Run("ordinary Engine optional indexing matches restricted semantics", func(t *testing.T) {
+		eng := New()
+		for _, tc := range []struct {
+			name string
+			src  string
+			data map[string]any
+			want string
+		}{
+			{"empty slice", `{{ empty?.[0] ?? 'none' }}`, map[string]any{"empty": []any{}}, "none"},
+			{"empty array", `{{ empty?.[0] ?? 'none' }}`, map[string]any{"empty": [0]int{}}, "none"},
+			{"empty string", `{{ empty?.[0] ?? 'none' }}`, map[string]any{"empty": ""}, "none"},
+			{"in-bounds slice", `{{ xs?.[1] ?? 'none' }}`, map[string]any{"xs": []string{"a", "b"}}, "b"},
+		} {
+			got, err := eng.RenderString(tc.src, tc.data)
+			if err != nil || got != tc.want {
+				t.Fatalf("%s: got=%q err=%v want=%q", tc.name, got, err, tc.want)
+			}
+		}
+		if _, err := eng.RenderString(`{{ empty?.[-1] ?? 'none' }}`, map[string]any{"empty": []any{}}); err == nil {
+			t.Fatal("expected error for negative optional index")
+		}
+	})
+
+	t.Run("concurrent CheckString RenderString RenderJSON under race", func(t *testing.T) {
+		eng := NewRestricted(RestrictedPolicyV1())
+		templates := []string{
+			`Hello {{ name }}`,
+			`@if(ok)[{{ name }}]@else[no]@endif`,
+			`{!! name !!}`,
+			`@foreach(x in rows)[{{ x }}]@endforeach`,
+		}
+		var wg sync.WaitGroup
+		for g := 0; g < 16; g++ {
+			wg.Add(1)
+			go func(id int) {
+				defer wg.Done()
+				for i := 0; i < 20; i++ {
+					src := templates[(id+i)%len(templates)]
+					_ = eng.CheckString(src)
+					out, err := eng.RenderString(src, map[string]any{"name": "<b>", "ok": true, "rows": []any{1, 2}})
+					if err != nil && out != "" {
+						t.Errorf("non-empty output on error: %q (%v)", out, err)
+					}
+					out, err = eng.RenderJSON(src, []byte(`{"name":"<b>","ok":true,"rows":[1,2]}`))
+					if err != nil && out != "" {
+						t.Errorf("non-empty output on JSON error: %q (%v)", out, err)
+					}
+				}
+			}(g)
+		}
+		wg.Wait()
+	})
 }
 
 func FuzzRestricted(f *testing.F) {

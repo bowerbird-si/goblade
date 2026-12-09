@@ -355,4 +355,18 @@ func TestCommentStrippingHTMLSafetyAndSpans(t *testing.T) {
 	if !found {
 		t.Fatalf("expected diagnostic at byte %d, got %+v", wantStart, got.Diagnostics)
 	}
+
+	// Optional indexing in callee position must be recognized by optionalCallee.
+	fnType := types.NewSignatureType(nil, nil, nil, nil, types.NewTuple(types.NewVar(0, nil, "", types.Typ[types.String])), false)
+	optGot, err := Check(t.Context(), Config{
+		Sources:  map[string]string{"root": `{{ nil?.[0]() }} {{ empty?.[0]() }}`},
+		Bindings: map[string]map[string]types.Type{"root": {"empty": types.NewArray(fnType, 0)}},
+		Policy:   PolicyStrict,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if optGot.Outcome != OutcomeValid {
+		t.Fatalf("optional index callee outcome = %s, want valid; diags: %+v", optGot.Outcome, optGot.Diagnostics)
+	}
 }

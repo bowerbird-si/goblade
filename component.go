@@ -534,6 +534,7 @@ func (v *viewRun) renderComponentCandidates(op *ir.Op, f render.Frame, candidate
 		if err = v.bindComponentProps(class, ctx.Props, excluded); err != nil {
 			return err
 		}
+		ctx.forwardedKeys = recordedForwardedKeys(&a, excluded)
 		if mount, ok := class.(interface{ Mount(*ComponentContext) error }); ok {
 			if err = mount.Mount(ctx); err != nil {
 				return err

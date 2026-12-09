@@ -556,8 +556,13 @@ func countCommentTextSplits(tokens []lexer.Token, ranges []lexer.CommentRange, c
 	}
 	splits := 0
 	ti := 0
+	lastPos := -1
 	for _, r := range ranges {
 		pos := cmap.ToStripped(r.Start)
+		if pos == lastPos {
+			continue
+		}
+		lastPos = pos
 		for ti < len(tokens) && tokens[ti].Span.End <= pos {
 			ti++
 		}

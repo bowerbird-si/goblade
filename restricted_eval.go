@@ -442,7 +442,11 @@ func (ev *restrictedEval) evalExpr(x *rExpr, probe bool) (rVal, *restrictedFail)
 			return rVal{}, fail
 		}
 		for i := ev.scopeLen - 1; i >= 0; i-- {
-			if fail := ev.chargeWork(1, x.offset); fail != nil {
+			step := 1
+			if len(ev.scopes[i].name) == len(x.strVal) {
+				step = len(x.strVal) + 1
+			}
+			if fail := ev.chargeWork(step, x.offset); fail != nil {
 				return rVal{}, fail
 			}
 			if ev.scopes[i].name == x.strVal {
