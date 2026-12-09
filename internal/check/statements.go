@@ -110,6 +110,12 @@ func (w *walker) assign(s *scope, at span.Span, left []*ast.Expr, right []term, 
 	for i, x := range left {
 		v := right[i]
 		if x.Kind != ast.Ident {
+			if !declare && x.Kind == ast.Index {
+				w.expr(s, x)
+				w.materialize(at, v)
+				w.note(x.Span, OutcomeDynamic, "collection-write", "indexed assignment writes a render-scoped collection handle at runtime", "")
+				continue
+			}
 			w.err(x.Span, "assignment", "only a render-local identifier is writable")
 			continue
 		}

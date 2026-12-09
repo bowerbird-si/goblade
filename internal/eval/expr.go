@@ -207,6 +207,10 @@ func (s *Scope) selectExpr(x *ast.Expr, probe, callee bool) (datum, error) {
 		if callee && !v.IsNil() {
 			return data(collectionMethod{v.Unwrap().(*collections.Collection), x.Value, receiver.place}), nil
 		}
+	case reflect.TypeFor[*collections.Handle]():
+		if callee && !v.IsNil() {
+			return data(handleMethod{v.Unwrap().(*collections.Handle), x.Value}), nil
+		}
 	}
 	if v.Kind() == value.KindAttrs && callee {
 		if fn, ok, err := s.attributeMethod(v, x.Value); ok || err != nil {

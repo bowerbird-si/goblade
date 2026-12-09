@@ -315,6 +315,9 @@ func Collect(x any, b *budget.Budget) (*Collection, error) {
 		}
 		return c, nil
 	}
+	if h, ok := x.(*Handle); ok {
+		return h.Snapshot(), nil
+	}
 	v := value.Wrap(x)
 	if v.IsNil() {
 		return &Collection{}, nil

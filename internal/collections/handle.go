@@ -1,0 +1,290 @@
+package collections
+
+import (
+	"fmt"
+
+	"github.com/bowerbird-si/goblade/internal/budget"
+	"github.com/bowerbird-si/goblade/internal/value"
+)
+
+// Handle is a render-scoped mutable PHP Collection handle.
+// Copying a Handle copies the pointer so in-place mutations (put, push, add,
+// prepend, unshift, forget, transform, and index writes) are visible across
+// aliases and view boundaries within the same render, while inner snapshots
+// remain immutable for re-entrancy-safe closure callbacks.
+type Handle struct {
+	c *Collection
+}
+
+var _ value.Ordered = (*Handle)(nil)
+
+// GobladePHPCollection marks render-scoped PHP collection handles for truthiness,
+// JSON display, and identity comparisons.
+func (*Handle) GobladePHPCollection() {}
+
+// NewHandle wraps an immutable collection snapshot in a fresh mutable handle.
+func NewHandle(c *Collection) *Handle {
+	if c == nil {
+		c = &Collection{}
+	}
+	return &Handle{c: c}
+}
+
+// EmptyHandle constructs a fresh empty PHP collection handle.
+func EmptyHandle() *Handle { return &Handle{c: &Collection{}} }
+
+// CollectHandle mints a fresh PHP collection handle from input. When input is
+// already a *Handle, it shallow-copies its entries (preserving inner *Handle
+// pointers) so outer writes stay independent while inner handles remain shared.
+func CollectHandle(input any, b *budget.Budget) (*Handle, error) {
+	if input == nil {
+		return EmptyHandle(), nil
+	}
+	if h, ok := input.(*Handle); ok {
+		snap := h.Snapshot()
+		cp, err := snap.copy(b, snap.entries, false)
+		if err != nil {
+			return nil, err
+		}
+		return &Handle{c: cp}, nil
+	}
+	col, err := Collect(input, b)
+	if err != nil {
+		return nil, err
+	}
+	return &Handle{c: col}, nil
+}
+
+// WrapHandle implements Collection::wrap returning a fresh PHP collection handle.
+func WrapHandle(input any, b *budget.Budget) (*Handle, error) {
+	if input == nil {
+		return EmptyHandle(), nil
+	}
+	if h, ok := input.(*Handle); ok {
+		return CollectHandle(h, b)
+	}
+	col, err := Collect(input, b)
+	if err != nil {
+		return nil, err
+	}
+	return &Handle{c: col}, nil
+}
+
+// Snapshot returns the current immutable *Collection backing h.
+func (h *Handle) Snapshot() *Collection {
+	if h == nil || h.c == nil {
+		return &Collection{}
+	}
+	return h.c
+}
+
+// Len returns the number of entries in the handle.
+func (h *Handle) Len() int { return h.Snapshot().Len() }
+
+// At returns the entry at position i.
+func (h *Handle) At(i int) (value.Value, value.Value) { return h.Snapshot().At(i) }
+
+// Lookup resolves a key on the handle using collection key rules.
+func (h *Handle) Lookup(k value.Value, b *budget.Budget) (value.Value, bool, error) {
+	return h.Snapshot().Lookup(k, b)
+}
+
+// Invoke runs a Laravel Collection method on a PHP collection handle.
+// Mutators update h in place and return h (or the popped/shifted element);
+// pure collection-returning methods return fresh *Handle instances; all()
+// returns a plain *Collection preserving inner handles; toArray() recursively
+// converts nested handles to plain *Collection snapshots with cycle guards.
+func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, error) {
+	if h == nil {
+		return Result{}, fmt.Errorf("cannot call method on nil collection handle")
+	}
+	norm := normalize(name)
+	snap := h.Snapshot()
+	switch norm {
+	case "all":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		return Result{Value: snap}, nil
+	case "to_array":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		out, err := handleToArray(snap, b, map[*Handle]bool{h: true}, 0)
+		return Result{Value: out}, err
+	case "collect", "to_base":
+		if err := b.ChargeWork(len(name)); err != nil {
+			return Result{}, err
+		}
+		cp, err := snap.copy(b, snap.entries, false)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{Value: &Handle{c: cp}}, nil
+	}
+
+	out, err := snap.Invoke(name, b, args...)
+	if err != nil {
+		return Result{}, err
+	}
+	if out.Receiver != nil {
+		h.c = out.Receiver
+		if out.Value == out.Receiver {
+			return Result{Value: h}, nil
+		}
+		if col, ok := out.Value.(*Collection); ok {
+			return Result{Value: &Handle{c: col}}, nil
+		}
+		return Result{Value: out.Value}, nil
+	}
+
+	switch norm {
+	case "chunk", "chunk_while", "chunk_by", "split", "split_in", "sliding", "partition", "group_by", "map_to_groups":
+		if outer, ok := out.Value.(*Collection); ok {
+			wrapped, err := wrapNestedHandleCollection(outer, b)
+			if err != nil {
+				return Result{}, err
+			}
+			return Result{Value: wrapped}, nil
+		}
+	}
+	if col, ok := out.Value.(*Collection); ok {
+		return Result{Value: &Handle{c: col}}, nil
+	}
+	return Result{Value: out.Value}, nil
+}
+
+func wrapNestedHandleCollection(outer *Collection, b *budget.Budget) (*Handle, error) {
+	d, err := build(b, outer.Len())
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range outer.entries {
+		if err := b.ChargeIteration(); err != nil {
+			return nil, err
+		}
+		v := e.v
+		if inner, ok := v.(*Collection); ok {
+			v = &Handle{c: inner}
+		}
+		if err := d.put(e.k, v); err != nil {
+			return nil, err
+		}
+	}
+	return &Handle{c: d.c}, nil
+}
+
+func handleToArray(c *Collection, b *budget.Budget, active map[*Handle]bool, depth int) (*Collection, error) {
+	if err := b.CheckCancellation(); err != nil {
+		return nil, err
+	}
+	if err := b.CheckDataDepth(depth); err != nil {
+		return nil, err
+	}
+	d, err := build(b, c.Len())
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range c.entries {
+		if err := b.ChargeIteration(); err != nil {
+			return nil, err
+		}
+		if err := b.ChargeWork(len(e.k.s) + 1); err != nil {
+			return nil, err
+		}
+		v, err := convertValueToArray(e.v, b, active, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		if err := d.put(e.k, v); err != nil {
+			return nil, err
+		}
+	}
+	return d.c, nil
+}
+
+func convertValueToArray(v any, b *budget.Budget, active map[*Handle]bool, depth int) (any, error) {
+	switch x := v.(type) {
+	case *Handle:
+		if x == nil {
+			return &Collection{}, nil
+		}
+		if active[x] {
+			return nil, fmt.Errorf("cyclic collection handle in toArray")
+		}
+		active[x] = true
+		defer delete(active, x)
+		return handleToArray(x.Snapshot(), b, active, depth)
+	case *Collection:
+		if x == nil {
+			return &Collection{}, nil
+		}
+		return handleToArray(x, b, active, depth)
+	default:
+		return v, nil
+	}
+}
+
+// SetKey mutates h in place at key k with value val.
+func (h *Handle) SetKey(k, val any, b *budget.Budget) error {
+	if h == nil {
+		return fmt.Errorf("cannot write key on nil collection handle")
+	}
+	out, err := h.Snapshot().Invoke("put", b, k, val)
+	if err != nil {
+		return err
+	}
+	h.c = out.Receiver
+	return nil
+}
+
+// Append appends val to h in place.
+func (h *Handle) Append(val any, b *budget.Budget) error {
+	if h == nil {
+		return fmt.Errorf("cannot append to nil collection handle")
+	}
+	out, err := h.Snapshot().Invoke("push", b, val)
+	if err != nil {
+		return err
+	}
+	h.c = out.Receiver
+	return nil
+}
+
+// SetPath walks nested PHP collection handles along keys and mutates the leaf
+// handle in place. Attempting to write through a plain array/collection child
+// returns an error matching PHP's "Indirect modification of overloaded element".
+func (h *Handle) SetPath(keys []any, val any, appendLast bool, b *budget.Budget) error {
+	cur := h
+	walkCount := len(keys)
+	if !appendLast {
+		if walkCount == 0 {
+			return fmt.Errorf("missing key for collection write")
+		}
+		walkCount--
+	}
+	for i := range walkCount {
+		if err := b.CheckDataDepth(i); err != nil {
+			return err
+		}
+		if err := b.ChargeWork(1); err != nil {
+			return err
+		}
+		next, ok, err := cur.Lookup(value.Wrap(keys[i]), b)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("indirect modification of overloaded collection element")
+		}
+		child, ok := next.Unwrap().(*Handle)
+		if !ok || child == nil {
+			return fmt.Errorf("indirect modification of overloaded collection element")
+		}
+		cur = child
+	}
+	if appendLast {
+		return cur.Append(val, b)
+	}
+	return cur.SetKey(keys[len(keys)-1], val, b)
+}

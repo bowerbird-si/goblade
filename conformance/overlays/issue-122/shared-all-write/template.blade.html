@@ -1,0 +1,6 @@
+@code
+c := php.collect({x: 1})
+a := php.collect([c]).all()
+a[0]['x'] = 7
+@endcode
+{{ c['x'] }}

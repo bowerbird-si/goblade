@@ -56,6 +56,7 @@ type migration struct {
 	table    *lexer.Table
 	model    map[string]bool
 	bindings map[string]string
+	handles  map[string]bool
 	locals   map[string]int
 	report   FileReport
 	aborted  bool
@@ -73,7 +74,7 @@ func template(name, source string, cfg Config, typeName string) (Result, error) 
 	if !utf8.ValidString(source) {
 		return Result{}, fmt.Errorf("%s: template is not UTF-8", name)
 	}
-	m := migration{cfg: cfg, table: &lexer.Table{}, model: map[string]bool{}, bindings: map[string]string{}, locals: map[string]int{},
+	m := migration{cfg: cfg, table: &lexer.Table{}, model: map[string]bool{}, bindings: map[string]string{}, handles: map[string]bool{}, locals: map[string]int{},
 		report: FileReport{Source: name, Target: targetName(name), ByKind: map[string]int{}, Markers: []Marker{}}}
 	m.lines = []int{0}
 	// Most views are ASCII. For mixed UTF-8, cache byte-to-column offsets
@@ -603,7 +604,71 @@ func asciiWord(c byte) bool {
 }
 
 func (m *migration) assignment(n *php.Node, declare bool) (string, error) {
-	lhs := n.Args[0].Text
+	lhsNode := n.Args[0]
+	if lhsNode.Kind == "index" || lhsNode.Kind == "append" {
+		if n.Text != "=" {
+			return "", fmt.Errorf("unsupported PHP indexed assignment %s", n.Text)
+		}
+		rhs, err := m.expr(n.Args[1])
+		if err != nil {
+			return "", err
+		}
+		if lhsNode.Kind == "append" {
+			target := lhsNode.Args[0]
+			if target.Kind == "var" {
+				if !m.handles[target.Text] {
+					return "", fmt.Errorf("PHP array append requires a collection handle")
+				}
+				return variable(target.Text) + ".push(" + rhs.code + ")", nil
+			}
+			var keys []string
+			cur := target
+			for cur.Kind == "index" {
+				k, err := m.expr(cur.Args[1])
+				if err != nil {
+					return "", err
+				}
+				keys = append(keys, k.code)
+				cur = cur.Args[0]
+			}
+			if cur.Kind != "var" || !m.handles[cur.Text] {
+				return "", fmt.Errorf("unsupported PHP append target")
+			}
+			for i, j := 0, len(keys)-1; i < j; i, j = i+1, j-1 {
+				keys[i], keys[j] = keys[j], keys[i]
+			}
+			parts := append([]string{variable(cur.Text)}, keys...)
+			parts = append(parts, rhs.code)
+			return "php.array_append(" + strings.Join(parts, ", ") + ")", nil
+		}
+		var keys []string
+		cur := lhsNode
+		for cur.Kind == "index" {
+			k, err := m.expr(cur.Args[1])
+			if err != nil {
+				return "", err
+			}
+			keys = append(keys, k.code)
+			cur = cur.Args[0]
+		}
+		if cur.Kind != "var" || !m.handles[cur.Text] {
+			return "", fmt.Errorf("unsupported PHP indexed assignment target")
+		}
+		for i, j := 0, len(keys)-1; i < j; i, j = i+1, j-1 {
+			keys[i], keys[j] = keys[j], keys[i]
+		}
+		var b strings.Builder
+		b.WriteString(variable(cur.Text))
+		for _, k := range keys {
+			b.WriteByte('[')
+			b.WriteString(k)
+			b.WriteByte(']')
+		}
+		b.WriteString(" = ")
+		b.WriteString(rhs.code)
+		return b.String(), nil
+	}
+	lhs := lhsNode.Text
 	name := variable(lhs)
 	op := n.Text
 	if op == "++" {
@@ -625,10 +690,66 @@ func (m *migration) assignment(n *php.Node, declare bool) (string, error) {
 		} else {
 			m.bindings[lhs] = a.kind
 		}
+		if a.kind == "collection" || m.mayHoldHandle(n.Args[1]) {
+			m.handles[lhs] = true
+		} else {
+			delete(m.handles, lhs)
+		}
 	} else if op == ".=" {
 		return name + " = " + strval(m.typed(name, m.bindings[lhs], lhs)) + " + " + strval(a), nil
 	}
 	return name + " " + op + " " + a.code, nil
+}
+
+func (m *migration) mayHoldHandle(n *php.Node) bool {
+	if n == nil {
+		return false
+	}
+	switch n.Kind {
+	case "var":
+		return m.handles[n.Text]
+	case "array":
+		for _, entry := range n.Args {
+			if m.mayHoldHandle(entry) {
+				return true
+			}
+		}
+		return false
+	case "entry":
+		if len(n.Args) > 1 {
+			return m.mayHoldHandle(n.Args[1])
+		}
+		if len(n.Args) == 1 {
+			return m.mayHoldHandle(n.Args[0])
+		}
+		return false
+	case "call":
+		if len(n.Args) == 0 {
+			return false
+		}
+		fn := n.Args[0]
+		if fn.Kind == "name" {
+			name := strings.ToLower(strings.TrimPrefix(fn.Text, "\\"))
+			switch name {
+			case "collect":
+				return true
+			case "array_values", "array_slice", "array_filter":
+				return len(n.Args) > 1 && m.mayHoldHandle(n.Args[1])
+			}
+		}
+		if fn.Kind == "member" && len(fn.Args) == 2 {
+			if fn.Text == "::" && fn.Args[0].Kind == "name" {
+				cls := strings.TrimPrefix(fn.Args[0].Text, "\\")
+				if cls == "Collection" || cls == "Illuminate\\Support\\Collection" {
+					return true
+				}
+			}
+			if fn.Text == "->" && strings.EqualFold(fn.Args[1].Text, "all") {
+				return m.mayHoldHandle(fn.Args[0])
+			}
+		}
+	}
+	return false
 }
 
 func (m *migration) phpBlock(raw, body string, strip bool) (string, error) {
@@ -665,9 +786,12 @@ func (m *migration) phpBlock(raw, body string, strip bool) (string, error) {
 	for _, n := range nodes {
 		switch n.Kind {
 		case "assignment":
-			name := n.Args[0].Text
-			_, exists := m.bindings[name]
-			s, e := m.assignment(n, !exists)
+			declare := false
+			if n.Args[0].Kind == "var" {
+				_, exists := m.bindings[n.Args[0].Text]
+				declare = !exists
+			}
+			s, e := m.assignment(n, declare)
 			if e != nil {
 				return "", e
 			}

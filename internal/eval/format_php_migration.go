@@ -27,7 +27,8 @@ func phpMigrationHelpers(r formatRegistry) {
 		case value.KindHTML, value.KindAttrs:
 			return v.Unwrap(), nil
 		}
-		if _, ok := v.Unwrap().(*collections.Collection); ok {
+		switch v.Unwrap().(type) {
+		case *collections.Collection, *collections.Handle:
 			return value.Encode(v, c.b, 0, false, false)
 		}
 		val, err := c.project(v)
@@ -185,6 +186,11 @@ func (s strictPHP) equal(a, b value.Value, depth int) (bool, error) {
 		return false, err
 	}
 	ka, kb := a.Kind(), b.Kind()
+	ha, oka := a.Unwrap().(*collections.Handle)
+	hb, okb := b.Unwrap().(*collections.Handle)
+	if oka || okb {
+		return oka && okb && ha == hb, nil
+	}
 	if phpArray(ka) && phpArray(kb) {
 		n, err := value.Len(a)
 		if err != nil {
@@ -273,4 +279,71 @@ func (s strictPHP) equal(a, b value.Value, depth int) (bool, error) {
 	default:
 		return false, typeError("unsupported values in strict PHP comparison")
 	}
+}
+
+func phpLooseEq(c *formatCall, a, b value.Value, left, right map[*collections.Handle]bool, depth int) (bool, error) {
+	if err := c.b.CheckCancellation(); err != nil {
+		return false, err
+	}
+	if err := c.b.CheckDataDepth(depth); err != nil {
+		return false, err
+	}
+	if err := c.b.ChargeWork(1); err != nil {
+		return false, err
+	}
+	ha, oka := a.Unwrap().(*collections.Handle)
+	hb, okb := b.Unwrap().(*collections.Handle)
+	if oka && ha != nil || okb && hb != nil {
+		if oka && ha != nil && okb && hb != nil {
+			if ha == hb {
+				return true, nil
+			}
+			if ha.Len() != hb.Len() {
+				return false, nil
+			}
+			if left[ha] || right[hb] {
+				return false, typeError("cycle in loose PHP collection comparison")
+			}
+			left[ha] = true
+			defer delete(left, ha)
+			right[hb] = true
+			defer delete(right, hb)
+			// Compare items by key regardless of order, matching PHP object/array == semantics.
+			for i := range ha.Len() {
+				if err := c.b.ChargeIteration(); err != nil {
+					return false, err
+				}
+				k, va := ha.At(i)
+				vb, found, err := hb.Lookup(k, c.b)
+				if err != nil {
+					return false, err
+				}
+				if !found {
+					return false, nil
+				}
+				eq, err := phpLooseEq(c, va, vb, left, right, depth+1)
+				if err != nil || !eq {
+					return eq, err
+				}
+			}
+			return true, nil
+		}
+		other := b
+		if !oka || ha == nil {
+			other = a
+		}
+		if other.Kind() == value.KindBool {
+			return value.IsTruthy(other), nil
+		}
+		return false, nil
+	}
+	xa, err := c.project(a)
+	if err != nil {
+		return false, err
+	}
+	xb, err := c.project(b)
+	if err != nil {
+		return false, err
+	}
+	return php.TryLooseEq(xa, xb)
 }

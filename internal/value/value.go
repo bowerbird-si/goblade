@@ -308,6 +308,8 @@ func Len(v Value) (int, error) {
 	}
 }
 
+type phpCollectionMarker interface{ GobladePHPCollection() }
+
 // IsTruthy uses the zero value and empty-container rules, without PHP coercion.
 func IsTruthy(v Value) bool {
 	if v.IsNil() {
@@ -322,7 +324,13 @@ func IsTruthy(v Value) bool {
 		return v.unsigned() != 0
 	case KindFloat:
 		return v.floating() != 0
-	case KindString, KindBytes, KindHTML, KindAttrs, KindCollection, KindMap, KindSlice:
+	case KindCollection:
+		if _, ok := v.raw.(phpCollectionMarker); ok {
+			return true
+		}
+		n, _ := Len(v)
+		return n != 0
+	case KindString, KindBytes, KindHTML, KindAttrs, KindMap, KindSlice:
 		n, _ := Len(v)
 		return n != 0
 	default:
@@ -434,6 +442,15 @@ func Display(v Value, b *budget.Budget) (Text, error) {
 	case KindAttrs:
 		s, err := renderAttributes(v.Unwrap().(attributeView), b)
 		return Text{String: s, Trusted: err == nil}, err
+	case KindCollection:
+		if _, ok := v.raw.(phpCollectionMarker); ok {
+			s, err := Encode(v, b, 0, false, false)
+			if err != nil {
+				return Text{}, err
+			}
+			return Text{String: s}, nil
+		}
+		return Text{}, fmt.Errorf("cannot display %T as text", v.raw)
 	default:
 		return Text{}, fmt.Errorf("cannot display %T as text", v.raw)
 	}

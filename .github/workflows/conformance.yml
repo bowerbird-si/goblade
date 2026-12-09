@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bowerbird-si/oxblade
-          ref: 63f0c685dc8cd1e8a85809ac4cef222444691b3b # v0.3.6, see conformance/pin.toml
+          ref: a415f2af624fd31c5b90bd683b0bbecad69c29b9 # v0.5.1, see conformance/pin.toml
           sparse-checkout: conformance/
           path: oxblade
           persist-credentials: false

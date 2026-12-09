@@ -618,7 +618,7 @@ func (m *migration) call(n *php.Node) (expression, error) {
 			case intHelpers[name]:
 				k = "int"
 			case name == "collect":
-				k = "collection"
+				return emit("php.collect", "collection"), nil
 			case name == "range":
 				k = "list"
 			case name == "old" || name == "config":
@@ -669,6 +669,14 @@ func (m *migration) call(n *php.Node) (expression, error) {
 			case "js":
 				k = "javascript"
 			case "collection":
+				switch method {
+				case "empty":
+					return emit("php.collection_empty", "collection"), nil
+				case "wrap":
+					return emit("php.collection_wrap", "collection"), nil
+				case "make", "collect":
+					return emit("php.collect", "collection"), nil
+				}
 				k = "collection"
 			case "carbon":
 				if words("now today tomorrow yesterday parse create createFromFormat instance")[member] {

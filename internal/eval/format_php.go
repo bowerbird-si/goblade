@@ -47,7 +47,9 @@ func phpHelpers(now carbon.DateTime) Namespace {
 			return false
 		}
 	}, 1, 1, checked)
-	add("loose_eq", php.TryLooseEq, 2, 2, checked)
+	add("loose_eq", func(c *formatCall, a, b value.Value) (bool, error) {
+		return phpLooseEq(c, a, b, map[*collections.Handle]bool{}, map[*collections.Handle]bool{}, 0)
+	}, 2, 2, checked)
 	add("htmlentities", php.HTMLEntities, 1, 1, 16)
 	add("html_entity_decode", php.HTMLEntityDecode, 1, 1, 1)
 	add("rawurldecode", php.Rawurldecode, 1, 1, 1)
@@ -87,9 +89,21 @@ func phpHelpers(now carbon.DateTime) Namespace {
 	add("abs", phpAbs, 1, 1, checked)
 	add("intval", php.Intval, 1, 1, checked)
 	add("floatval", php.Floatval, 1, 1, checked)
-	add("boolval", php.Boolval, 1, 1, checked)
+	add("boolval", func(c *formatCall, v value.Value) (bool, error) {
+		if h, ok := v.Unwrap().(*collections.Handle); ok && h != nil {
+			return true, nil
+		}
+		x, err := c.project(v)
+		if err != nil {
+			return false, err
+		}
+		return php.Boolval(x), nil
+	}, 1, 1, checked)
 	add("strval", func(c *formatCall, v value.Value) (string, error) {
-		if col, ok := v.Unwrap().(*collections.Collection); ok {
+		switch col := v.Unwrap().(type) {
+		case *collections.Handle:
+			return value.Encode(v, c.b, 0, false, false)
+		case *collections.Collection:
 			out, err := col.Invoke("toJson", c.b)
 			if err != nil {
 				return "", err
@@ -104,7 +118,16 @@ func phpHelpers(now carbon.DateTime) Namespace {
 		}
 		return php.Strval(x), nil
 	}, 1, 1, checked)
-	add("echo", php.Echo, 1, 1, checked)
+	add("echo", func(c *formatCall, v value.Value) (string, error) {
+		if h, ok := v.Unwrap().(*collections.Handle); ok && h != nil {
+			return value.Encode(v, c.b, 0, false, false)
+		}
+		x, err := c.project(v)
+		if err != nil {
+			return "", err
+		}
+		return php.Echo(x), nil
+	}, 1, 1, checked)
 	for name, methods := range map[string]struct {
 		plain func(string) string
 		mask  func(string, string) []byte

@@ -165,11 +165,29 @@ func (p *parser) assignment() *Node {
 		return p.node(before, "assignment", p.variable())
 	}
 	lhs := p.variable()
+	for p.is("[") {
+		open := p.next()
+		if p.eat("]") {
+			lhs = p.node(open, "append", lhs)
+			break
+		}
+		key := p.expr(0)
+		p.need("]")
+		lhs = p.node(open, "index", lhs, key)
+	}
 	op := p.next()
 	switch op.text {
 	case "++", "--":
+		if lhs.Kind != "var" {
+			p.fail(op, "unsupported PHP indexed increment")
+			return lhs
+		}
 		return p.node(op, "assignment", lhs)
 	case "=", "+=", "-=", "*=", "/=", ".=", "%=":
+		if lhs.Kind != "var" && op.text != "=" {
+			p.fail(op, "unsupported PHP compound indexed assignment")
+			return lhs
+		}
 		return p.node(op, "assignment", lhs, p.expr(0))
 	default:
 		p.fail(op, "unsupported PHP statement")

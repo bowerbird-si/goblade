@@ -8,6 +8,7 @@ import (
 
 	"github.com/bowerbird-si/goblade/internal/ast"
 	"github.com/bowerbird-si/goblade/internal/budget"
+	"github.com/bowerbird-si/goblade/internal/collections"
 	"github.com/bowerbird-si/goblade/internal/value"
 )
 
@@ -212,6 +213,12 @@ func (s *Scope) commitTargets(t []target) {
 }
 
 func (s *Scope) assign(q *ast.Stmt) error {
+	if q.Op == "=" && len(q.Left) == 1 && q.Left[0] != nil && q.Left[0].Kind == ast.Index {
+		if len(q.Right) != 1 {
+			return typeError("assignment has %d targets and %d values", len(q.Left), len(q.Right))
+		}
+		return s.assignIndex(q.Left[0], q.Right[0])
+	}
 	declare := q.Op == ":="
 	t, err := s.targets(q, declare)
 	if err != nil {
@@ -267,6 +274,74 @@ func (s *Scope) assign(q *ast.Stmt) error {
 	}
 	s.commitTargets(t)
 	return nil
+}
+
+// assignIndex mutates a render-scoped PHP collection handle reached via an
+// index chain (for example c['x'] = 7, a[0]['x'] = 7, or outer['sub']['k'] = 9).
+// Caller Go slices, maps, and structs are never mutated.
+func (s *Scope) assignIndex(lhs, rhsExpr *ast.Expr) error {
+	b := s.state.Budget
+	var keyExprs []*ast.Expr
+	root := lhs
+	for root != nil && root.Kind == ast.Index {
+		if err := b.CheckDataDepth(len(keyExprs)); err != nil {
+			return located(root.Span, err)
+		}
+		if err := s.state.step(); err != nil {
+			return located(root.Span, err)
+		}
+		keyExprs = append(keyExprs, root.Y)
+		root = root.X
+	}
+	if root == nil || root.Kind != ast.Ident {
+		return located(lhs.Span, typeError("only a render-local identifier or collection handle is writable"))
+	}
+	// Reverse keys to outer-to-inner order.
+	for i, j := 0, len(keyExprs)-1; i < j; i, j = i+1, j-1 {
+		keyExprs[i], keyExprs[j] = keyExprs[j], keyExprs[i]
+	}
+	rootVal, _, exists := s.lookup(root.Value)
+	if !exists {
+		return located(lhs.Span, typeError("only a render-local identifier or collection handle is writable"))
+	}
+	keys := make([]value.Value, len(keyExprs))
+	for i, kx := range keyExprs {
+		kv, err := s.evalValue(kx)
+		if err != nil {
+			return err
+		}
+		keys[i] = kv
+	}
+	rhs, err := s.eval(rhsExpr, false)
+	if err != nil {
+		return err
+	}
+	val, err := assigned(rhs, nil, b)
+	if err != nil {
+		return located(exprSpan(rhsExpr), err)
+	}
+	cur := rootVal
+	for i, kv := range keys {
+		if h, ok := cur.Unwrap().(*collections.Handle); ok && h != nil {
+			rem := make([]any, len(keys)-i)
+			for j := i; j < len(keys); j++ {
+				rem[j-i] = keys[j].Unwrap()
+			}
+			return located(lhs.Span, h.SetPath(rem, val.Unwrap(), false, b))
+		}
+		if i == len(keys)-1 {
+			break
+		}
+		next, found, err := value.GetIndex(cur, kv, b)
+		if err != nil {
+			return located(lhs.Span, err)
+		}
+		if !found {
+			return located(lhs.Span, typeError("cannot assign through missing element"))
+		}
+		cur = next
+	}
+	return located(lhs.Span, typeError("only a render-local identifier or collection handle is writable"))
 }
 
 func (s *Scope) branch(q *ast.Stmt, c flowContext) (flow, error) {

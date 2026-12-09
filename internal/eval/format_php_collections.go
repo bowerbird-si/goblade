@@ -16,9 +16,29 @@ import (
 
 func phpCollections(r formatRegistry) {
 	add := r.add
-	add("array_filter", php.ArrayFilter, 1, 1, checked)
-	add("array_values", php.ArrayValues, 1, 1, checked)
+	add("array_filter", phpArrayFilter, 1, 1, checked)
+	add("array_values", phpArrayValues, 1, 1, checked)
 	add("array_keys", phpCollectionOp("keys"), 1, 1, checked)
+	add("collect", func(c *formatCall, args ...value.Value) (any, error) {
+		if len(args) == 0 {
+			return collections.EmptyHandle(), nil
+		}
+		return collections.CollectHandle(args[0].Unwrap(), c.b)
+	}, 0, 1, checked)
+	add("collection_make", func(c *formatCall, args ...value.Value) (any, error) {
+		if len(args) == 0 {
+			return collections.EmptyHandle(), nil
+		}
+		return collections.CollectHandle(args[0].Unwrap(), c.b)
+	}, 0, 1, checked)
+	add("collection_empty", func() any {
+		return collections.EmptyHandle()
+	}, 0, 0, checked)
+	add("collection_wrap", func(c *formatCall, v value.Value) (any, error) {
+		return collections.WrapHandle(v.Unwrap(), c.b)
+	}, 1, 1, checked)
+	add("array_set", phpArraySet, 3, -1, checked)
+	add("array_append", phpArrayAppend, 2, -1, checked)
 	add("array_search", func(c *formatCall, needle, arr value.Value, strict ...bool) (any, error) {
 		list, err := collections.Collect(arr.Unwrap(), c.b)
 		if err != nil {
@@ -85,13 +105,26 @@ func phpCollections(r formatRegistry) {
 		return found, err
 	}, 2, 2, checked)
 	add("array_key", phpKey, 1, 1, checked)
-	add("collection_chunk", phpCollectionOp("chunk"), 2, 3, checked)
+	add("collection_chunk", func(c *formatCall, in value.Value, rest ...value.Value) (any, error) {
+		if h, ok := in.Unwrap().(*collections.Handle); ok && h != nil {
+			args := make([]any, len(rest))
+			for i, arg := range rest {
+				args[i] = arg.Unwrap()
+			}
+			out, err := h.Invoke("chunk", c.b, args...)
+			return out.Value, err
+		}
+		return phpCollectionOp("chunk")(c, in, rest...)
+	}, 2, 3, checked)
 	add("collection_pluck", phpCollectionOp("pluck"), 2, 3, checked)
 	add("collection_implode", phpCollectionOp("implode"), 2, 3, checked)
 	add("collection_join", phpCollectionOp("join"), 2, 3, checked)
 	add("is_array", func(v value.Value) bool {
-		_, object := v.Unwrap().(phpDecodedObject)
-		return !object && (v.Kind() == value.KindCollection || v.Kind() == value.KindSlice || v.Kind() == value.KindMap)
+		switch v.Unwrap().(type) {
+		case phpDecodedObject, *collections.Handle:
+			return false
+		}
+		return v.Kind() == value.KindCollection || v.Kind() == value.KindSlice || v.Kind() == value.KindMap
 	}, 1, 1, checked)
 	add("is_string", func(v value.Value) bool { return v.Kind() == value.KindString }, 1, 1, checked)
 	add("is_null", value.Value.IsNil, 1, 1, checked)
@@ -145,6 +178,98 @@ func phpCollectionOp(name string) func(*formatCall, value.Value, ...value.Value)
 		}
 		return list.Call(name, c.b, args...)
 	}
+}
+
+func phpArrayValues(c *formatCall, in value.Value) (any, error) {
+	list, err := collections.Collect(in.Unwrap(), c.b)
+	if err != nil {
+		return nil, err
+	}
+	n := list.Len()
+	if err := c.items(n); err != nil {
+		return nil, err
+	}
+	entries := make([]collections.Entry, n)
+	for i := range n {
+		_, v := list.At(i)
+		entries[i] = collections.Entry{Key: i, Value: v.Unwrap()}
+	}
+	return collections.New(entries, c.b)
+}
+
+func phpArrayFilter(c *formatCall, in value.Value) (any, error) {
+	if h, ok := in.Unwrap().(*collections.Handle); ok && h != nil {
+		out, err := h.Invoke("filter", c.b)
+		return out.Value, err
+	}
+	list, err := collections.Collect(in.Unwrap(), c.b)
+	if err != nil {
+		return nil, err
+	}
+	return list.Call("filter", c.b)
+}
+
+func phpArraySet(c *formatCall, args ...value.Value) (any, error) {
+	cur := args[0]
+	keys := args[1 : len(args)-1]
+	val := args[len(args)-1]
+	for i, kv := range keys {
+		if h, ok := cur.Unwrap().(*collections.Handle); ok && h != nil {
+			rem := make([]any, len(keys)-i)
+			for j := i; j < len(keys); j++ {
+				rem[j-i] = keys[j].Unwrap()
+			}
+			if err := h.SetPath(rem, val.Unwrap(), false, c.b); err != nil {
+				return nil, err
+			}
+			return args[0].Unwrap(), nil
+		}
+		if i == len(keys)-1 {
+			break
+		}
+		next, found, err := value.GetIndex(cur, kv, c.b)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, typeError("cannot set key on missing element")
+		}
+		cur = next
+	}
+	return nil, typeError("php.array_set requires a collection handle along the path")
+}
+
+func phpArrayAppend(c *formatCall, args ...value.Value) (any, error) {
+	cur := args[0]
+	keys := args[1 : len(args)-1]
+	val := args[len(args)-1]
+	for i, kv := range keys {
+		if h, ok := cur.Unwrap().(*collections.Handle); ok && h != nil {
+			rem := make([]any, len(keys)-i)
+			for j := i; j < len(keys); j++ {
+				rem[j-i] = keys[j].Unwrap()
+			}
+			if err := h.SetPath(rem, val.Unwrap(), true, c.b); err != nil {
+				return nil, err
+			}
+			return args[0].Unwrap(), nil
+		}
+		next, found, err := value.GetIndex(cur, kv, c.b)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, typeError("cannot append to missing element")
+		}
+		cur = next
+	}
+	if h, ok := cur.Unwrap().(*collections.Handle); ok && h != nil {
+		if err := h.Append(val.Unwrap(), c.b); err != nil {
+			return nil, err
+		}
+		return args[0].Unwrap(), nil
+	}
+	return nil, typeError("php.array_append requires a collection handle")
 }
 
 func phpKey(v value.Value) (any, error) {

@@ -26,6 +26,11 @@ type collectionMethod struct {
 	name     string
 	place    *binding
 }
+
+type handleMethod struct {
+	receiver *collections.Handle
+	name     string
+}
 type attributeMethod struct {
 	v    value.Value
 	name string
@@ -161,6 +166,13 @@ func (s *Scope) invoke(callee datum, args []datum, nodes []*ast.Expr) (datum, er
 		if err == nil && out.Receiver != nil && f.place != nil {
 			f.place.v = value.Wrap(out.Receiver)
 		}
+		return data(out.Value), err
+	case handleMethod:
+		a, err := s.collectionArgs(args, nodes)
+		if err != nil {
+			return datum{}, err
+		}
+		out, err := f.receiver.Invoke(f.name, b, a...)
 		return data(out.Value), err
 	case staticCollectionMethod:
 		a, err := s.collectionArgs(args, nodes)

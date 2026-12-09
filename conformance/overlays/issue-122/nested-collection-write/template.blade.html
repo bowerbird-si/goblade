@@ -1,0 +1,6 @@
+@code
+inner := php.collect({k: 1})
+outer := php.collect({sub: inner})
+outer['sub']['k'] = 9
+@endcode
+{{ inner['k'] }}|{{ outer['sub']['k'] }}
