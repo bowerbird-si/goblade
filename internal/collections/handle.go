@@ -186,9 +186,6 @@ func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, err
 		if err != nil {
 			return Result{}, err
 		}
-		if col, ok := x.(*Collection); ok {
-			return Result{Value: &Handle{c: col}}, nil
-		}
 		return Result{Value: x}, nil
 	case "pipe_through":
 		if err := b.ChargeWork(len(name)); err != nil {
@@ -207,9 +204,6 @@ func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, err
 			if err != nil {
 				return Result{}, err
 			}
-		}
-		if col, ok := acc.(*Collection); ok {
-			return Result{Value: &Handle{c: col}}, nil
 		}
 		return Result{Value: acc}, nil
 	case "when", "unless", "when_empty", "when_not_empty", "unless_empty", "unless_not_empty":
@@ -242,10 +236,18 @@ func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, err
 		if x == nil {
 			return Result{Value: h}, nil
 		}
-		if col, ok := x.(*Collection); ok {
-			return Result{Value: &Handle{c: col}}, nil
-		}
 		return Result{Value: x}, nil
+	}
+
+	groupLevels := 1
+	if norm == "group_by" {
+		if sel := arg(args, 0); compound(sel) {
+			paths, err := Collect(sel, b)
+			if err != nil {
+				return Result{}, err
+			}
+			groupLevels = paths.Len()
+		}
 	}
 
 	out, err := snap.Invoke(name, b, args...)
@@ -257,31 +259,61 @@ func (h *Handle) Invoke(name string, b *budget.Budget, args ...any) (Result, err
 		if out.Value == out.Receiver {
 			return Result{Value: h}, nil
 		}
-		if col, ok := out.Value.(*Collection); ok {
-			return Result{Value: &Handle{c: col}}, nil
+		if !returnsHandleElement(norm, args) {
+			if col, ok := out.Value.(*Collection); ok {
+				return Result{Value: &Handle{c: col}}, nil
+			}
 		}
 		return Result{Value: out.Value}, nil
 	}
 
 	switch norm {
-	case "chunk", "chunk_while", "chunk_by", "split", "split_in", "sliding", "partition", "group_by", "map_to_groups":
+	case "ensure":
+		return Result{Value: h}, nil
+	case "chunk", "chunk_while", "chunk_by", "split", "split_in", "sliding", "partition", "map_to_groups":
 		if outer, ok := out.Value.(*Collection); ok {
-			wrapped, err := wrapNestedHandleCollection(outer, b, 0)
+			wrapped, err := wrapNestedHandleCollection(outer, b, 1)
+			if err != nil {
+				return Result{}, err
+			}
+			return Result{Value: wrapped}, nil
+		}
+	case "group_by":
+		if outer, ok := out.Value.(*Collection); ok {
+			wrapped, err := wrapNestedHandleCollection(outer, b, groupLevels)
 			if err != nil {
 				return Result{}, err
 			}
 			return Result{Value: wrapped}, nil
 		}
 	}
-	if col, ok := out.Value.(*Collection); ok {
-		return Result{Value: &Handle{c: col}}, nil
+	if !returnsHandleElement(norm, args) {
+		if col, ok := out.Value.(*Collection); ok {
+			return Result{Value: &Handle{c: col}}, nil
+		}
 	}
 	return Result{Value: out.Value}, nil
 }
 
-func wrapNestedHandleCollection(outer *Collection, b *budget.Budget, depth int) (*Handle, error) {
-	if err := b.CheckDataDepth(depth); err != nil {
-		return nil, err
+// returnsHandleElement reports whether norm returns an element/value directly
+// (which may be a plain PHP array *Collection that must not be wrapped into a *Handle).
+func returnsHandleElement(norm string, args []any) bool {
+	switch norm {
+	case "get", "offset_get", "value",
+		"first", "last", "sole", "first_where", "first_or_fail", "before", "after",
+		"reduce", "reduce_with_keys", "reduce_spread", "min", "max", "median", "mode",
+		"pull", "get_or_put", "json_serialize":
+		return true
+	case "pop", "shift":
+		return intArg(args, 0, 1) <= 1
+	default:
+		return false
+	}
+}
+
+func wrapNestedHandleCollection(outer *Collection, b *budget.Budget, levels int) (*Handle, error) {
+	if levels <= 0 {
+		return &Handle{c: outer}, nil
 	}
 	d, err := build(b, outer.Len())
 	if err != nil {
@@ -293,11 +325,15 @@ func wrapNestedHandleCollection(outer *Collection, b *budget.Budget, depth int) 
 		}
 		v := e.v
 		if inner, ok := v.(*Collection); ok {
-			nested, err := wrapNestedHandleCollection(inner, b, depth+1)
-			if err != nil {
-				return nil, err
+			if levels == 1 {
+				v = &Handle{c: inner}
+			} else {
+				nested, err := wrapNestedHandleCollection(inner, b, levels-1)
+				if err != nil {
+					return nil, err
+				}
+				v = nested
 			}
-			v = nested
 		}
 		if err := d.put(e.k, v); err != nil {
 			return nil, err

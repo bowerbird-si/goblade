@@ -210,4 +210,24 @@ inner.push({v: 2})
 			t.Fatalf("got %q, want 2", out)
 		}
 	})
+
+	t.Run("chunk and groupBy preserve plain PHP array elements without wrapping them as handles", func(t *testing.T) {
+		e := goblade.New()
+		src := `@code
+plain := php.array_values([10, 20])
+chunks := php.collect([plain]).chunk(1)
+elem := chunks.get(0).get(0)
+g0 := php.collect([plain]).groupBy([])
+elem0 := g0.get(0)
+popped := php.collect([plain]).pop()
+@endcode
+@bool(php.is_array(elem))|@bool(php.strict_eq(elem, plain))|@bool(php.is_array(elem0))|@bool(php.strict_eq(elem0, plain))|@bool(php.is_array(popped))`
+		out, err := e.RenderString(src, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != `true|true|true|true|true` {
+			t.Fatalf("got %q, want true|true|true|true|true", out)
+		}
+	})
 }
