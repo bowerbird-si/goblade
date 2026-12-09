@@ -1,4 +1,4 @@
-module github.com/bowerbird-si/goblade/tools/benchcmp
+module github.com/bowerbird-si/goblade/tools/_benchcmp
 
 go 1.27
 

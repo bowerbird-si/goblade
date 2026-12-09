@@ -12,7 +12,7 @@ It has its own `go.mod` so third-party template engines never enter the root
 ## Run
 
 ```sh
-cd tools/benchcmp
+cd tools/_benchcmp
 go test ./...
 GOMAXPROCS=2 nice -n 10 go test -run='^$' -bench='^BenchmarkMultiEngine/' -benchmem -benchtime=100ms -count=6 .
 ```

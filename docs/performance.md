@@ -37,7 +37,7 @@ Key takeaways:
 
 ## Multi-engine Go comparison
 
-An isolated benchmark module at `tools/benchcmp/` (with its own `go.mod` so third-party template engines stay out of Goblade's dependency graph) compares Goblade against `html/template`, `pongo2/v6`, and `jet/v6` across seven shared HTML-escaping workloads. Cells are 6-sample warm-string medians (**ns/op / allocs/op**):
+An isolated benchmark module at `tools/_benchcmp/` (with its own `go.mod` so third-party template engines stay out of Goblade's dependency graph) compares Goblade against `html/template`, `pongo2/v6`, and `jet/v6` across seven shared HTML-escaping workloads. Cells are 6-sample warm-string medians (**ns/op / allocs/op**):
 
 | Workload | Goblade interpreter | Goblade compiled | `html/template` | `pongo2 v6` | `Jet v6` |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -65,7 +65,7 @@ When a request only needs part of a page:
 go test -run='^$' -bench='^BenchmarkM7$' -benchmem -benchtime=100ms -count=6 .
 
 # Isolated multi-engine comparison:
-cd tools/benchcmp
+cd tools/_benchcmp
 go test -run='^$' -bench='^BenchmarkMultiEngine/' -benchmem -benchtime=100ms -count=6 .
 ```
 

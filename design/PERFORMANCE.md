@@ -209,7 +209,7 @@ Cells are median **ns/op / B/op / allocs/op**.
 
 ## Multi-engine Go comparison
 
-An isolated benchmark module at [`tools/benchcmp/`](../tools/benchcmp) compares
+An isolated benchmark module at [`tools/_benchcmp/`](../tools/_benchcmp) compares
 Goblade (interpreter and compiled) against `html/template`,
 `github.com/flosch/pongo2/v6` (`v6.0.0`), and `github.com/CloudyKit/jet/v6`
 (`v6.3.1`) on the seven shared HTML-escaping workloads. Keeping the third-party
@@ -217,7 +217,7 @@ engines in their own `go.mod` leaves Goblade's root dependency graph untouched.
 Every engine is checked for normalized HTML output equality before timing.
 
 ```sh
-cd tools/benchcmp
+cd tools/_benchcmp
 GOMAXPROCS=2 nice -n 10 go test -run='^$' -bench='^BenchmarkMultiEngine/' \
   -benchmem -benchtime=100ms -count=6 .
 ```
