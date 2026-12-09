@@ -752,15 +752,7 @@ func (m *migration) mayHoldHandle(n *php.Node) bool {
 	return false
 }
 
-func (m *migration) phpBlock(raw, body string, strip bool) (_ string, err error) {
-	savedBindings := maps.Clone(m.bindings)
-	savedHandles := maps.Clone(m.handles)
-	defer func() {
-		if err != nil {
-			m.bindings = savedBindings
-			m.handles = savedHandles
-		}
-	}()
+func (m *migration) phpBlock(raw, body string, strip bool) (string, error) {
 	if strings.HasPrefix(raw, "<?=") {
 		ns, e := php.Expressions(strings.TrimSuffix(strings.TrimSpace(body), ";"))
 		if e != nil {
