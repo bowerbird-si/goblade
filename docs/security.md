@@ -87,9 +87,9 @@ markup, err := bag.RenderHTML()
 | `MaxIterations` | 100,000 | Loop iterations across all loops in one render |
 | `MaxExpansion` | 100,000 | Generated collection items and extension work units |
 | `MaxDataDepth` | 128 | Host struct/map/slice traversal depth |
-| `MaxWork` | Off | Aggregate interpreter/compiled work steps and byte operations |
+| `MaxWork` | `1 << 30` (`DefaultMaxWork`) | Aggregate interpreter/compiled work steps and byte operations (`UnlimitedMaxWork()` or `MaxWork(0)` disables) |
 
-Limits apply cumulatively across nested views, includes, components, slots, and callbacks within a single render. Exhausting any ceiling returns `goblade.ErrLimit`. Set `MaxWork` on untrusted-data endpoints to cap CPU even when output is small, and always pass a deadline via `WithContext`:
+Limits apply cumulatively across nested views, includes, components, slots, and callbacks within a single render. Exhausting any ceiling returns `goblade.ErrLimit`. Lower `MaxWork` on untrusted-data endpoints to cap CPU even when output is small, and always pass a deadline via `WithContext`:
 
 ```go
 engine := goblade.New(
@@ -108,6 +108,28 @@ if errors.Is(err, goblade.ErrLimit) || errors.Is(err, context.DeadlineExceeded) 
 	return
 }
 ```
+
+## Restricted policy for untrusted templates
+
+When templates come from a database column or an untrusted author, do not pass them to `goblade.Engine`. Use the separate, sealed `goblade.RestrictedEngine` constructed with `goblade.NewRestricted(goblade.RestrictedPolicyV1())`:
+
+- **Small, fixed language:** admits only literal text (including `@@` escapes and `@verbatim`), Blade comments, escaped echoes (`{{ ... }}` / `{{{ ... }}}`, always double-encoded), `@if` / `@elseif` / `@else` / `@unless`, `@foreach` / `@forelse` with a single item binding over JSON arrays, and the six boolean inline directives (`@checked`, `@selected`, `@disabled`, `@readonly`, `@required`, `@bool`). Expressions allow literals, identifiers, `.` / `?.` field access, `[` / `?.[` indexing, `!`, `??`, `&&`, `||`, `==`, and `!=`.
+- **Fail-closed isolation:** denies raw echoes (`{!! ... !!}`), `@code`, `@let`, `@php`, `@class`, `@style`, collection literals, calls, methods, components, includes, layouts, sections, regions, and all host or ambient state (`errors`, `user`, `loop`). A zero-value `RestrictedPolicy{}` always fails closed with `goblade.ErrPolicy`.
+- **Strict JSON data preflight:** `RenderString` accepts only JSON-shaped Go values (`nil`, `bool`, in-range integers, finite floats, `json.Number`, `string`, `[]any`, `map[string]any`), rejecting `goblade.HTML`, `AttributeBag`, structs, cycles, and out-of-range integers without float fallback. `RenderJSON` parses raw JSON bytes directly under the same bounds while preserving exact `int64` precision.
+- **Four-phase budgets and bounded diagnostics:** caps source size (64 KiB), preparation (1M work, depth 32, 16,384 values, width 4,096, 256 KiB combined strings, 32 KiB per string, 128 bytes per number), cold compile/admission (8M work, 16 MiB alloc, 8,192 Blade tokens, 8,192 syntax tokens, 8,192 nodes, depth 32), evaluation (depth 32, 10,000 iterations, 16,384 expansion, 256 KiB output, 1M work, 2 MiB alloc), and single-slot compile caching (2 MiB max retained, nonblocking compile permit). Errors return empty output and a single located `*goblade.Error` of at most 256 bytes without leaking data values or source lines.
+
+```go
+restricted := goblade.NewRestricted(goblade.RestrictedPolicyV1())
+html, err := restricted.RenderJSON(
+	`<p>Hello {{ user?.name ?? 'guest' }}</p>`,
+	[]byte(`{"user":{"name":"Maya & Sam"}}`),
+)
+if errors.Is(err, goblade.ErrPolicy) {
+	// Untrusted template used a disallowed construct.
+}
+```
+
+**What restricted mode does not sanitize:** the template's own literal HTML markup (including `@verbatim`) is emitted verbatim. Escaping data does not make unquoted attributes, URLs, CSS, or `<script>` blocks safe. Sanitize the rendered HTML or serve it in an isolated origin if untrusted authors can write markup viewed by other users.
 
 ## Fuzzing and panic recovery
 

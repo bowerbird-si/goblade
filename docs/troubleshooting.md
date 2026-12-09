@@ -27,6 +27,7 @@ if errors.As(err, &bladeErr) {
 | `goblade.ErrMissingKey` | Absent field or key while `WithStrictMissingKeys(true)` is enabled. | Match the exported Go field name, add a `blade:"alias"` struct tag, or supply a fallback with `??`. |
 | `goblade.ErrJSONEncoding` | `@json` / `@js` serialization error (depth violation, cycle, non-finite float, invalid UTF-8). | Break cycles, avoid `NaN`/`Inf`, or inspect the data passed to `@json`. |
 | `goblade.ErrDebugAbort` | Template hit a deliberate debug stop (`@dd`). | Remove debugging directives before production renders. |
+| `goblade.ErrPolicy` | Untrusted template violated a `RestrictedPolicy` rule (or engine used a zero-value policy). | Remove disallowed constructs (raw echoes, calls, components, `@code`, `@class`/`@style`, etc.) or pass `goblade.RestrictedPolicyV1()`. |
 | `goblade.ErrInvalidAttributeName` | `AttributeBag` received a name that cannot appear in HTML syntax. | Validate attribute names before calling `InsertBound`, `InsertLiteral`, or `Merge`. |
 | `goblade.ErrAttributeArrayAsText` | Attempted to print an array directly as an HTML attribute value. | Format or join the slice into a string before binding it to an attribute. |
 | `goblade.ErrInvalidAttributeValue` | Unsupported, cyclic, or excessively nested value passed to `AttributeBag`. | Pass plain scalar, `bool`, or shallow slice values. |
@@ -157,9 +158,9 @@ blade.Package(
 
 **Symptom:** Rendering fails with `goblade.ErrLimit`.
 
-**Cause:** Goblade enforces default budgets across the whole render tree (`MaxSourceBytes` 4 MiB, `MaxParseDepth` 256, `MaxDepth` 64, `MaxOutputBytes` 8 MiB, `MaxIterations` 100,000, `MaxExpansion` 100,000, `MaxDataDepth` 128). Nested `@fragment` and `@section` captures count their retained output separately from the main buffer.
+**Cause:** Goblade enforces default budgets across the whole render tree (`MaxSourceBytes` 4 MiB, `MaxParseDepth` 256, `MaxDepth` 64, `MaxOutputBytes` 8 MiB, `MaxIterations` 100,000, `MaxExpansion` 100,000, `MaxDataDepth` 128, `MaxWork` `DefaultMaxWork = 1 << 30`). Nested `@fragment` and `@section` captures count their retained output separately from the main buffer.
 
-**Fix:** Check for accidental infinite loops or recursive includes first; for legitimately large pages, raise the specific option on `goblade.New(...)` (or via `blade.WithExtensions(...)`), and keep `MaxWork` set if you want a hard ceiling on work:
+**Fix:** Check for accidental infinite loops or recursive includes first; for legitimately large pages, raise the specific option on `goblade.New(...)` (or via `blade.WithExtensions(...)`), or pass `goblade.UnlimitedMaxWork()` if you explicitly want to disable work metering:
 
 ```go
 engine := goblade.New(

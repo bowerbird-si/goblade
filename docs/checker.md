@@ -85,6 +85,17 @@ Template-facing Go methods must be exported. A pointer-receiver method needs a p
 
 A valid result is not a render test. It does not prove that a map key exists, an index is in bounds for runtime data, a pointer is non-nil, or a custom loader, hook or precompiler will produce the expected result. The checker also compares both ternary arms, even though the renderer evaluates only the selected arm. Use render tests alongside static checks.
 
+## Checking untrusted templates (`--restricted`)
+
+To validate standalone template files against `goblade.RestrictedPolicyV1()` without loading Go packages, pass `--restricted` and explicit file paths:
+
+```sh
+goblade check --restricted templates/email-body.blade.html
+goblade check --restricted --format json templates/*.blade.html
+```
+
+Each file is read with a 64 KiB cap and validated with `goblade.NewRestricted(goblade.RestrictedPolicyV1()).CheckString`. Passing proves the template is admitted by the v1 restricted policy; it does not check runtime JSON types or per-render data budgets. Exit status `0` means all files passed, `1` means at least one file was rejected, and `2` indicates invalid arguments or I/O errors.
+
 ## Next steps
 
 - [Ahead-of-time view generation](codegen.md) — generate Go code with `goblade build` and verify in CI with `--check`.

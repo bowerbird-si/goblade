@@ -97,4 +97,26 @@ engine := goblade.New(
 )
 ```
 
-Go component factories receive a `*goblade.ComponentContext` containing resolved props, attributes, slots, and the request `context.Context`. Goblade never executes PHP component classes.
+Go component factories receive a `*goblade.ComponentContext` containing resolved props, attributes, slots, opener metadata (`ctx.Opener()` returning `*ComponentOpener` with `Name()`, `SourceName()`, `Namespace()`, `SelfClosing()`, `IsDynamic()`), forwarded attribute key availability (`ctx.ForwardedKeys()`), and the request `context.Context`. Goblade never executes PHP component classes.
+
+### Prefix component options and opener metadata
+
+For component libraries that forward raw markup or inspect authored tag names, register a prefix handler with `WithComponentPrefixOptions` and opt into `PreserveSlots()` (keeps authored slot names, preserves untrimmed slot bytes, distinguishes explicit `<x-slot:slot>` from the default body, and omits synthetic inter-slot spaces) and `PreserveClosingNewline()` (restores the line ending stripped after a paired closing tag):
+
+```go
+engine := goblade.New(
+	goblade.WithComponentPrefixOptions("ui", func(ctx *goblade.ComponentContext) (goblade.HTML, error) {
+		body, _, err := ctx.RenderSlots()
+		if err != nil {
+			return goblade.HTML{}, err
+		}
+		tag := ""
+		if op := ctx.Opener(); op != nil {
+			tag = op.SourceName()
+		}
+		return goblade.TrustedHTML(`<div data-tag="` + html.EscapeString(tag) + `">` + body.String() + `</div>`), nil
+	}, goblade.PreserveSlots(), goblade.PreserveClosingNewline()),
+)
+```
+
+Precompilers that need the engine's finalized tag namespace registrations can use `WithPrecompilerContext`, whose `PrecompilerContext` exposes `TagNamespaces()` and `TagNamespace(ns)`.

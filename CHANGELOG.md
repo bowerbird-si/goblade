@@ -6,6 +6,19 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- Sealed `RestrictedPolicy` v1 (`RestrictedPolicyV1`, `NewRestricted`, `RestrictedEngine`, `CheckString`, `RenderString`, `RenderJSON`, `ErrPolicy`) for untrusted inline Blade templates over explicit JSON data, with four-phase resource ceilings (Preparation, Cold Compile/Admission, Evaluation, and reserved Diagnostic <= 256 bytes), strict RFC 8259 JSON / `map[string]any` preflight preserving exact `int64` semantics, a single-slot compile cache with a nonblocking compile permit, and `goblade check --restricted [--format text|json] <file>...` CLI checking.
+- Optional indexing (`?.[` such as `empty?.[0] ?? 'none'`) across expression parsing, runtime evaluation, static checking, and restricted mode.
+- Render-scoped PHP collection handles (`internal/collections/handle.go`) for migrated PHP templates (`php.collect`, `Collection::empty`/`wrap`/`make`, shared writes across copies and containers, shallow copy semantics, empty-collection truthiness, JSON display, and cycle-safe `toArray`), preserving Go-first immutability of caller Go slices/maps/structs.
+- Prefix component options (`WithComponentPrefixOptions`, `PreserveSlots`, `PreserveClosingNewline`), opener and forwarded attribute metadata (`ComponentOpener`, `ForwardedKeys` on `*ComponentContext`), and `WithPrecompilerContext` (`PrecompilerContext.TagNamespaces` / `TagNamespace`).
+- Finite default work ceiling (`DefaultMaxWork = 1 << 30`) on `Engine` renders with `UnlimitedMaxWork()` / `MaxWork(0)` opt-out.
+
+### Changed
+
+- Updated the Laravel 13.39 / PHP 8.5 conformance pin to oxblade `v0.5.1` (`1,125` cases, including all 15 `issue-122` collection handle cases and `issue-93` caller-write cases) and reduced corpus pending markers from `18,037` to `17,920` across 7,003 views.
+- Updated `SECURITY.md` supported versions row to `0.7.x` and expanded `docs/security.md`, `docs/api-reference.md`, `docs/components.md`, `docs/checker.md`, `docs/troubleshooting.md`, and `example_test.go`.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

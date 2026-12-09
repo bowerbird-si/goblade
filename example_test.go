@@ -326,3 +326,42 @@ func ExampleMaxWork() {
 	fmt.Println(errors.Is(err, goblade.ErrLimit))
 	// Output: true
 }
+
+func ExampleNewRestricted() {
+	restricted := goblade.NewRestricted(goblade.RestrictedPolicyV1())
+	out, err := restricted.RenderJSON(
+		`<p>Hello {{ user?.name ?? 'guest' }} (@bool(ready))</p>`,
+		[]byte(`{"user":{"name":"Maya & Sam"},"ready":true}`),
+	)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output: <p>Hello Maya &amp; Sam (true)</p>
+}
+
+func ExampleWithComponentPrefixOptions() {
+	engine := goblade.New(
+		goblade.WithComponentPrefixOptions("ui", func(ctx *goblade.ComponentContext) (goblade.HTML, error) {
+			body, _, err := ctx.RenderSlots()
+			if err != nil {
+				return goblade.HTML{}, err
+			}
+			tag := ""
+			if op := ctx.Opener(); op != nil {
+				tag = op.SourceName()
+			}
+			return goblade.TrustedHTML(`<div data-tag="` + html.EscapeString(tag) + `">` + body.String() + `</div>`), nil
+		}, goblade.PreserveSlots(), goblade.PreserveClosingNewline()),
+	)
+	out, err := engine.RenderString("<ui:box>  kept  </ui:box>\nnext", nil)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(out)
+	// Output:
+	// <div data-tag="box">  kept  </div>
+	// next
+}
