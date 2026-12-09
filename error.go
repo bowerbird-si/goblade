@@ -26,6 +26,8 @@ var (
 	ErrJSONEncoding = errors.New("goblade: JSON encoding error")
 	// ErrDebugAbort matches a deliberate debug stop.
 	ErrDebugAbort = errors.New("goblade: debug abort")
+	// ErrPolicy matches an operation rejected by a restricted template policy.
+	ErrPolicy = errors.New("goblade: restricted policy violation")
 )
 
 // Frame identifies a template call site in the render stack.

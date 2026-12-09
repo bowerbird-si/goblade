@@ -95,7 +95,7 @@ func (s *Scope) callExpr(x *ast.Expr, probe bool) (datum, error) {
 
 func optionalCallee(x *ast.Expr) bool {
 	for x != nil {
-		if x.Kind == ast.Select && x.Op == "?." {
+		if (x.Kind == ast.Select || x.Kind == ast.Index || x.Kind == ast.Slice) && x.Op == "?." {
 			return true
 		}
 		switch x.Kind {

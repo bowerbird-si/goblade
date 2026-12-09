@@ -749,6 +749,9 @@ func (p *expression) selectValue(x *ast.Expr, want string, topOpt bool) (operand
 		p.charge(x, fmt.Sprintf("r.ChargeWork(%d)", len(x.Value)))
 		access = n
 	case ast.Index:
+		if x.Op == "?." {
+			return operand{}, false
+		}
 		root := p.lookup(x.X)
 		key, ok := literal(x.Y)
 		if !ok {

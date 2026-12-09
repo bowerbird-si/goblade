@@ -210,7 +210,7 @@ func (p *parser) simple(bareBlock, allowRange bool) *ast.Stmt {
 			p.error(op, "compound assignment requires one target and one value")
 		}
 		for _, x := range s.Left {
-			assign := x.Kind == ast.Ident || x.Kind == ast.Index || x.Kind == ast.Select && x.Op == "."
+			assign := x.Kind == ast.Ident || x.Kind == ast.Index && x.Op != "?." || x.Kind == ast.Select && x.Op == "."
 			if !assign || op.kind == ":=" && x.Kind != ast.Ident {
 				p.error(lexeme{span: x.Span}, "invalid assignment target")
 			}
@@ -218,7 +218,7 @@ func (p *parser) simple(bareBlock, allowRange bool) *ast.Stmt {
 	case "++", "--":
 		s.Op, s.Left, s.Right = p.take().kind, operands, nil
 		x := operands[0]
-		if len(operands) != 1 || x.Kind != ast.Ident && x.Kind != ast.Index && !(x.Kind == ast.Select && x.Op == ".") {
+		if len(operands) != 1 || x.Kind != ast.Ident && !(x.Kind == ast.Index && x.Op != "?.") && !(x.Kind == ast.Select && x.Op == ".") {
 			p.error(t, "increment requires a single assignment target")
 		}
 	default:

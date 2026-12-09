@@ -13,26 +13,44 @@ const DefaultMaxDepth = 256
 
 // Parse returns a partial expression and ordered diagnostics for a source region.
 func Parse(source string, region span.Span, maxDepth int) (*ast.Expr, []ast.Diagnostic) {
-	p := newParser(source, region, maxDepth)
+	x, _, ds := ParseWithLimits(source, region, maxDepth, 0)
+	return x, ds
+}
+
+// ParseWithLimits parses an expression with an optional inner-token ceiling.
+func ParseWithLimits(source string, region span.Span, maxDepth, maxTokens int) (*ast.Expr, int, []ast.Diagnostic) {
+	p, consumed := newParserBounded(source, region, maxDepth, maxTokens)
+	if p.limited {
+		return nil, consumed, p.diagnostics()
+	}
 	x := p.expression(0, false)
 	p.separators()
 	if !p.is("eof") {
 		p.error(p.peek(), "unexpected token after expression")
 	}
 	x = p.trimExpr(x, p.maxDepth)
-	return x, p.diagnostics()
+	return x, consumed, p.diagnostics()
 }
 
 // ParseList parses comma-separated expression operands from a directive.
 func ParseList(source string, region span.Span, maxDepth int) ([]*ast.Expr, []ast.Diagnostic) {
-	p := newParser(source, region, maxDepth)
+	xs, _, ds := ParseListWithLimits(source, region, maxDepth, 0)
+	return xs, ds
+}
+
+// ParseListWithLimits parses comma-separated operands with an optional inner-token ceiling.
+func ParseListWithLimits(source string, region span.Span, maxDepth, maxTokens int) ([]*ast.Expr, int, []ast.Diagnostic) {
+	p, consumed := newParserBounded(source, region, maxDepth, maxTokens)
+	if p.limited {
+		return nil, consumed, p.diagnostics()
+	}
 	x := p.list("eof", false)
 	p.separators()
 	if !p.is("eof") {
 		p.error(p.peek(), "expected comma between operands")
 	}
 	p.trimExprs(x, p.maxDepth)
-	return x, p.diagnostics()
+	return x, consumed, p.diagnostics()
 }
 
 // ParseLabeledList parses top-level optional labels without changing evaluation order.
@@ -89,7 +107,16 @@ func ParseForHeader(source string, region span.Span, maxDepth int) (*ast.Stmt, [
 
 // ParseIteration parses "value in sequence" or "key, value in sequence".
 func ParseIteration(source string, region span.Span, maxDepth int) ([]string, *ast.Expr, []ast.Diagnostic) {
-	p := newParser(source, region, maxDepth)
+	names, x, _, ds := ParseIterationWithLimits(source, region, maxDepth, 0)
+	return names, x, ds
+}
+
+// ParseIterationWithLimits parses a loop header with an optional inner-token ceiling.
+func ParseIterationWithLimits(source string, region span.Span, maxDepth, maxTokens int) ([]string, *ast.Expr, int, []ast.Diagnostic) {
+	p, consumed := newParserBounded(source, region, maxDepth, maxTokens)
+	if p.limited {
+		return nil, nil, consumed, p.diagnostics()
+	}
 	var names []string
 	if t := p.expect("ident"); t.kind == "ident" {
 		names = append(names, t.text)
@@ -110,7 +137,7 @@ func ParseIteration(source string, region span.Span, maxDepth int) ([]string, *a
 		p.error(p.peek(), "unexpected token after iterable")
 	}
 	x = p.trimExpr(x, p.maxDepth)
-	return names, x, p.diagnostics()
+	return names, x, consumed, p.diagnostics()
 }
 
 type parser struct {
@@ -121,11 +148,23 @@ type parser struct {
 }
 
 func newParser(source string, region span.Span, maxDepth int) *parser {
-	ts, ds := tokenize(source, region)
+	p, _ := newParserBounded(source, region, maxDepth, 0)
+	return p
+}
+
+func newParserBounded(source string, region span.Span, maxDepth, maxTokens int) (*parser, int) {
+	ts, consumed, ds := tokenizeBounded(source, region, maxTokens)
 	if maxDepth <= 0 {
 		maxDepth = DefaultMaxDepth
 	}
-	return &parser{ts: ts, ds: ds, maxDepth: maxDepth}
+	limited := false
+	for _, d := range ds {
+		if d.Limit {
+			limited = true
+			break
+		}
+	}
+	return &parser{ts: ts, ds: ds, maxDepth: maxDepth, limited: limited}, consumed
 }
 func (p *parser) peek() lexeme        { return p.ts[p.at] }
 func (p *parser) is(kind string) bool { return p.peek().kind == kind }
@@ -337,6 +376,20 @@ func (p *parser) postfix(x *ast.Expr) *ast.Expr {
 	e := &ast.Expr{X: x, Op: t.kind}
 	switch t.kind {
 	case ".", "?.":
+		if t.kind == "?." && p.accept("[") {
+			e.Kind = ast.Index
+			if !p.is(":") {
+				e.Y = p.expression(0, false)
+			}
+			if p.accept(":") {
+				e.Kind = ast.Slice
+				if !p.is("]") {
+					e.Z = p.expression(0, false)
+				}
+			}
+			p.expect("]")
+			break
+		}
 		e.Kind = ast.Select
 		if p.is("range") {
 			e.Value = p.take().text

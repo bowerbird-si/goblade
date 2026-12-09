@@ -169,7 +169,7 @@ func (w *walker) dispatch(s *scope, x *ast.Expr, probe, callee bool) term {
 		r := w.expression(s, x.X, probe || x.Op == "?.", false)
 		return w.selectMember(at, r, x.Value, probe || x.Op == "?.", callee)
 	case ast.Index, ast.Slice:
-		return w.index(s, x, probe)
+		return w.index(s, x, probe || x.Op == "?.")
 	case ast.Call:
 		fn := w.expression(s, x.X, probe, true)
 		if fn.nilValue && (probe || optionalCallee(x.X)) {

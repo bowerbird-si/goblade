@@ -23,6 +23,14 @@ type CommentMap struct {
 	origLen int
 }
 
+// Ranges returns the stripped comment byte ranges in the original source.
+func (m *CommentMap) Ranges() []CommentRange {
+	if m == nil {
+		return nil
+	}
+	return m.removed
+}
+
 // OrigStart maps a stripped byte offset to the original byte where that byte
 // begins (or origLen at EOF).
 func (m *CommentMap) OrigStart(dst int) int {

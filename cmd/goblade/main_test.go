@@ -426,3 +426,86 @@ func TestMigrateReportPreflightPreservesProtectedFiles(t *testing.T) {
 	}
 	unchanged()
 }
+
+func TestCheckRestrictedCLI(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	invoke := func(args ...string) (int, string, string) {
+		t.Helper()
+		var out, errBuf bytes.Buffer
+		code := run(t.Context(), args, &out, &errBuf)
+		return code, out.String(), errBuf.String()
+	}
+
+	good := write("good.blade.html", `<p>{{ user?.name ?? 'guest' }}</p>`)
+	bad := write("bad.blade.html", "é\r\nβ {!! raw !!}")
+	oversized := write("big.blade.html", strings.Repeat("a", 70000))
+
+	t.Run("valid file passes", func(t *testing.T) {
+		code, out, stderr := invoke("check", "--restricted", good)
+		if code != 0 || out != "" || stderr != "" {
+			t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+		}
+	})
+
+	t.Run("policy violation reports location and reason", func(t *testing.T) {
+		code, out, stderr := invoke("check", "--restricted", good, bad)
+		if code != 1 || stderr != "" {
+			t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+		}
+		if !strings.Contains(out, ":2:3: invalid [restricted.raw-echo]") {
+			t.Fatalf("unexpected stdout: %q", out)
+		}
+	})
+
+	t.Run("json format", func(t *testing.T) {
+		code, out, stderr := invoke("check", "--restricted", "--format", "json", bad)
+		if code != 1 || stderr != "" {
+			t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+		}
+		var res check.Result
+		if err := json.Unmarshal([]byte(out), &res); err != nil {
+			t.Fatalf("invalid JSON: %v (%q)", err, out)
+		}
+		if !res.Failed || res.Outcome != check.OutcomeInvalid || len(res.Diagnostics) != 1 {
+			t.Fatalf("unexpected result: %+v", res)
+		}
+		d := res.Diagnostics[0]
+		if d.Line != 2 || d.Column != 3 || d.Code != "restricted.raw-echo" {
+			t.Fatalf("unexpected diagnostic: %+v", d)
+		}
+	})
+
+	t.Run("oversized file capped and rejected", func(t *testing.T) {
+		code, out, stderr := invoke("check", "--restricted", oversized)
+		if code != 1 || stderr != "" || !strings.Contains(out, "[restricted.limit-source-bytes]") {
+			t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+		}
+	})
+
+	t.Run("usage and io errors return 2", func(t *testing.T) {
+		if code, _, _ := invoke("check", "--restricted"); code != 2 {
+			t.Fatalf("expected exit 2 without files, got %d", code)
+		}
+		if code, _, _ := invoke("check", "--restricted", "--pkg", ".", good); code != 2 {
+			t.Fatalf("expected exit 2 with conflicting --pkg, got %d", code)
+		}
+		if code, _, _ := invoke("check", "--restricted", filepath.Join(dir, "missing.blade.html")); code != 2 {
+			t.Fatalf("expected exit 2 on missing file, got %d", code)
+		}
+	})
+
+	t.Run("long path label is bounded", func(t *testing.T) {
+		label := boundedFileLabel(strings.Repeat("x", 300) + "\n\t")
+		if len(label) > restrictedCLILabelCap || !strings.HasSuffix(label, "...") {
+			t.Fatalf("unexpected label: len=%d %q", len(label), label)
+		}
+	})
+}

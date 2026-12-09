@@ -20,27 +20,37 @@ type lexeme struct {
 	span span.Span
 }
 
-func tokenize(source string, region span.Span) ([]lexeme, []ast.Diagnostic) {
+func tokenizeBounded(source string, region span.Span, maxTokens int) ([]lexeme, int, []ast.Diagnostic) {
 	var ts []lexeme
 	var ds []ast.Diagnostic
 	s := []byte(region.Slice(source))
 	loc := func(i, j int) span.Span {
 		return span.Span{File: region.File, Start: region.Start + i, End: region.Start + j}
 	}
-	add := func(kind string, i, j int) {
+	limitHit := false
+	add := func(kind string, i, j int) bool {
+		if maxTokens > 0 && len(ts) >= maxTokens {
+			if !limitHit {
+				ds = append(ds, ast.Diagnostic{Span: loc(i, j), Message: "expression token limit exceeded", Limit: true})
+				limitHit = true
+			}
+			return false
+		}
 		ts = append(ts, lexeme{kind: kind, text: string(s[i:j]), span: loc(i, j)})
+		return true
 	}
 	diag := func(i, j int, msg string) { ds = append(ds, ast.Diagnostic{Span: loc(i, j), Message: msg}) }
-	line := func(i int) {
+	line := func(i int) bool {
 		if len(ts) == 0 {
-			return
+			return true
 		}
 		switch ts[len(ts)-1].kind {
 		case "ident", "literal", "return", "break", "continue", ")", "]", "}", "++", "--":
-			add(";", i, i)
+			return add(";", i, i)
 		}
+		return true
 	}
-	for i := 0; i < len(s); {
+	for i := 0; i < len(s) && !limitHit; {
 		if bytes.HasPrefix(s[i:], []byte("{{--")) {
 			end := lexer.BladeCommentEnd(s, i)
 			if end < 0 {
@@ -92,8 +102,9 @@ func tokenize(source string, region span.Span) ([]lexeme, []ast.Diagnostic) {
 					if !validString(text) {
 						diag(start, i, "invalid string escape")
 					}
-					add("literal", start, i)
-					ts[len(ts)-1].text = text
+					if add("literal", start, i) {
+						ts[len(ts)-1].text = text
+					}
 					continue
 				}
 				add("literal", start, i)
@@ -166,9 +177,23 @@ func tokenize(source string, region span.Span) ([]lexeme, []ast.Diagnostic) {
 			add("invalid", start, i)
 		}
 	}
-	line(len(s))
-	add("eof", len(s), len(s))
-	return ts, ds
+	if !limitHit {
+		line(len(s))
+	}
+	var consumed int
+	if !limitHit {
+		if add("eof", len(s), len(s)) {
+			consumed = len(ts)
+		} else {
+			// Ensure the parser always has a sentinel eof token without undercounting the overflow.
+			consumed = len(ts) + 1
+			ts = append(ts, lexeme{kind: "eof", span: loc(len(s), len(s))})
+		}
+	} else {
+		consumed = len(ts) + 1
+		ts = append(ts, lexeme{kind: "eof", span: loc(len(s), len(s))})
+	}
+	return ts, consumed, ds
 }
 
 func validNumber(s []byte) bool {

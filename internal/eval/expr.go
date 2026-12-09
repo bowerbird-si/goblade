@@ -73,7 +73,8 @@ func (s *Scope) expression(x *ast.Expr, probe, callee bool) (datum, error) {
 	case ast.Select:
 		return s.selectExpr(x, probe, callee)
 	case ast.Index, ast.Slice:
-		d, err := s.eval(x.X, probe)
+		safe := probe || x.Op == "?."
+		d, err := s.eval(x.X, safe)
 		if err != nil || d.missing {
 			return d, err
 		}
@@ -81,7 +82,7 @@ func (s *Scope) expression(x *ast.Expr, probe, callee bool) (datum, error) {
 		if err != nil {
 			return datum{}, err
 		}
-		if probe && v.IsNil() {
+		if safe && v.IsNil() {
 			return datum{missing: true}, nil
 		}
 		if x.Kind == ast.Index {
@@ -108,7 +109,7 @@ func (s *Scope) expression(x *ast.Expr, probe, callee bool) (datum, error) {
 				return datum{}, err
 			}
 			if !ok {
-				return s.absent(probe, "index")
+				return s.absent(safe, "index")
 			}
 			return datum{v: item}, nil
 		}
