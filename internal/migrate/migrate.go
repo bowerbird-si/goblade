@@ -515,7 +515,7 @@ func (m *migration) directive(t lexer.Token, raw, body string) (string, []*php.N
 		var n []*php.Node
 		n, err = php.For(body)
 		if err == nil {
-			if n[0].Text != "=" {
+			if n[0].Text != "=" || n[0].Args[0].Kind != "var" {
 				return "", nil, fmt.Errorf("unsupported PHP for initializer")
 			}
 			var initial, test, step string
@@ -752,7 +752,15 @@ func (m *migration) mayHoldHandle(n *php.Node) bool {
 	return false
 }
 
-func (m *migration) phpBlock(raw, body string, strip bool) (string, error) {
+func (m *migration) phpBlock(raw, body string, strip bool) (_ string, err error) {
+	savedBindings := maps.Clone(m.bindings)
+	savedHandles := maps.Clone(m.handles)
+	defer func() {
+		if err != nil {
+			m.bindings = savedBindings
+			m.handles = savedHandles
+		}
+	}()
 	if strings.HasPrefix(raw, "<?=") {
 		ns, e := php.Expressions(strings.TrimSuffix(strings.TrimSpace(body), ";"))
 		if e != nil {
