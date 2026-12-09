@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
 ### Added
 
 - Sealed `RestrictedPolicy` v1 (`RestrictedPolicyV1`, `NewRestricted`, `RestrictedEngine`, `CheckString`, `RenderString`, `RenderJSON`, `ErrPolicy`) for untrusted inline Blade templates over explicit JSON data, with four-phase resource ceilings (Preparation, Cold Compile/Admission, Evaluation, and reserved Diagnostic <= 256 bytes), strict RFC 8259 JSON / `map[string]any` preflight preserving exact `int64` semantics, a single-slot compile cache with a nonblocking compile permit, and `goblade check --restricted [--format text|json] <file>...` CLI checking.
