@@ -18,8 +18,8 @@ title = "Laravel for Go adapter and bladetest"
 text = "Install `goblade/laravel.Package(...)` for `@csrf`, `@method`, `@error`, `old()`, `route()`, `config()`, `@auth`, `@can`, `@vite`, fragment responses and `bladetest.Assert`."
 
 [[feature]]
-title = "Bounded memory, depth and work"
-text = "Configure explicit budgets for source bytes, parse depth, render depth, output bytes, loop iterations, expansion work and optional `MaxWork`, plus `WithContext` cancellation and panic recovery."
+title = "Bounded memory, depth, work and restricted mode"
+text = "Enforces default resource ceilings (`DefaultMaxWork`, depth, output bytes, loops and `WithContext` cancellation) plus sealed `RestrictedPolicyV1` (`goblade.NewRestricted`) for untrusted inline templates."
 
 [[feature]]
 title = "Core without the framework"

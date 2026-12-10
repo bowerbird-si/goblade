@@ -1,6 +1,8 @@
 # Migrating from PHP
 
-This guide covers manual syntax and semantic differences when porting PHP Blade templates to Goblade. To batch-convert an existing Laravel `resources/views/` tree or `lang/` directory automatically, use `goblade migrate`, `goblade lang`, and `goblade report` in the [Migration CLI guide](migration.md) (exercised across 7,003 views from 63 real-world Laravel projects with zero panics or compile failures; see [the corpus results](migration.md#real-world-corpus-results)).
+Manual syntax and semantic guide for porting PHP Blade templates to Goblade's Go-first expressions and directives.
+
+To batch-convert an existing Laravel `resources/views/` tree or `lang/` directory automatically, use `goblade migrate`, `goblade lang`, and `goblade report` in the [Migration CLI guide](migration.md) (exercised across 7,003 views from 63 real-world Laravel projects with zero panics or compile failures; see [the corpus results](migration.md#real-world-corpus-results)).
 
 ## Before and after
 

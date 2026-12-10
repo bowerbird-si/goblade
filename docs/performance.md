@@ -1,6 +1,8 @@
 # Performance and benchmarks
 
-Goblade runs templates either on a pooled, cached-IR interpreter or through ahead-of-time Go code generation (`goblade build`). Both modes enforce identical escaping rules, resource budgets, and conformance tests.
+Compare Goblade's pooled IR interpreter and `goblade build` ahead-of-time Go code generation against `html/template`.
+
+Both modes enforce identical escaping rules, resource budgets, and conformance tests.
 
 All measurements below were recorded on Linux/amd64 (AMD Ryzen 5 3600, Go 1.27.4) using six `testing.B` samples per cell (`-benchtime=100ms -count=6`, `GOMAXPROCS=2`) and analyzed with `benchstat`. Every renderer is checked for byte-identical HTML output before timing.
 
