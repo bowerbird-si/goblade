@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -23,6 +24,18 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
 )
+
+type testUser struct{ ID int }
+
+func (u testUser) AuthIdentifier() string    { return strconv.Itoa(u.ID) }
+func (u testUser) AuthPassword() string      { return "" }
+func (u testUser) AuthRememberToken() string { return "" }
+
+type testStringUser struct{ ID string }
+
+func (u testStringUser) AuthIdentifier() string    { return u.ID }
+func (u testStringUser) AuthPassword() string      { return "" }
+func (u testStringUser) AuthRememberToken() string { return "" }
 
 func TestDerivedContextForViewRenderAndRegion(t *testing.T) {
 	t.Parallel()
@@ -49,7 +62,7 @@ func TestDerivedContextForViewRenderAndRegion(t *testing.T) {
 				s.FlashInput(map[string]any{"email": "new & old", "password": "never"})
 				s.FlashErrors("login", validation.Errors{{Field: "email", Messages: []string{"<flashed>"}}})
 				r.SetSession(s)
-				u := struct{ ID int }{7}
+				u := testUser{ID: 7}
 				base := blade.WithContextValues(auth.WithUser(r.Context(), &u), map[string]any{"tenant": "<tenant>"})
 				ctx, cancel := context.WithTimeout(base, 5*time.Second)
 				switch r.PathValue("mode") {
@@ -162,8 +175,8 @@ func TestGuardAndCapabilityFailures(t *testing.T) {
 		}},
 	})
 	ctx := app.Context(t.Context())
-	policy := auth.Ability[struct{ ID int }](func(context.Context, *struct{ ID int }) error { return nil })
-	for _, when := range []context.Context{ctx, auth.WithUser(ctx, &struct{ ID string }{"user"})} {
+	policy := auth.Ability[testUser](func(context.Context, *testUser) error { return nil })
+	for _, when := range []context.Context{ctx, auth.WithUser(ctx, &testStringUser{ID: "user"})} {
 		got, err := blade.Render(when, "test", map[string]any{"typed": policy})
 		want := "OK"
 		if auth.ID(when) != "" {
@@ -205,7 +218,7 @@ func TestRequestSharesInIsolatedViews(t *testing.T) {
 				s.FlashInput(map[string]any{"field": "old"})
 				s.FlashErrors("", validation.Errors{{Field: "field", Messages: []string{"invalid"}}})
 				r.SetSession(s)
-				r = r.WithContext(auth.WithUser(r.Context(), &struct{ ID int }{1}))
+				r = r.WithContext(auth.WithUser(r.Context(), &testUser{ID: 1}))
 				return blade.View(r, "form", map[string]any{
 					"private": "root-only", "rows": []string{"one"}, "old": "reserved helper",
 				}).ToResponse()

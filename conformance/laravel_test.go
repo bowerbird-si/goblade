@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -30,6 +31,10 @@ type oracleUser struct {
 	ID   int
 	Name string `blade:"name"`
 }
+
+func (u oracleUser) AuthIdentifier() string    { return strconv.Itoa(u.ID) }
+func (u oracleUser) AuthPassword() string      { return "" }
+func (u oracleUser) AuthRememberToken() string { return "" }
 
 type fixtureErrors []web.InputError
 

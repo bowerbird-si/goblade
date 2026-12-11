@@ -60,7 +60,7 @@ func TestCookbookLaravelViewsAndBladetest(t *testing.T) {
 					return web.NoContent()
 				}).Name("account.update")
 				rt.Get("/account", func(r *web.Request) *web.Response {
-					user := struct{ ID int }{7}
+					user := testUser{ID: 7}
 					ctx := auth.WithUser(recorder.Context(r.Context()), &user)
 					res := blade.View(ctx, "account", map[string]any{"title": "Account"}).
 						WithFragment("form").

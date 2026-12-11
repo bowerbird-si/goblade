@@ -69,7 +69,7 @@ markup, err := bag.RenderHTML()
 
 ## Hardened formatting, mail, and compiled code
 
-- **Bounded Markdown helpers:** `str.markdown` and `str.inlineMarkdown` cap parser input at 64 KiB and execute `laravel-go-format v0.1.1`'s `MarkdownWithLimits` / `InlineMarkdownWithLimits` under the active render output and expansion budgets. Their return values remain plain strings and are HTML-escaped by `{{ ... }}`.
+- **Bounded Markdown helpers:** `str.markdown` and `str.inlineMarkdown` cap parser input at 64 KiB and execute `laravel-go-format`'s `MarkdownWithLimits` / `InlineMarkdownWithLimits` under the active render output and expansion budgets. Their return values remain plain strings and are HTML-escaped by `{{ ... }}`.
 - **Mail Markdown and CSS:** `goblade/mail` caps cumulative table cells across a document, enforces output limits before escaping Markdown link targets, rejects unsafe link schemes in stock button/link components, and bounds published theme CSS reads.
 - **Compiled method calls (`goblade build`):** Generated direct Go method and function calls enforce the same depth (`EnterCall`/`LeaveCall`), work (`ChargeMethod`), nil-receiver (`IsNilReceiver`), and context cancellation checks as the interpreter.
 - **Echo transforms (`WithEchoSourceTransform`):** Rewrites are bounded by `MaxSourceBytes`, `MaxWork`, and context cancellation before parsing.

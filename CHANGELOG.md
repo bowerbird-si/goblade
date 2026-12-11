@@ -6,6 +6,17 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
+### Changed
+
+- **Breaking:** Upgraded the minimum `go.laravel.com` requirement from `v0.2.0` to `v0.3.0` and updated `github.com/bowerbird-si/laravel-go-format` from `v0.1.1` to `v0.2.0`.
+- Updated `auth.WithUser` examples and test users to implement `go.laravel.com/auth.Authenticatable` (`AuthIdentifier`, `AuthPassword`, `AuthRememberToken`).
+
+### Migration
+
+- **Upgrading from `v0.7.x`:** Upgrade your application to `go.laravel.com v0.3.0` (`go get go.laravel.com@v0.3.0 && go mod tidy`) before bumping to `goblade v0.8.0`. Any code calling `auth.WithUser(ctx, &user)` must pass a type implementing `go.laravel.com/auth.Authenticatable` (`AuthIdentifier() string`, `AuthPassword() string`, `AuthRememberToken() string`). Core `goblade`, `goblade/translate`, `goblade/pagination`, `goblade/mail`, `goblade/laravel`, and `goblade/bladetest` public APIs are unchanged. Applications staying on `go.laravel.com v0.2.0` can continue on `v0.7.x`, which receives security fixes until 11 Mar 2027.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added

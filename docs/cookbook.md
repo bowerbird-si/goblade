@@ -13,6 +13,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/bowerbird-si/goblade"
@@ -58,6 +59,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/bowerbird-si/goblade"
@@ -107,6 +109,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -249,6 +252,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/bowerbird-si/goblade"
@@ -260,6 +264,14 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
+
+type cookbookUser struct {
+	ID int
+}
+
+func (u cookbookUser) AuthIdentifier() string    { return strconv.Itoa(u.ID) }
+func (u cookbookUser) AuthPassword() string      { return "" }
+func (u cookbookUser) AuthRememberToken() string { return "" }
 
 func configureBladeApp(recorder *bladetest.Recorder, onResponse func(*web.Response)) laravel.Options {
 	return laravel.Options{
@@ -289,7 +301,7 @@ func configureBladeApp(recorder *bladetest.Recorder, onResponse func(*web.Respon
 					return web.NoContent()
 				}).Name("account.update")
 				rt.Get("/account", func(r *web.Request) *web.Response {
-					user := struct{ ID int }{7}
+					user := cookbookUser{ID: 7}
 					ctx := auth.WithUser(recorder.Context(r.Context()), &user)
 					res := blade.View(ctx, "account", map[string]any{"title": "Account"}).
 						WithFragment("form").

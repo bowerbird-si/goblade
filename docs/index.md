@@ -2,7 +2,7 @@
 
 Render Blade layouts, components, slots, directives and fragments in Go 1.27+ using Go-first expressions and optional Laravel for Go integration.
 
-The core module (`github.com/bowerbird-si/goblade`) runs with zero framework dependencies. The optional `github.com/bowerbird-si/goblade/laravel` adapter integrates with Laravel for Go 0.2 and pairs with `github.com/bowerbird-si/goblade/bladetest` for response assertions. Laravel 13.39.0 is the conformance reference for rendered markup, not a PHP runtime.
+The core module (`github.com/bowerbird-si/goblade`) runs with zero framework dependencies. The optional `github.com/bowerbird-si/goblade/laravel` adapter integrates with Laravel for Go 0.3 and pairs with `github.com/bowerbird-si/goblade/bladetest` for response assertions. Laravel 13.39.0 is the conformance reference for rendered markup, not a PHP runtime.
 
 ## Start here
 

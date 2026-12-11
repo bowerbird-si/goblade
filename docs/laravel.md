@@ -2,7 +2,7 @@
 
 Register the Goblade adapter in your Laravel application to render Blade views with request-scoped helpers.
 
-The adapter targets Laravel for Go 0.2. Append its package to the
+The adapter targets Laravel for Go 0.3. Append its package to the
 `Packages` in your existing `laravel.Options` before starting the application.
 
 ```go

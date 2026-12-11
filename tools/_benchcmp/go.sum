@@ -2,8 +2,8 @@ github.com/CloudyKit/fastprinter v0.0.0-20200109182630-33d98a066a53 h1:sR+/8Yb4s
 github.com/CloudyKit/fastprinter v0.0.0-20200109182630-33d98a066a53/go.mod h1:+3IMCy2vIlbG1XG/0ggNQv0SvxCAIpPM5b1nCz56Xno=
 github.com/CloudyKit/jet/v6 v6.3.1 h1:6IAo5Cx21xrHVaR8zzXN5gJatKV/wO7Nf6bfCnCSbUw=
 github.com/CloudyKit/jet/v6 v6.3.1/go.mod h1:lf8ksdNsxZt7/yH/3n4vJQWA9RUq4wpaHtArHhGVMOw=
-github.com/bowerbird-si/laravel-go-format v0.1.1 h1:EnULtHhPZIDtB9hfW9OCiDwRI7ppJ974qUwGhWjBKTo=
-github.com/bowerbird-si/laravel-go-format v0.1.1/go.mod h1:vXM8S7nwrjAv9JayNFrCnLXCjc7FXC50ynMIgmfnCMo=
+github.com/bowerbird-si/laravel-go-format v0.2.0 h1:JG6702BEMVSugW54ZwRR+KAOgGzIqlkz5ZGKihyUrc4=
+github.com/bowerbird-si/laravel-go-format v0.2.0/go.mod h1:wEGHa2f4QRKFeulpgHHFmAPaQWwmg+BPBYZuW410f/4=
 github.com/dlclark/regexp2 v1.11.5 h1:Q/sSnsKerHeCkc/jSTNq1oCm7KiVgUMZRDUoRu0JQZQ=
 github.com/dlclark/regexp2 v1.11.5/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
 github.com/flosch/pongo2/v6 v6.0.0 h1:lsGru8IAzHgIAw6H2m4PCyleO58I40ow6apih0WprMU=
