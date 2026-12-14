@@ -24,7 +24,10 @@ func formattingScope(data map[string]any, b *budget.Budget) *eval.Scope {
 }
 
 func TestFormatBridgeHelpers(t *testing.T) {
-	s := formattingScope(map[string]any{"payload": map[string]any{"tag": "<b>"}}, nil)
+	s := formattingScope(map[string]any{
+		"payload": map[string]any{"tag": "<b>"},
+		"large":   int64(9007199254740993),
+	}, nil)
 	jsWant, err := js.From(map[string]any{"tag": "<b>"}, php.JSONNone, 512)
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +36,7 @@ func TestFormatBridgeHelpers(t *testing.T) {
 		source string
 		want   any
 	}{
-		{`php.number_format(9007199254740993, 0, ".", "_")`, "9_007_199_254_740_993"},
+		{`php.number_format(large, 0, ".", "_")`, "9_007_199_254_740_993"},
 		{`php.number_format(1234.5, 2)`, "1,234.50"},
 		{`php.sprintf("%04d %s", 7, "ok")`, "0007 ok"},
 		{`php.round(2.5, 0, 3)`, float64(2)},

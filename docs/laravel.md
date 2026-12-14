@@ -78,6 +78,24 @@ from `r.Context()` and keep the request's session and authentication data on
 the standard Web and API stacks. On a bare route, attach the request before
 deriving a context, for example `ctx := blade.WithRequest(r.Context(), r)`.
 
+## Adapter directives
+
+| Purpose | Syntax |
+| --- | --- |
+| Forms and errors | `@csrf`, `@method('PATCH')`, `@error('field', 'bag')…@enderror` |
+| Session and context | `@session('key')…@else…@endsession`, `@context('key')…@else…@endcontext` |
+| Environment | `@env('local')…@else…@endenv`, `@production…@else…@endproduction` |
+| Authentication | `@auth('staff')…@elseauth('members')…@else…@endauth`, `@guest('staff')…@elseguest('members')…@else…@endguest` |
+| Authorization | `@can('edit', item)…@elsecan('view', item)…@else…@endcan`, `@cannot('view', item)…@elsecannot('edit', item)…@else…@endcannot`, `@canany(['edit', 'delete'], item)…@elsecanany(['view'], item)…@else…@endcanany` |
+| Injection | `@inject(store, 'store.name')` |
+| Vite | `@viteReactRefresh`, `@vite('main.js')`, `@vite('main.js', 'admin')` |
+
+The named authentication and authorization branches run an additional check when
+the prior conditions fail. A final plain `@else` covers the remaining case.
+`WithViteDirectory("admin", assets)` supplies the Vite build for the second
+argument to `@vite`. Place `@viteReactRefresh` before the asset tags. It emits
+the default Vite server's refresh script when a hot file is present.
+
 ## Translate views, paginate, and render mail
 
 Install your dictionary with `blade.WithTranslator(dictionary)` and set

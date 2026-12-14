@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"strconv"
 	"testing"
 )
 
@@ -479,5 +480,9 @@ func TestCompiledMethodHardening(t *testing.T) {
 }
 `)
 
-	d.goRun(true, "test", "-v", "-race", ".")
+	args := []string{"test", "-v"}
+	if strconv.IntSize == 64 {
+		args = append(args, "-race")
+	}
+	d.goRun(true, append(args, ".")...)
 }

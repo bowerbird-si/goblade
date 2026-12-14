@@ -104,5 +104,5 @@ code = """
 //   goblade build && goblade build --check
 
 engine := goblade.New(viewsgen.Option())
-html, err := engine.Render("welcome", map[string]any{"name": "Ada"})
+html, err := engine.Render("welcome", map[string]any{"name": "reader"})
 """

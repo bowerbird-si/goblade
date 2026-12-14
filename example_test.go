@@ -126,7 +126,7 @@ func ExampleWithPrependedLoader() {
 	// Output: <p>Override banner</p><p>Base footer</p>
 }
 
-func ExampleNewRenderState() {
+func ExampleWithSharedSections() {
 	views := goblade.MemoryLoader(map[string]string{
 		"define": `@section('notice', 'Maintenance at 02:00 UTC')`,
 		"page":   `<aside>@yield('notice')</aside>`,

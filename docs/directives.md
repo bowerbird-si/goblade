@@ -6,19 +6,33 @@ Use Blade directives to control evaluation, compose layouts and partials, captur
 
 | Category | Directives and example |
 | --- | --- |
-| Branching | `@if(ok)…@elseif(other)…@else…@endif`, `@unless(ok)…@endunless`, `@isset(v)…@endisset`, `@empty(v)…@endempty`, `@switch(x) @case(1)…@break @default…@endswitch` |
+| Branching | `@if(ok)…@elseif(other)…@else…@endif`, `@unless(ok)…@else…@endunless`, `@isset(v)…@else…@endisset`, `@empty(v)…@else…@endempty`, `@switch(x) @case(1)…@break @default…@endswitch` |
 | Loops | `@foreach(item in items)…@endforeach`, `@foreach(k, v in items)…@endforeach`, `@forelse(item in items)…@empty…@endforelse`, `@for(i := 0; i < 10; i++)…@endfor`, `@while(cond)…@endwhile`, `@break(cond?)`, `@continue(cond?)` |
-| Local state | `@let(title := 'Account')`, `@code … @endcode`, `@unset(title)`, `@use('str', 'text')` |
-| Includes | `@include('partials.row', {item: row})`, `@includeIf`, `@includeFirst(['a', 'b'])`, `@includeWhen(ok, 'p')`, `@includeUnless(ok, 'p')`, `@includeIsolated('p', {item: row})`, `@each('row', items, 'item', 'empty')` |
-| Layouts & sections | `@extends('layout')`, `@extendsFirst(['custom', 'layout'])`, `@section('body')…@endsection`, `@section('title', 'Home')`, `@yield('body', 'default')`, `@parent`, `@hasSection('nav')…@endif`, `@sectionMissing('nav')…@endif` |
-| Stacks & once | `@push('assets')…@endpush`, `@prepend('assets')…@endprepend`, `@pushIf(ok, 'assets')…@endpushIf`, `@pushOnce('assets')…@endPushOnce`, `@prependOnce('assets')…@endPrependOnce`, `@stack('assets')`, `@hasStack('assets')…@endif`, `@once…@endonce` |
-| HTML attributes | `@class(['card', {'active': current}])`, `@style({'color: red': urgent})`, `@checked(ok)`, `@selected(ok)`, `@disabled(ok)`, `@readonly(ok)`, `@required(ok)`, `@bool(flag)` |
+| Local state | `@let(title := 'Account')`, `@code … @endcode`, `@unset(title)`, `@use(arr, lists)` |
+| Includes | `@include('partials.row', {item: row})`, `@includeIf('p')`, `@includeFirst(['a', 'b'])`, `@includeWhen(ok, 'p')`, `@includeUnless(ok, 'p')`, `@includeIsolated('p', {item: row})`, `@each('row', items, 'item', 'empty')` |
+| Layouts & sections | `@extends('layout')`, `@extendsFirst(['custom', 'layout'])`, `@section('body')…@endsection` (also `@stop`, `@show`, `@append`, `@overwrite`), `@section('title', 'Home')`, `@yield('body', 'default')`, `@parent`, `@hasSection('nav')…@elseif(other)…@else…@endif`, `@sectionMissing('nav')…@elseif(other)…@else…@endif` |
+| Stacks & once | `@push('assets')…@endpush`, `@prepend('assets')…@endprepend`, `@pushIf(ok, 'assets')…@elsepushIf(other, 'assets')…@elsepush…@endpushIf`, `@pushOnce('assets')…@endPushOnce`, `@prependOnce('assets')…@endPrependOnce`, `@stack('assets')`, `@hasStack('assets')…@elseif(other)…@else…@endif`, `@once…@endonce` |
+| Components and slots | `<x-panel>`, `<x-slot:heading>`, `@props({tone: 'neutral'})`, `@aware({tone: 'neutral'})`, `@component('panel')…@endcomponent`, `@componentFirst(['custom', 'panel'])…@endcomponentFirst`, `@slot('heading')…@endslot` |
+| HTML attributes | `@class({'card': true, 'active': current})`, `@style({'color: red': urgent})`, `@checked(ok)`, `@selected(ok)`, `@disabled(ok)`, `@readonly(ok)`, `@required(ok)`, `@bool(flag)` |
 | Data encoding | `@json(value)` for JSON and `@js(value)` for a JavaScript expression. Keep default encoding flags in `<script>` elements. |
-| Translations | `@lang('messages.greeting', {name: name})`, `@lang({name: name})…@endlang`, `@choice('messages.items', count)` (note: raw output; prefer `{{ __('...') }}` for untrusted data) |
+| Translations | `@lang('messages.greeting', {name: name})`, `@lang…@endlang`, `@lang({name: name})…@endlang`, `@choice('messages.items', count)` |
 | Escaping & raw | `@verbatim … @endverbatim`, `@@directive`, `@{{ literal }}`, `{{-- Blade comment --}}` |
 | Captures | `@fragment('results')…@endfragment`, `@region('panel')…@endregion` |
 
 Closed Blade comments (`{{-- ... --}}`) outside `@verbatim`, `@php`, and `@code` are stripped before component tags, directives, and echoes are scanned, matching Laravel's compiler phase order.
+
+`@php … @endphp` is migration syntax and produces `ErrSyntax` during rendering. Use
+`@code … @endcode` for Go-first statements. The stock engine and Laravel adapter reserve
+`@dump`, `@dd`, and `@fonts`. Rendering them without an extension returns `ErrRender`.
+
+## Translations
+
+Pass a key as the first argument to inline `@lang('messages.greeting', {name: name})`.
+For a block, omit the arguments or supply a replacement map, as in
+`@lang({name: name})Hello :name @endlang`. The renderer evaluates the body, trims it,
+and uses the result as the translation key. Block and inline directives emit raw
+translation output. Use an escaped echo such as `{{ __('messages.greeting', {name: name}) }}`
+when the translated text or replacements can contain untrusted data.
 
 ## Loop metadata (`loop`)
 
@@ -45,6 +59,16 @@ A layout emits placeholders with `@yield('content')` and `@stack('scripts')`. A 
 ```
 
 Two-argument `@push('assets', value)`, `@prepend('assets', value)`, and `@section('title', value)` escape `value` like an ordinary `{{ ... }}` echo unless `value` is `goblade.TrustedHTML`.
+
+`@stop` is an alias for `@endsection`. Close with `@show` to define and emit the
+resolved section at the same location, `@append` to add to earlier content, or
+`@overwrite` to replace it. Use `@parent` in a child section to retain the layout's
+section content. In a conditional push, `@elsepushIf` takes its own condition and
+stack name. A bare `@elsepush` uses the opening stack name.
+
+Use `@endcomponent` or `@endcomponentFirst` to close `@componentFirst`. A named slot
+can supply a value inline with `@slot('heading', 'Account')` or capture markup with
+`@slot('heading')…@endslot`.
 
 To share `@section` definitions across sequential renders in one request, pass `NewRenderState(WithSharedSections())` via `WithRenderState`:
 

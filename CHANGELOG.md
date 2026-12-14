@@ -6,6 +6,17 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-14
+
+### Added
+
+- Runnable Go examples for the core API, Blade directives, and the Laravel, testing, mail, pagination, and translation packages.
+
+### Changed
+
+- Updated the directive and API references to cover branch and closing syntax, classic components, and adapter behavior.
+- Updated the package kit pin to `kit-v0.3.23`.
+
 ## [0.8.0] - 2026-12-11
 
 ### Changed

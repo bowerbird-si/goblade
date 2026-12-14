@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -302,23 +303,30 @@ func renderMigrated(src string, data map[string]any) (string, error) {
 }
 
 func TestStrictPHPArithmeticAndArrayComparison(t *testing.T) {
-	for _, tc := range []struct {
+	type comparison struct {
 		expr, want string
-	}{
+	}
+	cases := []comparison{
 		{`('2' + 1) === 3`, "true"},
 		{`(" 002 " + 1) === 3`, "true"},
 		{`('2.0' + 1) === 3.0`, "true"},
-		{`(9223372036854775806 + 1) === 9223372036854775807`, "true"},
-		{`(9223372036854775807 + 1) === 9223372036854775808.0`, "true"},
-		{`(-9223372036854775807 - 2) === -9223372036854775808.0`, "true"},
-		{`(4611686018427387904 * 2) === 9223372036854775808.0`, "true"},
 		{`[1,2] === [1,2]`, "true"},
 		{`[1,2] === [2,1]`, "false"},
 		{`['1',2] === [1,2]`, "false"},
 		{`[0 => 1, 1 => 2] === [1,2]`, "true"},
 		{`['a' => [1], 'b' => 2] === ['a' => [1], 'b' => 2]`, "true"},
 		{`['a' => 1, 'b' => 2] === ['b' => 2, 'a' => 1]`, "false"},
-	} {
+	}
+	// The lowered Go-first expressions materialize integer literals as native ints.
+	if strconv.IntSize == 64 {
+		cases = append(cases,
+			comparison{`(9223372036854775806 + 1) === 9223372036854775807`, "true"},
+			comparison{`(9223372036854775807 + 1) === 9223372036854775808.0`, "true"},
+			comparison{`(-9223372036854775807 - 2) === -9223372036854775808.0`, "true"},
+			comparison{`(4611686018427387904 * 2) === 9223372036854775808.0`, "true"},
+		)
+	}
+	for _, tc := range cases {
 		t.Run(tc.expr, func(t *testing.T) {
 			r, err := Template("page.blade.php", "@if("+tc.expr+") true @else false @endif", Config{})
 			if err != nil || r.Report.Pending != 0 {

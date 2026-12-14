@@ -2,8 +2,8 @@
 # `kit upgrade` updates [kit]; the rest is yours. Reference: the kit's README.
 
 [kit]
-version = "0.3.8"
-commit = "2db68313b812d75de3931337e05a6d81c6f70fd7"
+version = "0.3.23"
+commit = "8d1719ee1612d41561656d1bdb8b1aab4ecc51ed"
 
 [package]
 name = "goblade"
@@ -29,6 +29,7 @@ package = "laravel-go-format"
 why = "Laravel Str, Number and Carbon formatting helpers for Go views"
 
 [ci]
+test_386_exclude = ["./bladetest/...", "./conformance/...", "./laravel/...", "./mail/...", "./pagination/..."]  # go.laravel.com@v0.3.0/pagination overflows int on 386
 services = []                   # postgres, redis, mysql: started by `kit ci` in CI
 run_examples = []               # examples to run, not just build
 
