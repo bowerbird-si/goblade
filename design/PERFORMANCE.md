@@ -149,10 +149,8 @@ workloads. Deltas are relative to the named baseline.
 | html/template | +22.68% | 0.82× | +179.96% | -14.86% |
 
 Compared to the M7 baseline, compiled Goblade reduced warm allocations across
-the ten-workload suite from +50.12% to **-14.86% relative to `html/template`**
-(including the +1 allocation / +80 B per render for v0.7.0's default finite
-`DefaultMaxWork` budget), and narrowed the overall time gap from +55.74% to
-+22.68%:
+the ten-workload suite from +50.12% to **-14.86% relative to `html/template`**,
+and narrowed the overall time gap from +55.74% to +22.68%:
 
 - **Loop1000**, **Includes1000**, and **StructToHTML1000** are 1.64×–2.20×
   faster than `html/template` with 51%–68% fewer allocations.
@@ -238,12 +236,13 @@ Cells are 6-sample warm-string medians (**ns/op / allocs/op**):
 | StructToHTML1000 | 1,831,113.0 / 7,667 | 1,365,146.5 / 7,405 | 2,356,681.0 / 15,752 | 1,028,377.5 / 10,933 | 738,272.0 / 762 |
 
 Goblade enforces per-render resource budgets (default finite `DefaultMaxWork`,
-expansion, output, depth, and context cancellation) on every operation, which
-adds a fixed ~1 µs setup floor on tiny templates (`PlainText`, `Layout`). On
-1,000-row templates, compiled Goblade beats `html/template` across loops,
-includes, and structs, beats `pongo2` on `Includes1000` (1.77× faster with half
-the allocations), and uses fewer allocations than `pongo2` on all three
-1,000-row workloads and fewer than `Jet` on `Includes1000`.
+expansion, output, depth, and context cancellation) on every operation; on tiny
+templates (`PlainText`, `Layout`), per-render setup keeps compiled Goblade above
+`html/template` and `Jet`. On 1,000-row templates, compiled Goblade beats
+`html/template` across loops, includes, and structs, beats `pongo2` on
+`Includes1000` (1.77× faster with half the allocations), and uses fewer
+allocations than `pongo2` on all three 1,000-row workloads and fewer than `Jet`
+on `Includes1000`.
 
 ## How to read the Oxblade reference
 

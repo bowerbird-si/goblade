@@ -4,7 +4,7 @@ Compare Goblade's pooled IR interpreter and `goblade build` ahead-of-time Go cod
 
 Both modes enforce identical escaping rules, resource budgets (including the default finite `DefaultMaxWork = 1 << 30`), and conformance tests.
 
-All measurements below were recorded on 2026-12-14 on Linux/amd64 (AMD Ryzen 5 3600, Go 1.27.5, Goblade v0.8.1) using six `testing.B` samples per cell (`-benchtime=100ms -count=6`, `GOMAXPROCS=2`) and analyzed with `benchstat`. Every renderer is checked for byte-identical HTML output before timing.
+All measurements below were recorded on 2026-12-14 on Linux/amd64 (AMD Ryzen 5 3600, Go 1.27.5, Goblade v0.8.1) using six `testing.B` samples per cell (`-benchtime=100ms -count=6`, `GOMAXPROCS=2`) and analyzed with `benchstat`. The core suite checks byte-identical HTML output before timing; the multi-engine suite normalizes entities and surrounding whitespace before comparison.
 
 ## Interpreter vs. compiled Goblade vs. `html/template`
 
@@ -34,7 +34,7 @@ Key takeaways:
 
 - On 1,000-row loops, partials, and native Go structs (`Loop1000`, `Includes1000`, `StructToHTML1000`), compiled Goblade is **1.64×–2.20× faster** than `html/template` with **51%–68% fewer allocations**.
 - On `CollectionPipeline1000` (filter 750 of 1,000 rows, stable-sort, group into 10 buckets, render), compiled Goblade matches a native Go `html/template` pipeline in wall time (`~`, no statistically significant difference) while allocating **56% fewer objects**.
-- On tiny templates (`PlainText`, `Layout`), per-render budget setup (default finite `MaxWork`, depth, output, cancellation) adds a fixed ~1 µs floor compared to `html/template`.
+- On tiny templates (`PlainText`, `Layout`), per-render setup (including default resource budgets and cancellation checks) keeps Goblade slower than `html/template`.
 - Always reuse one `*goblade.Engine` across requests. Cold engine construction parses templates on demand or decodes embedded catalogs, so constructing an engine per request wastes CPU.
 
 ## Multi-engine Go comparison
@@ -58,7 +58,7 @@ On 1,000-row pages, compiled Goblade outperforms `html/template` across all thre
 When a request only needs part of a page:
 
 - `RenderFragment` runs the page and extracts one `@fragment('name')` block (`92.6 µs` compiled vs. `110.5 µs` stdlib on a 100-row page).
-- `RenderSelectedRegion` enters a pinned `@region` directly without executing the rest of the page (`5.7 µs` compiled).
+- `RenderSelectedRegion` enters a pinned region directly without executing the rest of the page (`5.7 µs` compiled on the measured `@island` fixture with explicit `@finish()` early completion).
 
 ## Reproducing the benchmarks
 

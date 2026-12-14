@@ -1,6 +1,6 @@
 # Render work accounting
 
-`MaxWork` is an opt-in source-level allowance. One render has one `*budget.Budget`
+`MaxWork` is a source-level allowance that defaults to `DefaultMaxWork` (`1 << 30`, opt out with `UnlimitedMaxWork()` or `MaxWork(0)`). One render has one `*budget.Budget`
 for all its work. A child view, component, slot, closure, or code region must
 reuse it. Neither entering nor leaving a call refunds work. The budget is
 render-local, not concurrent. Independent renders use independent budgets.
@@ -92,9 +92,7 @@ application data):
 | Render work units | 3,788 | 1,453 | 25,415 | 78,518 | 1,070,630 |
 | Rendered output bytes | 3,794 | 132 | 2,950 | 10,995 | 69,554 |
 
-`MaxWork` remains opt-in (`0` disables work metering by default, leaving
-output, iteration, expansion, and depth limits active). Based on this
-distribution:
+`MaxWork` defaults to `DefaultMaxWork` (`1 << 30`, with `UnlimitedMaxWork()` or `MaxWork(0)` disabling work metering while leaving output, iteration, expansion, and depth limits active). For tighter untrusted-data ceilings, based on this distribution:
 
 - **`250_000` work units** covered 3,782 of the 3,788 measured standalone
   renders (99.84%). These are renders without application data from the
