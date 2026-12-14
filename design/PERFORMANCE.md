@@ -1,7 +1,8 @@
-# Goblade M9 performance
+# Goblade performance
 
-Measured on Linux/amd64 with an AMD Ryzen 5 3600 and Go 1.27.4 on
-2026-12-07. These are measurements of the supplied workloads on a shared
+Measured on Linux/amd64 with an AMD Ryzen 5 3600 and Go 1.27.5 against
+Goblade v0.8.1 (with finite `DefaultMaxWork = 1 << 30` enabled by default) on
+2026-12-14. These are measurements of the supplied workloads on a shared
 machine, not release gates.
 
 ## What changed since M7
@@ -128,37 +129,39 @@ is in **µs/render** and is not part of benchstat.
 
 | Workload | Goblade interpreter | Goblade compiled | html/template | Time vs interpreter | Time vs html/template | Oxblade (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| PlainText | 1,897.5 / 1,648 / 16 | 1,064.5 / 1,472 / 12 | 221.3 / 336 / 5 | -43.90% / 1.78× | +381.02% / 0.21× | 0.202 |
-| Interpolation | 3,666.5 / 2,472 / 25 | 2,767 / 2,360 / 21 | 2,634.5 / 712 / 23 | -24.53% / 1.33× | ~ / 0.95× | 0.845 |
-| Conditionals | 4,681.5 / 3,625 / 27 | 3,776.5 / 3,448 / 25 | 3,605.5 / 968 / 30 | -19.33% / 1.24× | ~ / 0.95× | 0.958 |
-| Loop1000 | 1,561,669.5 / 672,901 / 5,666 | 1,121,988 / 672,105 / 5,660 | 2,737,472.5 / 569,531 / 17,752 | -28.15% / 1.39× | -59.01% / 2.44× | 268.618 |
-| Includes1000 | 4,593,472.5 / 1,153,906.5 / 15,669 | 1,704,276 / 941,744.5 / 9,663 | 2,965,418.5 / 697,550 / 19,752 | -62.90% / 2.70× | -42.53% / 1.74× | 655.615 |
-| Layout | 10,131 / 6,259 / 65 | 7,839.5 / 6,017 / 60 | 3,332 / 1,560 / 31 | -22.62% / 1.29× | +135.28% / 0.43× | 1.650 |
-| Components1000 | 9,431,369.5 / 4,202,935 / 48,425 | 8,789,383.5 / 3,882,029.5 / 40,415 | 4,478,890 / 937,589 / 29,753 | ~ / 1.07× | +96.24% / 0.51× | 633.943 |
-| ComponentsNamedSlots1000 | 9,504,783.5 / 4,905,621 / 39,442 | 7,296,382.5 / 4,808,467 / 33,430.5 | 3,912,190 / 1,253,288.5 / 30,754 | -23.23% / 1.30× | +86.50% / 0.54× | 2,957.488 |
-| CollectionPipeline1000 | 2,482,781 / 1,599,931 / 5,639 | 2,163,534 / 1,598,991 / 5,630 | 2,088,834 / 404,135 / 12,921 | -12.86% / 1.15× | ~ / 0.97× | 916.004 |
-| StructToHTML1000 | 2,759,870 / 703,247 / 7,666 | 1,165,593.5 / 697,734 / 7,404 | 4,041,715.5 / 530,748.5 / 15,752 | -57.77% / 2.37× | -71.16% / 3.47× | 653.900 |
+| PlainText | 2,077 / 1,728 / 17 | 1,255.5 / 1,552 / 13 | 236.8 / 336 / 5 | -39.55% / 1.65× | +430.08% / 0.19× | 0.202 |
+| Interpolation | 3,760 / 2,552 / 26 | 2,787 / 2,440 / 22 | 3,081 / 712 / 23 | -25.88% / 1.35× | ~ / 1.11× | 0.845 |
+| Conditionals | 4,943 / 3,705 / 28 | 3,737 / 3,528 / 26 | 3,563.5 / 968 / 30 | -24.40% / 1.32× | ~ / 0.95× | 0.958 |
+| Loop1000 | 2,184,683.5 / 672,184 / 5,667 | 1,306,099 / 671,638.5 / 5,661 | 2,878,195 / 569,530.5 / 17,752 | -40.22% / 1.67× | -54.62% / 2.20× | 268.618 |
+| Includes1000 | 3,308,460 / 1,161,026 / 15,671 | 1,938,543.5 / 943,542 / 9,664 | 3,176,384 / 697,551.5 / 19,752 | -41.41% / 1.71× | -38.97% / 1.64× | 655.615 |
+| Layout | 10,208 / 6,339 / 66 | 8,683.5 / 6,097.5 / 61 | 3,790.5 / 1,560 / 31 | ~ / 1.18× | +129.09% / 0.44× | 1.650 |
+| Components1000 | 10,598,212.5 / 4,191,031.5 / 48,426 | 10,193,175 / 3,858,470.5 / 40,414.5 | 4,762,182.5 / 937,582 / 29,753 | ~ / 1.04× | +114.04% / 0.47× | 633.943 |
+| ComponentsNamedSlots1000 | 9,537,897.5 / 4,913,720.5 / 39,443 | 7,774,945 / 4,816,539.5 / 33,431 | 4,344,293.5 / 1,253,289.5 / 30,754 | -18.48% / 1.23× | +78.97% / 0.56× | 2,957.488 |
+| CollectionPipeline1000 | 2,541,069.5 / 1,600,769 / 5,640 | 2,192,753.5 / 1,599,700 / 5,631 | 2,068,601 / 404,138 / 12,921 | -13.71% / 1.16× | ~ / 0.94× | 916.004 |
+| StructToHTML1000 | 2,376,089 / 701,467 / 7,667 | 1,396,449 / 697,159.5 / 7,405 | 2,342,984.5 / 530,747 / 15,752 | -41.23% / 1.70× | -40.40% / 1.68× | 653.900 |
 
 The benchstat geometric means below cover only these ten warm string
 workloads. Deltas are relative to the named baseline.
 
 | Compiled relative to | Time delta | Baseline time / compiled time | B/op delta | allocs/op delta |
 | --- | ---: | ---: | ---: | ---: |
-| Interpreter | -32.88% | 1.49× | -5.46% | -13.81% |
-| html/template | +12.36% | 0.89× | +176.65% | -16.40% |
+| Interpreter | -27.50% | 1.38× | -5.43% | -13.54% |
+| html/template | +22.68% | 0.82× | +179.96% | -14.86% |
 
 Compared to the M7 baseline, compiled Goblade reduced warm allocations across
-the ten-workload suite from +50.12% to **-16.40% relative to `html/template`**,
-and narrowed the overall time gap from +55.74% to +12.36%:
+the ten-workload suite from +50.12% to **-14.86% relative to `html/template`**
+(including the +1 allocation / +80 B per render for v0.7.0's default finite
+`DefaultMaxWork` budget), and narrowed the overall time gap from +55.74% to
++22.68%:
 
-- **Loop1000**, **Includes1000**, and **StructToHTML1000** are 1.74×–3.47×
+- **Loop1000**, **Includes1000**, and **StructToHTML1000** are 1.64×–2.20×
   faster than `html/template` with 51%–68% fewer allocations.
-- **CollectionPipeline1000** dropped from 31,094 to 5,630 allocs/op (-81.9%)
+- **CollectionPipeline1000** dropped from 31,094 to 5,631 allocs/op (-81.9%)
   and reached statistical parity with the native Go `html/template` pipeline
   while using 56% fewer allocations.
-- **Components1000** dropped from 113,422 to 40,415 allocs/op (-64.4%) and
-  from 7.54 MB to 3.88 MB per render (-48.5%).
-- **ComponentsNamedSlots1000** dropped from 72,436 to 33,430.5 allocs/op
+- **Components1000** dropped from 113,422 to 40,414.5 allocs/op (-64.4%) and
+  from 7.54 MB to 3.86 MB per render (-48.8%).
+- **ComponentsNamedSlots1000** dropped from 72,436 to 33,431 allocs/op
   (-53.8%).
 
 ## Warm fragment and region
@@ -167,8 +170,8 @@ Cells are median **ns/op / B/op / allocs/op**.
 
 | Workload | Goblade interpreter | Goblade compiled | html/template |
 | --- | ---: | ---: | ---: |
-| Fragment | 105,087.5 / 69,502 / 531 | 81,924.5 / 69,415 / 528 | 104,045.5 / 36,918 / 826 |
-| Region | 4,761.5 / 4,097 / 36 | 3,798 / 3,728 / 32 | 1,639 / 464 / 14 |
+| Fragment | 107,108.5 / 69,639.5 / 532 | 92,598.5 / 69,462 / 529 | 110,487 / 36,917 / 826 |
+| Region | 5,530 / 4,193 / 37 | 5,690 / 3,824 / 33 | 1,465.5 / 464 / 14 |
 
 ## Cold string results
 
@@ -176,18 +179,18 @@ Cells are median **ns/op / B/op / allocs/op**.
 
 | Workload | Goblade interpreter | Goblade compiled | html/template |
 | --- | ---: | ---: | ---: |
-| PlainText | 5,483.5 / 4,257 / 42 | 9,727.5 / 5,533.5 / 47 | 11,166.5 / 10,736 / 65 |
-| Interpolation | 12,168.5 / 10,682 / 84 | 29,772 / 11,297 / 73 | 17,244.5 / 12,785 / 115 |
-| Conditionals | 27,449.5 / 26,510 / 152 | 93,042 / 25,025.5 / 124 | 28,751 / 15,098 / 178 |
-| Loop1000 | 1,599,449.5 / 688,805.5 / 5,763 | 1,268,343 / 689,740.5 / 5,733.5 | 2,499,966.5 / 583,792 / 17,873 |
-| Includes1000 | 3,475,753 / 1,178,132 / 15,804 | 1,858,645.5 / 960,754 / 9,762 | 2,572,935.5 / 714,052 / 19,895 |
-| Layout | 39,974.5 / 37,472.5 / 267 | 93,776 / 31,528.5 / 180 | 48,593.5 / 27,108 / 236 |
-| Components1000 | 10,360,887 / 4,235,166 / 48,658 | 8,596,693.5 / 3,895,727.5 / 40,570 | 4,488,919 / 955,398.5 / 29,934 |
-| ComponentsNamedSlots1000 | 8,571,136.5 / 4,940,115 / 39,663 | 7,687,047 / 4,844,560 / 33,600 | 4,191,361 / 1,275,079.5 / 30,962 |
-| CollectionPipeline1000 | 2,520,886 / 1,628,496 / 5,839 | 2,212,139.5 / 1,626,918.5 / 5,757 | 3,710,193 / 422,686.5 / 13,096 |
-| StructToHTML1000 | 1,752,788 / 715,878 / 7,764 | 1,359,367.5 / 717,716.5 / 7,479.5 | 2,745,513.5 / 545,007 / 15,873 |
-| Fragment | 190,364.5 / 86,950 / 641 | 247,517 / 85,135.5 / 605 | 223,017.5 / 53,648.5 / 973 |
-| Region | 33,231 / 27,571 / 174 | 77,802.5 / 26,440.5 / 149 | 17,995.5 / 14,170 / 137 |
+| PlainText | 6,053.5 / 4,433 / 43 | 12,336 / 5,710 / 48 | 10,972.5 / 10,736 / 65 |
+| Interpolation | 11,595 / 11,211 / 85 | 31,582.5 / 11,825 / 74 | 16,216 / 12,785 / 115 |
+| Conditionals | 28,428.5 / 27,422.5 / 153 | 80,048 / 25,935.5 / 125 | 27,604 / 15,098 / 178 |
+| Loop1000 | 1,633,599 / 690,867 / 5,764 | 1,359,248.5 / 691,774.5 / 5,734.5 | 2,791,208.5 / 583,787.5 / 17,873 |
+| Includes1000 | 3,656,737.5 / 1,174,915.5 / 15,805 | 1,965,011 / 962,882.5 / 9,763.5 | 2,736,005 / 714,048 / 19,895 |
+| Layout | 45,787.5 / 38,192 / 268 | 100,220 / 32,216 / 181 | 50,249.5 / 27,108 / 236 |
+| Components1000 | 11,341,521 / 4,226,378.5 / 48,660 | 8,771,847.5 / 3,906,985 / 40,571.5 | 4,603,941 / 955,400.5 / 29,934 |
+| ComponentsNamedSlots1000 | 9,425,472 / 4,949,364 / 39,663.5 | 7,789,080.5 / 4,853,912 / 33,602 | 4,086,331.5 / 1,275,074.5 / 30,962 |
+| CollectionPipeline1000 | 2,821,043.5 / 1,629,605.5 / 5,840 | 2,504,282.5 / 1,627,847.5 / 5,759 | 2,177,892 / 422,688.5 / 13,096 |
+| StructToHTML1000 | 1,878,311.5 / 716,526.5 / 7,764.5 | 1,386,296.5 / 717,049 / 7,480.5 | 2,497,800 / 545,003.5 / 15,873 |
+| Fragment | 136,759 / 87,338.5 / 642 | 147,114.5 / 85,602 / 606 | 163,989.5 / 53,649 / 973 |
+| Region | 32,197.5 / 28,243 / 176 | 77,911.5 / 27,115 / 151 | 20,949 / 14,169 / 137 |
 
 ## Warm writer results
 
@@ -195,17 +198,17 @@ Cells are median **ns/op / B/op / allocs/op**.
 
 | Workload | Goblade interpreter | Goblade compiled | html/template |
 | --- | ---: | ---: | ---: |
-| PlainText | 2,116.5 / 1,648 / 16 | 1,285 / 1,472 / 12 | 108 / 128 / 2 |
-| Interpolation | 3,896 / 2,472 / 25 | 2,836.5 / 2,360 / 21 | 2,486 / 536 / 20 |
-| Conditionals | 5,465.5 / 3,625 / 27 | 3,465 / 3,448 / 25 | 3,090 / 632 / 26 |
-| Loop1000 | 1,426,540 / 673,431.5 / 5,666 | 980,760.5 / 672,028 / 5,660 | 2,480,441.5 / 375,373.5 / 17,739 |
-| Includes1000 | 3,755,383 / 1,161,178.5 / 15,670 | 1,651,564.5 / 941,671 / 9,662.5 | 2,515,144 / 503,536 / 19,739 |
-| Layout | 9,133.5 / 6,259 / 65 | 7,986.5 / 6,018 / 60 | 2,958.5 / 920 / 26 |
-| Components1000 | 10,543,796.5 / 4,209,520 / 48,426 | 8,790,961 / 3,861,900 / 40,413.5 | 4,390,673.5 / 745,329 / 29,740 |
-| ComponentsNamedSlots1000 | 9,592,122 / 4,913,081 / 39,441 | 7,250,573.5 / 4,814,028 / 33,429.5 | 3,810,489.5 / 909,188.5 / 30,740 |
-| CollectionPipeline1000 | 2,396,676 / 1,601,228 / 5,639 | 2,053,626 / 1,600,141 / 5,630 | 2,035,712 / 306,843.5 / 12,909 |
-| StructToHTML1000 | 1,809,382.5 / 702,183 / 7,666 | 1,250,810 / 697,080 / 7,404 | 2,242,988 / 336,414.5 / 15,739 |
-| Fragment | 90,671 / 69,487.5 / 531 | 82,365 / 69,384 / 528 | 176,203.5 / 20,537.5 / 816 |
+| PlainText | 2,161 / 1,728 / 17 | 1,200.5 / 1,552 / 13 | 113.2 / 128 / 2 |
+| Interpolation | 4,119.5 / 2,552 / 26 | 2,618 / 2,440 / 22 | 2,427 / 536 / 20 |
+| Conditionals | 6,141 / 3,705 / 28 | 4,246.5 / 3,528 / 26 | 3,128 / 632 / 26 |
+| Loop1000 | 1,624,289.5 / 673,004.5 / 5,667 | 1,142,825 / 671,754 / 5,661 | 2,341,450.5 / 375,369.5 / 17,739 |
+| Includes1000 | 3,553,880.5 / 1,158,930.5 / 15,670 | 1,752,982.5 / 938,669 / 9,663.5 | 2,591,373 / 503,629.5 / 19,739 |
+| Layout | 9,605.5 / 6,339 / 66 | 7,445 / 6,097.5 / 61 | 3,142.5 / 920 / 26 |
+| Components1000 | 10,852,411 / 4,185,907 / 48,424 | 10,114,407 / 3,867,568.5 / 40,414.5 | 4,981,622.5 / 745,487 / 29,740 |
+| ComponentsNamedSlots1000 | 9,791,427.5 / 4,921,045.5 / 39,441 | 7,411,825.5 / 4,822,456.5 / 33,431 | 3,977,585 / 909,047 / 30,740 |
+| CollectionPipeline1000 | 2,771,671.5 / 1,601,508 / 5,640 | 2,355,331 / 1,599,184.5 / 5,631 | 2,063,975.5 / 306,892.5 / 12,909 |
+| StructToHTML1000 | 1,844,475 / 700,637 / 7,667 | 1,293,475 / 698,470 / 7,405 | 2,272,160 / 336,646 / 15,739 |
+| Fragment | 100,198.5 / 69,602 / 532 | 96,111 / 69,429 / 529 | 123,989.5 / 20,531 / 816 |
 
 ## Multi-engine Go comparison
 
@@ -226,21 +229,21 @@ Cells are 6-sample warm-string medians (**ns/op / allocs/op**):
 
 | Workload | Goblade interpreter | Goblade compiled | html/template | pongo2 v6 | Jet v6 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| PlainText | 1,975.5 / 16 | 1,002.3 / 12 | 240.8 / 5 | 464.0 / 7 | 240.9 / 4 |
-| Interpolation | 4,021.0 / 25 | 2,822.5 / 21 | 2,837.0 / 23 | 2,697.0 / 18 | 549.7 / 4 |
-| Conditionals | 5,398.0 / 27 | 3,701.0 / 25 | 3,436.0 / 30 | 3,127.5 / 20 | 945.4 / 5 |
-| Loop1000 | 1,631,116.5 / 5,666 | 1,228,981.0 / 5,660 | 2,578,882.0 / 17,752 | 1,115,984.0 / 12,933 | 954,187.0 / 4,763 |
-| Includes1000 | 3,837,360.5 / 15,669.5 | 1,548,364.0 / 9,663 | 2,695,577.5 / 19,752 | 2,727,474.5 / 19,935 | 1,296,550.0 / 9,763 |
-| Layout | 8,746.0 / 65 | 7,456.0 / 60 | 3,468.5 / 31 | 3,328.5 / 26 | 949.3 / 6 |
-| StructToHTML1000 | 1,711,485.5 / 7,666 | 1,392,678.0 / 7,404 | 2,590,855.5 / 15,752 | 921,453.5 / 10,933 | 818,428.5 / 762 |
+| PlainText | 2,321.5 / 17 | 1,299.0 / 13 | 256.3 / 5 | 417.2 / 7 | 230.4 / 4 |
+| Interpolation | 3,933.5 / 26 | 2,862.0 / 22 | 2,682.0 / 23 | 2,645.0 / 18 | 565.5 / 4 |
+| Conditionals | 5,383.0 / 28 | 4,059.0 / 26 | 3,396.5 / 30 | 2,969.0 / 20 | 913.9 / 5 |
+| Loop1000 | 1,600,245.5 / 5,667 | 1,137,895.0 / 5,661 | 2,448,528.5 / 17,752 | 1,009,916.0 / 12,933 | 952,367.5 / 4,763 |
+| Includes1000 | 3,497,106.5 / 15,670 | 1,810,146.0 / 9,664 | 2,684,741.0 / 19,752 | 3,202,175.5 / 19,935 | 1,305,127.5 / 9,763 |
+| Layout | 10,724.0 / 66 | 7,788.5 / 61 | 3,794.5 / 31 | 3,294.5 / 26 | 1,036.0 / 6 |
+| StructToHTML1000 | 1,831,113.0 / 7,667 | 1,365,146.5 / 7,405 | 2,356,681.0 / 15,752 | 1,028,377.5 / 10,933 | 738,272.0 / 762 |
 
-Goblade enforces per-render resource budgets (work, expansion, output, depth,
-and context cancellation) on every operation, which adds a fixed ~1 µs setup
-floor on tiny templates (`PlainText`, `Layout`). On 1,000-row templates,
-compiled Goblade beats `html/template` across loops, includes, and structs,
-beats `pongo2` on `Includes1000` (1.76× faster with half the allocations), and
-uses fewer allocations than `pongo2` on all three 1,000-row workloads and fewer
-than `Jet` on `Includes1000`.
+Goblade enforces per-render resource budgets (default finite `DefaultMaxWork`,
+expansion, output, depth, and context cancellation) on every operation, which
+adds a fixed ~1 µs setup floor on tiny templates (`PlainText`, `Layout`). On
+1,000-row templates, compiled Goblade beats `html/template` across loops,
+includes, and structs, beats `pongo2` on `Includes1000` (1.77× faster with half
+the allocations), and uses fewer allocations than `pongo2` on all three
+1,000-row workloads and fewer than `Jet` on `Includes1000`.
 
 ## How to read the Oxblade reference
 
@@ -248,8 +251,8 @@ The reference column uses the WP20b **final** warm medians published with
 [Oxblade v0.3.4](https://github.com/bowerbird-si/oxblade/blob/ad46dcaa2a8332fe9e7b77ad0421348d7fe59fdb/design/PERFORMANCE.md#wp20b-paired-render-measurements)
 at `ad46dcaa2a8332fe9e7b77ad0421348d7fe59fdb`. It consistently uses the table
 for all ten workloads, not the later guard spot checks published for just
-four. Goblade's conformance fixture pin is Oxblade v0.3.6 at
-`63f0c685dc8cd1e8a85809ac4cef222444691b3b`.
+four. Goblade's conformance fixture pin is Oxblade v0.5.1 at
+`a415f2af624fd31c5b90bd683b0bbecad69c29b9`.
 
 Oxblade used Rust 1.100.0 and three Criterion invocations with 20 samples
 each. Its numbers are medians of the three median estimates. Goblade used

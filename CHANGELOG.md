@@ -6,6 +6,13 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-14
+
+### Changed
+
+- Refreshed warm, cold, writer, fragment, region, and multi-engine benchmarks in `design/PERFORMANCE.md`, `docs/performance.md`, and `docs/home.toml` against Go 1.27.5 with default finite `DefaultMaxWork`.
+- Updated `design/threat-model.md` and `docs/security.md` to cover finite `DefaultMaxWork`, `RestrictedEngine` / `RestrictedPolicyV1`, spread-attribute provenance (`ForwardedKeys`), ahead-of-time compiled call guards, bounded formatting and mail helpers, collection handle bounds, and the 2026-12-14 13-target fuzz campaign (2,518,676 executions, zero panics or crashes).
+
 ## [0.8.1] - 2026-12-14
 
 ### Added
