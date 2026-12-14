@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,10 +33,11 @@ func TestFormatBridgeHelpers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tt := range []struct {
+	type formatCase struct {
 		source string
 		want   any
-	}{
+	}
+	cases := []formatCase{
 		{`php.number_format(large, 0, ".", "_")`, "9_007_199_254_740_993"},
 		{`php.number_format(1234.5, 2)`, "1,234.50"},
 		{`php.sprintf("%04d %s", 7, "ok")`, "0007 ok"},
@@ -108,7 +110,11 @@ func TestFormatBridgeHelpers(t *testing.T) {
 		{`arr.accessible({x:1})`, true}, {`arr.get({x:{y:1}}, "x.y")`, 1},
 		{`arr.get({"x.y":3,x:{y:1}}, "x.y")`, 3}, {`arr.join(["a","b","c"], ", ", " and ")`, "a, b and c"},
 		{`arr.first([1, 2])`, 1}, {`js.from(payload)`, jsWant}, {`js("ok")`, "'ok'"},
-	} {
+	}
+	if strconv.IntSize == 64 {
+		cases = append(cases, formatCase{`php.number_format(9007199254740993, 0, ".", "_")`, "9_007_199_254_740_993"})
+	}
+	for _, tt := range cases {
 		t.Run(tt.source, func(t *testing.T) {
 			got, err := s.EvalWithRecover(parse(t, tt.source))
 			if err != nil || !reflect.DeepEqual(got.Unwrap(), tt.want) {

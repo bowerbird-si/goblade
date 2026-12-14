@@ -15,13 +15,13 @@ func Example() {
 		"welcome": "<p>Hello {{ name }}</p>",
 	})
 	engine := goblade.New(goblade.WithLoader(views))
-	output, err := engine.Render("welcome", map[string]any{"name": "Jane & Sam"})
+	output, err := engine.Render("welcome", map[string]any{"name": "Reader & Guest"})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 	fmt.Println(output)
-	// Output: <p>Hello Jane &amp; Sam</p>
+	// Output: <p>Hello Reader &amp; Guest</p>
 }
 
 func ExampleNewEnvironment() {
@@ -331,14 +331,14 @@ func ExampleNewRestricted() {
 	restricted := goblade.NewRestricted(goblade.RestrictedPolicyV1())
 	out, err := restricted.RenderJSON(
 		`<p>Hello {{ user?.name ?? 'guest' }} (@bool(ready))</p>`,
-		[]byte(`{"user":{"name":"Maya & Sam"},"ready":true}`),
+		[]byte(`{"user":{"name":"Reader & Guest"},"ready":true}`),
 	)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 	fmt.Println(out)
-	// Output: <p>Hello Maya &amp; Sam (true)</p>
+	// Output: <p>Hello Reader &amp; Guest (true)</p>
 }
 
 func ExampleWithComponentPrefixOptions() {

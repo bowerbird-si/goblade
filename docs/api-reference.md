@@ -30,7 +30,7 @@ engine := goblade.New(
 	goblade.MaxWork(500_000),
 )
 if engine.Loader().Exists("home") {
-	html, err := engine.Render("home", map[string]any{"user": "Maya"}, goblade.WithContext(ctx))
+	html, err := engine.Render("home", map[string]any{"user": "Reader"}, goblade.WithContext(ctx))
 	_, _ = html, err
 }
 ```

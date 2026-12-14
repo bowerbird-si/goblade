@@ -293,17 +293,34 @@ func ExampleChainLoader() {
 }
 
 func ExampleWithCache() {
-	engine := goblade.New(goblade.WithCache(32))
+	views := goblade.MemoryLoader(map[string]string{"notice": "<p>{{ status }}</p>"})
+	var uncachedCompiles, cachedCompiles int
+	uncached := goblade.New(
+		goblade.WithLoader(views),
+		goblade.WithCache(0),
+		goblade.WithPrecompiler(func(src goblade.Source) (string, error) {
+			uncachedCompiles++
+			return src.Text, nil
+		}),
+	)
+	cached := goblade.New(
+		goblade.WithLoader(views),
+		goblade.WithCache(8),
+		goblade.WithPrecompiler(func(src goblade.Source) (string, error) {
+			cachedCompiles++
+			return src.Text, nil
+		}),
+	)
 	for _, status := range []string{"Queued", "Sent"} {
-		out, err := engine.RenderString("<p>{{ status }}</p>", map[string]any{"status": status})
-		if err != nil {
+		if _, err := uncached.Render("notice", map[string]any{"status": status}); err != nil {
 			panic(err)
 		}
-		fmt.Println(out)
+		if _, err := cached.Render("notice", map[string]any{"status": status}); err != nil {
+			panic(err)
+		}
 	}
-	// Output:
-	// <p>Queued</p>
-	// <p>Sent</p>
+	fmt.Printf("uncached=%d cached=%d\n", uncachedCompiles, cachedCompiles)
+	// Output: uncached=2 cached=1
 }
 
 func ExampleWithLocale() {
@@ -737,13 +754,14 @@ func ExampleMaxExpansion() {
 }
 
 func ExampleUnlimitedMaxWork() {
-	engine := goblade.New(goblade.UnlimitedMaxWork(), goblade.MaxOutputBytes(64))
-	out, err := engine.RenderString("<p>Ready</p>", nil)
+	// UnlimitedMaxWork clears an earlier MaxWork ceiling while keeping other limits active.
+	engine := goblade.New(goblade.MaxWork(10), goblade.UnlimitedMaxWork(), goblade.MaxIterations(25))
+	out, err := engine.RenderString(`@for(i := 0; i < 10; i++){{ i }}@endfor`, nil)
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(out)
-	// Output: <p>Ready</p>
+	// Output: 0123456789
 }
 
 func ExampleNewRenderState() {

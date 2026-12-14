@@ -29,13 +29,13 @@ func Example() {
 		"welcome": "<p>Hello {{ name }}</p>",
 	})
 	engine := goblade.New(goblade.WithLoader(views))
-	output, err := engine.Render("welcome", map[string]any{"name": "Jane & Sam"})
+	output, err := engine.Render("welcome", map[string]any{"name": "Reader & Guest"})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 	fmt.Println(output)
-	// Output: <p>Hello Jane &amp; Sam</p>
+	// Output: <p>Hello Reader &amp; Guest</p>
 }
 ```
 
