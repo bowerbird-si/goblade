@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  KIT_SHA: 9f341458eac10a9f8cda5a7d7efe4f4950c8a3a0 # kit-v0.3.24
+  KIT_SHA: 63894dadada265804e8eafbf568500f4962ae773 # kit-v0.3.27
   VERSION: ${{ inputs.version }}
 
 concurrency:

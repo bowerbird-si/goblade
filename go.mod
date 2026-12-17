@@ -6,9 +6,9 @@ toolchain go1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.5.0
-	github.com/bowerbird-si/laravel-go-format v0.2.0
+	github.com/bowerbird-si/laravel-go-format v0.3.0
 	github.com/yuin/goldmark v1.7.17
-	go.laravel.com v0.3.0
+	go.laravel.com v0.4.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.64.0
 	golang.org/x/tools v0.53.0

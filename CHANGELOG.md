@@ -6,6 +6,18 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** Upgraded the minimum `go.laravel.com` requirement from `v0.3.0` to `v0.4.0` and updated `github.com/bowerbird-si/laravel-go-format` from `v0.2.0` to `v0.3.0`.
+- Updated the package kit pin to `kit-v0.3.27`.
+- Allowed lightweight transitive helper packages of `go.laravel.com/pagination` (`internal/modelstate`, `str`) in `TestDependencyIsolation` while continuing to enforce direct-import and framework-runtime isolation.
+
+### Migration
+
+- **Upgrading from `v0.8.x`:** Upgrade your application to `go.laravel.com v0.4.0` (`go get go.laravel.com@v0.4.0 && go mod tidy`) before bumping to `goblade v0.9.0`. Core `goblade`, `goblade/translate`, `goblade/pagination`, `goblade/mail`, `goblade/laravel`, and `goblade/bladetest` public APIs are unchanged. Applications staying on `go.laravel.com v0.3.0` can continue on `v0.8.x`, which receives security fixes until 17 Mar 2027.
+
 ## [0.8.2] - 2026-12-14
 
 ### Changed
