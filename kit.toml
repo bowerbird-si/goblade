@@ -29,7 +29,7 @@ package = "laravel-go-format"
 why = "Laravel Str, Number and Carbon formatting helpers for Go views"
 
 [ci]
-test_386_exclude = ["./bladetest/...", "./conformance/...", "./laravel/...", "./mail/...", "./pagination/..."]  # go.laravel.com@v0.3.0/pagination overflows int on 386
+test_386_exclude = ["./bladetest/...", "./conformance/...", "./laravel/...", "./mail/...", "./pagination/..."]  # go.laravel.com@v0.7.0/pagination overflows int on 386
 services = []                   # postgres, redis, mysql: started by `kit ci` in CI
 run_examples = []               # examples to run, not just build
 

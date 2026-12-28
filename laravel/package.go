@@ -331,7 +331,7 @@ func Environment(ctx context.Context) (*goblade.Environment, error) {
 }
 
 func installed(ctx context.Context) (app *installation, err error) {
-	// ServicesOf has no non-panicking lookup in v0.2.0. Keep recovery at the
+	// ServicesOf has no non-panicking lookup in v0.7.0. Keep recovery at the
 	// framework boundary, and never expose the panic payload.
 	defer func() {
 		if recover() != nil {
