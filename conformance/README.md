@@ -13,7 +13,10 @@ GOBLADE_REQUIRE_CONFORMANCE=1 go test -v ./conformance -run '^TestConformance$'
 GOBLADE_REQUIRE_CONFORMANCE=1 go test -v ./conformance -run '^TestConformance$/^compiler-whitespace$/^for-crlf$'
 ```
 
-Without the environment flag, a missing local oracle skips the replay. A
+Automatic discovery checks the neighboring checkout against the pinned commit.
+A missing or mismatched checkout skips the replay unless
+`GOBLADE_REQUIRE_CONFORMANCE=1`, which makes it fail. An explicit
+`GOBLADE_CONFORMANCE_DIR` bypasses the revision check for exported fixtures. A
 present but invalid corpus fails. The suite enumerates every `cases/<group>/<case>/`
 directory. The summary distinguishes exact HTML matches, matched error classes,
 and the two kinds of exceptions. Only subtests selected by `-run` contribute to

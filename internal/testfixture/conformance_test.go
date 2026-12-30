@@ -21,6 +21,36 @@ func TestConformancePathOverride(t *testing.T) {
 	}
 }
 
+func TestAutomaticConformancePin(t *testing.T) {
+	root := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=Test", "-c", "user.email=unused", "commit", "-qm", "fixture", "--allow-empty"}} {
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	head, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	if err := os.WriteFile("go.mod", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("conformance", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, commit := range []string{strings.TrimSpace(string(head)), strings.Repeat("0", 40)} {
+		pin := "[oracle]\ncommit = '" + commit + "'\n"
+		if err := os.WriteFile("conformance/pin.toml", []byte(pin), 0600); err != nil {
+			t.Fatal(err)
+		}
+		err := checkPin("conformance")
+		if (err == nil) != (commit == strings.TrimSpace(string(head))) {
+			t.Fatalf("pin %s, HEAD %s: %v", commit, head, err)
+		}
+	}
+}
+
 func TestMissingConformanceGate(t *testing.T) {
 	if os.Getenv("GOBLADE_TEST_MISSING_FIXTURE") == "1" {
 		Path(t, "not-the-oracle", "missing.json")
